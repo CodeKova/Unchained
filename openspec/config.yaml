@@ -1,0 +1,13 @@
+schema: spec-driven
+
+context: |
+  Seguir reglas de flujo y desesgo definidas en `AGENTS.md` (sección "Flujo de Trabajo Temporal").
+
+rules:
+  proposal:
+    - Respetar límite `<500` palabras y secciones obligatorias indicadas en `AGENTS.md` (`Non-goals`, `Falsified by`, `Open Questions`).
+
+operations:
+  apply:
+    guidance:
+      - Seguir válvula de escape de `AGENTS.md` ante tests contradictorios o rotos (detenerse; no debilitar aserciones ni usar `.skip`).

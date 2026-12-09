@@ -1,0 +1,33 @@
+schema_version: "2.0"
+enforcement: "blocking"
+baseline_ratchet:
+  enabled: true
+  baseline_file: ".specbdd/invariants-baseline.json"
+
+locked_paths_during_apply:
+  - "specs-workspace/specs/**"
+  - "specs-workspace/changes/*/features/**"
+  - "**/*.feature"
+  - "test/steps/**"
+  - "test/fixtures/**"
+  - ".specbdd/invariants.yaml"
+  - ".claude/**"
+  - ".cursor/**"
+  - ".codex/**"
+  - ".github/hooks/**"
+
+tamper_detection:
+  forbid_test_deletion_or_skip: true
+  forbid_process_exit_in_tests: true
+  forbid_mocking_third_party_owners: true
+  max_mock_to_assertion_ratio: 0.5
+
+fitness_functions:
+  - id: "INV-ARCH-01"
+    category: "architecture"
+    description: "src/core/ no puede importar módulos de src/cli/."
+    command: "pnpm check:arch"
+  - id: "INV-LINT-01"
+    category: "quality"
+    description: "TypeScript estricto y ESLint sin errores."
+    command: "pnpm lint"

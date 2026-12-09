@@ -1,0 +1,7 @@
+# Proteger configuraciones de hooks, invariantes y pinning de skills
+/.claude/ @codekova
+/.cursor/ @codekova
+/.codex/ @codekova
+/.github/hooks/ @codekova
+/.agents/skills-lock.json @codekova
+/.specbdd/invariants.yaml @codekova

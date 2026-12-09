@@ -1,0 +1,27 @@
+schema_version: "2.0"
+# Compilado una sola vez vía `specbdd sync` hacia adaptadores estáticos por agente.
+# NUNCA modificar archivos de hooks durante una sesión activa.
+
+pre_tool_use:
+  - id: "specbdd-apply-write-guard"
+    description: "Bloquea escritura sobre oráculo, step definitions y hooks mientras .specbdd/.apply-lock.json esté activo."
+    matchers:
+      claude: "Edit|Write|MultiEdit|Bash"
+      cursor: "Write|Delete"
+      codex: "apply_patch|Bash"
+      copilot: "create|edit|str_replace_editor|apply_patch|bash|powershell"
+    command: "specbdd guard-hook --mode apply-lock"
+    timeout_seconds: 5
+    fail_closed: true
+
+lifecycle_gates:
+  pre_propose:
+    - "specbdd steps --format json"
+  pre_archive:
+    - "specbdd tamper-check --strict"
+    - "specbdd check-invariants"
+    - "specbdd lint --corpus --strict"
+  ci_pull_request:
+    - "specbdd drift --allow-hotfix-grace-hours 24"
+    - "specbdd tamper-check --strict"
+    - "specbdd check-invariants"

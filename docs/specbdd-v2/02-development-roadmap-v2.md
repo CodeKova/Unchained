@@ -1,6 +1,6 @@
-# Plan de Desarrollo y Bootstrapping (`specbdd` v2.0)
+# Plan de Desarrollo y Bootstrapping (`unchained` v2.0)
 
-Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incrementales. **OpenSpec v2.3+** actúa únicamente como andamiaje temporal para gestionar los **Cambios 1 al 6**; en el **Cambio 7** (Fase 4) se ejecuta la migración hacia `specbdd` (*dogfooding*) y se retira OpenSpec del proyecto.
+Este plan organiza la construcción de **`unchained` v2.0** en 5 fases incrementales. **OpenSpec v2.3+** actúa únicamente como andamiaje temporal para gestionar los **Cambios 1 al 6**; en el **Cambio 7** (Fase 4) se ejecuta la migración hacia `unchained` (*dogfooding*) y se retira OpenSpec del proyecto.
 
 ---
 
@@ -10,8 +10,8 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
 
 * [x] Inicializar repositorio con `pnpm`, Node.js >=22 LTS, TypeScript estricto (`strict: true`), `vitest`, `eslint` y `dependency-cruiser` (`pnpm check:arch`).
 * [x] Inicializar OpenSpec v2.3+ temporalmente (`openspec init --tools antigravity --scope project`) solo para gestionar los Cambios 1 al 6.
-* [x] Redactar `AGENTS.md` raíz (`<150` líneas): comandos exactos (`pnpm build`, `pnpm test`, `pnpm lint`, `pnpm check:arch`), glosario mínimo de `specbdd` y puntero breve al flujo.
-* [x] Configurar `.github/CODEOWNERS` protegiendo `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.specbdd/invariants.yaml` y `.agents/skills-lock.json`.
+* [x] Redactar `AGENTS.md` raíz (`<150` líneas): comandos exactos (`pnpm build`, `pnpm test`, `pnpm lint`, `pnpm check:arch`), glosario mínimo de `unchained` y puntero breve al flujo.
+* [x] Configurar `.github/CODEOWNERS` protegiendo `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.unchained/invariants.yaml` y `.agents/skills-lock.json`.
 * [x] Inicializar `.agents/skills-lock.json` con pinning SHA-256.
 * [x] **Criterio de salida:** CI ejecutando `build + lint + test + check:arch` en verde en `<30` segundos, verificado tanto en el árbol principal como dentro de un `git worktree` secundario.
 
@@ -22,12 +22,12 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
 **Objetivo:** Construir los componentes deterministas de 0 tokens que eliminan las Brechas 1, 2, 3, 7, 10, 12 y 13.
 
 * [x] **Cambio 1 (`core-cli-gherkin-linter-and-step-catalog`)** *(archivado 2026-12-09)*:
-  * Comandos: `specbdd init`, `specbdd lint [--corpus]`, `specbdd steps [--unused]`, `specbdd status` (todos con `--format json`).
+  * Comandos: `unchained init`, `unchained lint [--corpus]`, `unchained steps [--unused]`, `unchained status` (todos con `--format json`).
   * Resolución de raíz *worktree-aware* (`git rev-parse --show-toplevel`).
   * Parser sobre `@cucumber/gherkin` + `@cucumber/messages` reteniendo *spans* de líneas y comentarios.
   * Reglas Capa 1A (incluyendo `no-feature-background-with-rules` y keywords `"en"` por defecto configurables) y Capa 1B (duplicados BLAKE2b, paráfrasis Levenshtein, conjunciones compuestas y anti-*code-mixing*).
 * [x] **Cambio 2 (`surgical-span-merge-and-drift-detection`)** *(archivado 2026-12-09)*:
-  * Comandos: `specbdd archive`, `specbdd drift`.
+  * Comandos: `unchained archive`, `unchained drift`.
   * Esquema Zod de `delta.yaml` v2 (`base_sha256`, anclas de `Rule`/`Scenario`, horizonte, `must_be_true`, mapa de impacto).
   * Motor de **empalme quirúrgico por *spans*** sin re-serializar bloques intactos: fusión automática solo en cambios disjuntos, aborto *fail-closed* ante cualquier solapamiento, pre-chequeo `git merge-tree` y reconciliación aritmética de conteo de escenarios.
   * Detección de deriva tras *hotfixes* (Carril 0) y sincronización automática de `roadmap.md`.

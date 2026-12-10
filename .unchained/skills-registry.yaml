@@ -1,0 +1,32 @@
+schema_version: "2.0"
+skills:
+  - name: spec-init
+    source: skills/spec-init/SKILL.md
+    disable_model_invocation: true
+    tags: ["bootstrap", "governance"]
+    keywords: ["init", "bootstrap", "profile", "invariants", "hooks"]
+  - name: spec-interview
+    source: skills/spec-interview/SKILL.md
+    disable_model_invocation: false
+    tags: ["grilling", "discovery", "horizons"]
+    keywords: ["interview", "grilling", "open-questions", "example-mapping"]
+  - name: spec-roadmap
+    source: skills/spec-roadmap/SKILL.md
+    disable_model_invocation: true
+    tags: ["horizons", "planning"]
+    keywords: ["roadmap", "now", "next", "future"]
+  - name: spec-explore
+    source: skills/spec-explore/SKILL.md
+    disable_model_invocation: false
+    tags: ["discovery", "read-only"]
+    keywords: ["explore", "analysis", "read-only", "steps"]
+  - name: spec-propose
+    source: skills/spec-propose/SKILL.md
+    disable_model_invocation: true
+    tags: ["proposal", "bdd", "risk-tiered"]
+    keywords: ["propose", "triage", "delta", "gherkin", "lint"]
+  - name: spec-reconcile
+    source: skills/spec-reconcile/SKILL.md
+    disable_model_invocation: true
+    tags: ["carril-0", "reconciliation", "drift"]
+    keywords: ["reconcile", "hotfix", "drift", "needs-spec-reconcile"]

@@ -11,6 +11,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -35,3 +37,33 @@ jobs:
 
       - name: Architecture check
         run: pnpm check:arch
+
+      - name: Check invariants (unchained)
+        run: node ./bin/unchained.js check-invariants
+
+      - name: Tamper check (unchained)
+        run: node ./bin/unchained.js tamper-check --strict
+
+      - name: Drift check (unchained)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_REF="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE_REF="${{ github.event.before }}"
+            if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
+              BASE_REF="HEAD~1"
+            fi
+          fi
+          set +e
+          node ./bin/unchained.js drift --base "$BASE_REF" --head HEAD
+          DRIFT_EXIT=$?
+          set -e
+          if [ "$DRIFT_EXIT" -eq 2 ]; then
+            exit 2
+          fi
+          if [ "$DRIFT_EXIT" -ne 0 ]; then
+            if [ -d "specs-workspace/specs" ]; then
+              exit "$DRIFT_EXIT"
+            fi
+            echo "::warning::unchained drift reported exit $DRIFT_EXIT during OpenSpec bootstrapping (specs-workspace/specs not initialized yet; becomes blocking in Change 7)."
+          fi

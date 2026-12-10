@@ -5,12 +5,10 @@ project:
   worktree_isolation: true
 
 bdd:
-  mode: "hybrid" # hybrid (.feature ejecutables en Nivel 3) | light (tests nativos trazados)
+  mode: "hybrid" # hybrid | bdd | spec
   gherkin_keywords_language: "en" # Defecto "en"; configurable ("es", etc.) para Three Amigos no técnicos
   domain_language: "es"
   allowed_technical_loanwords: ["AST", "CLI", "SHA-256", "worktree", "JSON", "YAML", "hook", "diff"]
-  max_ui_e2e_ratio_pct: 10
-  preconditions_via_ui_forbidden: true
   near_duplicate_step_threshold: 0.85
   ubiquitous_glossary:
     - term: "Especificación Viva"
@@ -19,15 +17,15 @@ bdd:
       definition: "Fusión por rangos de líneas asistida por AST que preserva comentarios y aborta ante solapamientos."
 
 testing:
-  unit_runner: "pnpm vitest run"
-  acceptance_runner: "pnpm vitest run test/e2e"
   step_catalog_command: "node bin/unchained.js steps --format json"
   unused_steps_command: "node bin/unchained.js steps --unused --format json"
-  mutation_command: "pnpm stryker run --incremental"
   step_definitions_globs:
     - "test/steps/**/*.ts"
     - "test/fixtures/**/*.ts"
 
-agents:
-  enabled: ["antigravity", "claude-code", "cursor", "codex", "copilot"]
-  windows_flat_copies: true
+governance:
+  invariants_path: ".unchained/invariants.yaml"
+  invariants_baseline_path: ".unchained/invariants-baseline.json"
+  skills_registry_path: ".unchained/skills-registry.yaml"
+  skills_lock_path: ".agents/skills-lock.json"
+  hooks_path: ".unchained/hooks.yaml"

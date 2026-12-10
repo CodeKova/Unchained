@@ -12,7 +12,7 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
 
 ## Flujo de Trabajo Temporal (Bootstrapping con OpenSpec)
 - Usamos **OpenSpec** temporalmente para los Cambios 1 al 6; en el Cambio 7 migramos a `unchained` (*self-hosting*) y retiramos OpenSpec.
-- Plan maestro: `docs/specbdd-v2/01-architecture-specbdd-v2.md` y `docs/specbdd-v2/02-development-roadmap-v2.md`.
+- Fuente de verdad: `SOURCE_OF_TRUTH.md` (referencia histórica en `docs/specbdd-v2/`).
 - Reglas por cambio:
   1. **Rama dedicada obligatoria:** trabajar siempre cada feature/cambio en una rama `feat/<slug>` creada desde `main` (ver `.agents/rules/git-branch-workflow.md`); nunca desarrollar features directo en `main`.
   2. Antes de proponer, correr `/spec-interview` si existen incógnitas de alto impacto.

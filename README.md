@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/unchained-header.jpg" alt="Unchained — Spec-Driven Development with Executable BDD" width="100%" />
+  <img src="assets/unchained-header.png" alt="Unchained — Spec-Driven Development with Executable BDD" width="100%" />
 </p>
 
 <p align="center">

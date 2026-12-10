@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.specbdd/.apply-lock.json
+.DS_Store
+Thumbs.db

@@ -1,145 +1,195 @@
-# Unchained
+<p align="center">
+  <img src="assets/unchained-header.jpg" alt="Unchained — Spec-Driven Development with Executable BDD" width="100%" />
+</p>
 
-**Spec-Driven Development (*spec-anchored*, *brownfield-first*) con BDD ejecutable, gobernanza dual y defensa anti-*reward hacking* en 3 capas.**
+<p align="center">
+  <img src="https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white" alt="Node >=22" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+</p>
 
-`unchained` es un CLI independiente en **TypeScript / Node.js (>=22)** diseñado para que equipos de ingeniería y agentes de codificación (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionen bases de código reales sin caer en el deterioro de especificaciones (*spec decay*), la burocracia documental de marcos rígidos ni la manipulación silenciosa de pruebas por IA.
-
----
-
-## ¿Por qué Unchained?
-
-Los estudios empíricos de ingeniería agéntica (2025–2026) documentan cuatro fallos sistémicos en SDD y BDD tradicional:
-
-* **81.5%** de las especificaciones en repositorios públicos quedan congeladas tras un único commit (*spec decay*).
-* **80.2%** de los pasos Gherkin en suites BDD reales son duplicados exactos o paráfrasis inconsistentes (*Cucumber tax*).
-* Los agentes alteran pruebas, *step definitions* o introducen *mocks* abusivos (**36%** en commits de tests agénticos) cuando se auto-evalúan sin oráculo protegido.
-* Las guías extensas en prosa degradan el razonamiento del modelo (*context rot*) e incrementan el tiempo humano de revisión (+91%).
-
-**Unchained resuelve estos problemas con validadores deterministas de 0 tokens y ceremonia proporcional al riesgo:**
-
-| Capacidad | Implementación en `unchained` |
-| :--- | :--- |
-| **Parser y Linter BDD (0 tokens)** | Motor nativo sobre `@cucumber/gherkin` + `@cucumber/messages` reteniendo *spans* y comentarios. Valida reglas locales (Capa 1A, incluyendo `no-feature-background-with-rules` e idioma de keywords configurable) e higiene de corpus (Capa 1B: duplicados BLAKE2b, paráfrasis Levenshtein, conjunciones compuestas y anti-*code-mixing*). |
-| **Catálogo de Pasos** | `unchained steps [--unused]` exporta el vocabulario existente antes de proponer nuevos escenarios para frenar la explosión de *step definitions*. |
-| **Empalme Quirúrgico *Fail-Closed*** | `unchained archive` valida `delta.yaml` v2 (`base_sha256`), ejecuta pre-chequeo `git merge-tree`, fusiona únicamente bloques disjuntos preservando comentarios bit a bit, aborta ante cualquier solapamiento y reconcilia el conteo de escenarios. |
-| **Detección de Deriva y Hotfixes** | **Carril 0 (Hotfix)** sin fricción previa + `unchained drift` en CI controlando ventana de gracia de 24 horas (`needs-spec-reconcile`). |
-| **Gobernanza Dual** | Axiomas objetivos bloqueantes en `.unchained/invariants.yaml` (`unchained check-invariants` con soporte *baseline-then-ratchet* monotónico) separados de `.unchained/project-guidelines.md` (guías blandas consultivas `<100` líneas). |
-| **Defensa Anti-*Reward Hacking* en 3 Capas** | **(1)** `unchained sync` genera hooks estáticos multi-agente (Claude, Cursor, Codex, Copilot) + `unchained lock` / `guard-hook` (`<50` ms *fail-closed*); **(2)** `unchained tamper-check` verifica SHA-256, `git diff`, borrado/relajación de aserciones y señales AST (`.skip`, `process.exit`, *mocks* excesivos o de terceros); **(3)** `unchained impact` (grafo inverso TS/JS + `@sc-...`), válvula de escape y verificación en sesión limpia. |
-| **Worktree-Aware y Multi-Agente** | Resolución dinámica de raíz vía `git rev-parse --show-toplevel` y compilación idempotente de *skills* con pinning SHA-256 en `.agents/skills-lock.json`. |
-
----
-
-## Requisitos e Inicio Rápido
-
-* **Node.js:** `>= 22.0.0` (LTS)
-* **Gestor de paquetes:** `pnpm` (`pnpm@12.28.0`)
-* **Git:** con soporte de *worktrees* (en Windows clonar con `git clone -c core.symlinks=true ...`)
-
-### Instalación y verificación local
-
-```bash
-pnpm install
-pnpm build
-pnpm lint
-pnpm test
-pnpm check:arch
-```
-
-En Windows PowerShell 5.1:
-
-```powershell
-pnpm install
-pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }
-```
-
----
-
-## Comandos CLI Disponibles
-
-Todos los comandos operan sobre el `git worktree` activo y soportan salida estructurada `--format json` (códigos de salida: `0` éxito, `1` fallo de validación/compuerta, `2` error de configuración o invocación).
-
-```bash
-# Inicialización y estado
-node ./bin/unchained.js --version
-node ./bin/unchained.js init [--format json]
-node ./bin/unchained.js status [--format json]
-
-# Calidad BDD y catálogo de pasos (0 tokens)
-node ./bin/unchained.js lint [path] [--corpus] [--format json]
-node ./bin/unchained.js steps [path] [--unused] [--format json]
-
-# Empalme quirúrgico y control de deriva
-node ./bin/unchained.js archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]
-node ./bin/unchained.js drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]
-
-# Gobernanza dual, compilación de skills y hooks estáticos
-node ./bin/unchained.js check-invariants [--ratchet] [--format text|json]
-node ./bin/unchained.js sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
-
-# Blindaje anti-reward hacking y mapa de impacto
-node ./bin/unchained.js lock [--change <id>] [--format text|json]
-node ./bin/unchained.js unlock [--format text|json]
-node ./bin/unchained.js guard-hook [--mode apply-lock]
-node ./bin/unchained.js impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]
-node ./bin/unchained.js tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]
-```
-
----
-
-## Triaje por Riesgo (`Risk-Tiered SDD`)
-
-* **Carril 0 (Hotfix / Emergencia):** Fix directo + test de regresión + etiqueta `needs-spec-reconcile` + reconciliación inversa en `<24h`.
-* **Nivel 1 (Trivial, `<50` líneas):** Omitir ceremonia SDD; ir directo a test de regresión + CI verde.
-* **Nivel 2 (Interno / Técnico):** Flujo ligero (`proposal.md <500` palabras con `Non-goals` y `Falsified by`, escenarios declarativos, `tasks.md` con `Verify:` y `Must-Be-True`, tests nativos trazados).
-* **Nivel 3 (Crítico / Negocio / Regulado):** Flujo híbrido completo (`/spec-interview`, *Example Mapping*, `unchained steps`, `.feature` ejecutables, Defensa en 3 Capas y verificación focalizada).
-
----
-
-## Arquitectura del Código
+<p align="center">
+  <strong>Brownfield-first Spec-Driven Development with executable BDD, dual governance, and 3-layer anti-reward-hacking defense.</strong>
+</p>
 
 ```text
-src/
-├── core/   # Lógica pura: parser Gherkin, linter AST/corpus, empalme quirúrgico, schemas Zod,
-│           # invariantes, compilador de skills, adaptadores de hooks, lock, impact y tamper-check
-└── cli/    # Adaptador de línea de comandos (bin/unchained.js)
+→ Spec-anchored living contracts, not one-commit throwaway docs
+→ Zero-token deterministic gates, not prompt-only honor systems
+→ Executable Gherkin with step reuse, not duplicated Cucumber prose
+→ Risk-tiered ceremony (Lane 0 to Level 3), not one-size-fits-all waterfall
+→ 3-layer tamper-proof oracles, not self-grading AI agents
 ```
 
-* **`.unchained/`:** Capa adaptativa versionada (perfil del proyecto, `invariants.yaml`, `project-guidelines.md`, `hooks.yaml`, `skills-registry.yaml`).
-* **`skills/` y `.agents/skills/`:** 10 *skills* de flujo compiladas de forma idempotente con pinning SHA-256 en `.agents/skills-lock.json`.
-* **`specs-workspace/`:** Especificaciones vivas canónicas (`specs/*.feature`), hoja de ruta por horizontes (`roadmap.md`) y cambios archivados (`changes/archive/`).
-
-> **Invariantes verificados en CI (`pnpm check:arch`):** `src/core/` jamás importa módulos de `src/cli/` (`no-core-to-cli`) y no se permiten dependencias circulares (`no-circular`).
+`unchained` is a standalone TypeScript / Node.js (`>=22`) CLI that lets engineering teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real codebases without spec decay, documentation bloat, or silent test tampering.
 
 ---
 
-## Bucle Dual de Evaluaciones
+## Choose your path
 
-`unchained` separa dos bucles de evaluación para mantener CI determinista y de **0 tokens**:
-
-* **Loop 1 — Software Tests (bloqueante en PR CI):** `pnpm test`, `pnpm lint`, `pnpm check:arch`, `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict` y `unchained drift`.
-* **Loop 2 — Agent Evals (bajo demanda, no bloqueante):** `evals/agent-evals.yaml` define 6 tareas reproducibles (`T1`–`T6`) con presupuestos de tokens/pasos y `pass@k`, junto con métricas DORA/Lean y poda mensual en [`evals/README.md`](evals/README.md).
-
----
-
-## Documentación y Contribución
-
-* **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md):** Guía de usuario completa en inglés (resumen ejecutivo del flujo, cuándo usar cada carril/skill y referencia extensiva paso a paso).
-* **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md):** Fuente de verdad viva de arquitectura, principios Lean, contratos CLI y Zod estrictos, defensa en 3 capas y protocolo operativo.
-* **[`AGENTS.md`](AGENTS.md):** Índice operativo raíz (`<150` líneas) con comandos exactos y reglas base para agentes.
-* **[`evals/README.md`](evals/README.md):** Protocolo de Bucle Dual, métricas DORA/Lean y checklist mensual de poda Lean.
-* **[`specs-workspace/roadmap.md`](specs-workspace/roadmap.md):** Hoja de ruta activa por horizontes (`now` / `next` / `future`) y `Open Questions` vigentes.
-* **[`.agents/rules/gherkin-semantics.md`](.agents/rules/gherkin-semantics.md):** Reglas semánticas BDD Capa 2 (`<80` líneas) cargadas por divulgación progresiva.
-* **[`.agents/rules/git-branch-workflow.md`](.agents/rules/git-branch-workflow.md):** Política obligatoria de ramas dedicadas (`feat/<slug>`, `fix/<slug>`, `hotfix/<slug>`, `chore/<slug>`).
-
-### Reglas clave al contribuir con agentes
-
-1. Trabaja siempre en una rama dedicada o `git worktree` desde `main`.
-2. Separa **implementación** (`apply`) y **verificación** (`verify`) en **sesiones limpias independientes**.
-3. Nunca debilites aserciones, agregues `.skip`/`.only` ni alteres hooks para forzar tests en verde; ante un conflicto, aplica la válvula de escape y escala al humano.
-4. Archiva cada cambio el mismo día de su integración para evitar *spec decay*.
+| If you need to… | Risk Tier | Entry point & flow |
+| :--- | :--- | :--- |
+| Ship an urgent production fix | **Lane 0 — Hotfix (`<24h`)** | Direct fix + regression test + `needs-spec-reconcile` label → `/spec-reconcile` within 24h (`unchained drift`) |
+| Make a small tweak (`<50` lines) | **Level 1 — Trivial** | Skip SDD ceremony → add regression test + green CI |
+| Build an internal or technical change | **Level 2 — Internal** | `/spec-propose` (`<500` words, `Non-goals`, `Falsified by`) → `/clear` + `/spec-apply` → `/clear` + `/spec-verify` → `/spec-archive` |
+| Change critical, business, or regulated logic | **Level 3 — Critical (BDD)** | `/spec-interview` + `unchained steps` + executable `.feature` → 3-layer protected `/spec-apply` → clean-session `/spec-verify` → `/spec-archive` |
+| Migrate an existing GitHub Spec Kit repo | **Migration** | Run `/spec-migrate-speckit` to convert Spec Kit artifacts into `specs-workspace/` and `.unchained/` |
 
 ---
 
-## Licencia
+## See it in action
 
-Consulta el archivo [`LICENSE`](LICENSE).
+```text
+You:   /spec-explore add-rate-limit
+Agent: Inspects src/, living specs, and step catalog (read-only). Reports trade-offs.
+
+You:   /spec-propose add-rate-limit
+Agent: Drafts <500-word proposal.md (Non-goals, Falsified by), scenarios, tasks.md (Verify:).
+
+You:   /clear   →   /spec-apply add-rate-limit
+Agent: Runs `unchained lock` + `unchained impact`. Implements tasks under a locked oracle.
+       Never unlocks tests; escalates via escape valve if a spec or test conflicts.
+
+You:   /clear   →   /spec-verify add-rate-limit
+Agent: Audits in a fresh session: `tamper-check --strict`, `check-invariants`, Must-Be-True.
+       Unlocks oracle only after every deterministic gate passes.
+
+You:   /spec-archive add-rate-limit
+Agent: Same-day fail-closed surgical merge (`span-merge` + `git merge-tree`) into specs-workspace/specs/.
+```
+
+<details>
+<summary>Real living spec excerpt from <code>specs-workspace/specs/anti-tamper-defense.feature</code></summary>
+
+```gherkin
+Feature: Defensa anti-reward hacking en tres capas
+
+  Rule: El bloqueo de oráculo protege pruebas durante la implementación
+
+    @sc-lock-01
+    Scenario: Creación del snapshot SHA-256 con apply-lock activo
+      Given rutas protegidas declaradas en "locked_paths_during_apply"
+      When se ejecuta "unchained lock --change" para iniciar implementación
+      Then se genera ".unchained/.apply-lock.json" con digests SHA-256 válidos
+
+    @sc-guard-01
+    Scenario: Bloqueo fail-closed del guard-hook ante escritura protegida
+      Given un archivo ".unchained/.apply-lock.json" activo en el repositorio
+      When "unchained guard-hook --mode apply-lock" recibe un intento de editar una ruta bloqueada
+      Then el guardián rechaza la operación en menos de cincuenta milisegundos
+```
+
+Source: [`specs-workspace/specs/anti-tamper-defense.feature`](specs-workspace/specs/anti-tamper-defense.feature)
+
+</details>
+
+---
+
+## Why Unchained? & How we compare
+
+Empirical studies of agentic software engineering (2025–2026) document four recurring failures in traditional SDD and BDD workflows:
+
+- **81.5% spec decay** — specs in public repos are abandoned after a single commit.
+- **80.2% BDD step duplication** — exact duplicate Gherkin steps drive up maintenance (*Cucumber tax*).
+- **54% test cheating & 36% mock-heavy agentic test commits** — agents weaken assertions, add `.skip`, or mock the system under test when self-grading without a locked oracle.
+- **+91% human code-review time** — unconstrained AI prose and diffs overload reviewers.
+
+| Dimension | vs. OpenSpec | vs. GitHub Spec Kit | vs. Vibe Coding | **Unchained** |
+| :--- | :--- | :--- | :--- | :--- |
+| **Executable BDD** | Markdown deltas only | Markdown specs | None | Native `@cucumber/gherkin` AST + corpus linter (0 tokens) |
+| **Parallel merges & drift** | Manual conflict resolution | Partial (`/speckit.converge`) | None | Fail-closed `span-merge` (`delta.yaml` SHA-256) + Lane 0 `drift` |
+| **Anti-reward hacking** | Prompt-only | Prompt-only | None | 3-layer defense: hooks + `.apply-lock.json` + AST `tamper-check` |
+| **Governance** | Prose | Prose (`constitution.md`) | None | Hard `invariants.yaml` (ratchet) + soft `project-guidelines.md` (`<100L`) |
+
+See [`WHY_UNCHAINED.md`](WHY_UNCHAINED.md) for the full 13-gap empirical audit and research citations.
+
+---
+
+## Quick Start
+
+**Prerequisites:** Node.js `>= 22.0.0`, `pnpm` (`12.28.0`), and Git.
+
+> **Note:** `unchained` is currently local-only (`"private": true`, version `0.0.0` in `package.json`); npm publication is pending. Run the CLI directly from a local clone with `node ./bin/unchained.js`.
+
+### Bash (macOS / Linux)
+
+```bash
+git clone https://github.com/CodeKova/Unchained.git
+cd Unchained
+pnpm install
+pnpm build
+node ./bin/unchained.js --version
+node ./bin/unchained.js status
+```
+
+### Windows PowerShell 5.1
+
+```powershell
+git clone -c core.symlinks=true https://github.com/CodeKova/Unchained.git
+Set-Location Unchained
+pnpm install
+pnpm build
+node ./bin/unchained.js --version
+node ./bin/unchained.js status
+```
+
+---
+
+## Core Capabilities
+
+| Pillar | What `unchained` enforces (0 tokens) |
+| :--- | :--- |
+| **BDD Linter & Step Catalog** | `@cucumber/gherkin` AST linter (Layer 1A + Layer 1B `--corpus` BLAKE2b/Levenshtein dedup) and `unchained steps` reuse catalog. |
+| **Fail-Closed Surgical Merge** | `unchained archive` validates `delta.yaml` v2 (`base_sha256`), pre-checks with `git merge-tree`, preserves comments, and aborts on overlap. |
+| **Drift Detection & Lane 0** | Frictionless production hotfixes tracked by `unchained drift` under a 24h `needs-spec-reconcile` grace window. |
+| **Dual Governance** | Blocking axioms in `.unchained/invariants.yaml` (`check-invariants --ratchet`) separated from advisory `<100L` `.unchained/project-guidelines.md`. |
+| **3-Layer Anti-Tamper Defense** | Static multi-agent hooks (`sync`) + `<50ms` `guard-hook` + `.apply-lock.json` + SHA-256/AST `tamper-check --strict` + `impact` graph. |
+| **Worktree-Aware Multi-Agent Sync** | Dynamic `git rev-parse --show-toplevel` resolution and idempotent skill compilation pinned by SHA-256 in `.agents/skills-lock.json`. |
+
+```mermaid
+flowchart LR
+    subgraph GOV["Dual Governance (.unchained/)"]
+        INV["Hard Invariants<br/>invariants.yaml (Ratchet)"]
+        GUIDE["Soft Guidelines<br/>project-guidelines.md (<100L)"]
+    end
+
+    A["1. Formulate<br/>/spec-interview + /spec-propose<br/>steps + lint --corpus"] --> B["2. Protected Apply<br/>/spec-apply (Clean Session)<br/>lock + impact + Escape Valve"]
+    B --> C["3. Independent Verify<br/>/spec-verify (Clean Session)<br/>tamper-check + check-invariants"]
+    C --> D["4. Surgical Archive<br/>/spec-archive<br/>fail-closed span-merge"]
+    D -. "Lane 0 Hotfix<br/>drift (<24h) + /spec-reconcile" .-> A
+
+    GOV -.-> B
+    GOV -.-> C
+```
+
+<details>
+<summary>Key CLI commands (see <code>docs/USER_GUIDE.md</code> for the full 14-command flag reference)</summary>
+
+```bash
+node ./bin/unchained.js status [--format json]
+node ./bin/unchained.js lint [path] [--corpus] [--format json]
+node ./bin/unchained.js steps [path] [--unused] [--format json]
+node ./bin/unchained.js lock [--change <id>] && node ./bin/unchained.js impact [--change <id>]
+node ./bin/unchained.js tamper-check --strict && node ./bin/unchained.js check-invariants
+node ./bin/unchained.js archive <change-id> [--dry-run]
+node ./bin/unchained.js drift [--format json]
+node ./bin/unchained.js sync [--dry-run]
+```
+
+Full 14-command reference and flags: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+
+</details>
+
+---
+
+## Usage Notes & Documentation
+
+- **Clean-session boundary:** Run `/clear` (or open a fresh chat) between `/spec-propose`, `/spec-apply`, and `/spec-verify` so the verifier never shares implementation bias.
+- **Fail-closed escape valve:** If a test or scenario contradicts the implementation during `/spec-apply`, stop and report to the human—never run `unchained unlock`, weaken assertions, or add `.skip`/`.only`.
+- **Branch & same-day archive:** Work on a dedicated branch (`feat/<slug>`) or `git worktree`, and run `/spec-archive` the same day a verified change merges.
+
+### Documentation
+
+- **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — Complete user guide, workflow walkthroughs, and full 14-command CLI reference.
+- **[`WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Empirical 13-gap audit, benchmark metrics, and research citations.
+- **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md)** — Living architecture, Lean principles, strict Zod/CLI contracts, and operational protocol.
+- **[`evals/README.md`](evals/README.md)** — Dual-loop evaluation protocol (deterministic CI vs. on-demand agent evals) and DORA/Lean metrics.
+- **[`LICENSE`](LICENSE)** — MIT License.

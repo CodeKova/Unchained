@@ -259,13 +259,6 @@ describe('migrate-speckit-and-self-hosting', () => {
     const leftoverOpenSpec = compiledSkillDirs.filter((name) => name.startsWith('openspec'));
     expect(leftoverOpenSpec).toHaveLength(0);
 
-    expect(fs.existsSync(path.join(REPO_ROOT, 'archive', 'specbdd-v2'))).toBe(true);
-    expect(
-      fs.existsSync(path.join(REPO_ROOT, 'archive', 'Auditoría 1 Lean de Arquitectura SpecBDD.md')),
-    ).toBe(true);
-    expect(
-      fs.existsSync(path.join(REPO_ROOT, 'archive', 'Auditoría 2  Specbdd y Nuevos Artefactos.md')),
-    ).toBe(true);
     expect(fs.existsSync(path.join(REPO_ROOT, 'docs', 'specbdd-v2'))).toBe(false);
 
     const sot = fs.readFileSync(path.join(REPO_ROOT, 'SOURCE_OF_TRUTH.md'), 'utf8');

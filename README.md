@@ -34,10 +34,10 @@ Los estudios empíricos de ingeniería agéntica (2025–2026) documentan cuatro
 * **Fase 0 — Higiene, TypeScript estricto, CI y `worktree`:** ✅ Completada
 * **Fase 1 — CLI base, Linter AST/Corpus, Empalme Quirúrgico y `drift` (Cambios 1–2):** ✅ Completada y archivada
 * **Fase 2 — Gobernanza Dual, Compilador de Skills, Hooks Estáticos, Lock, Impact y Tamper Gate (Cambios 3–4):** ✅ Completada y archivada
-* **Fase 3 — 9 *Skills* de Flujo por Horizontes, *Grilling* y Verificador Limpio (Cambios 5–6):** 🚧 En curso
-* **Fase 4 — Migración Spec Kit 0.x/1.x, *Self-Hosting* y Bucle Dual de Evals Lean (Cambio 7):** ⬜ Planificada
+* **Fase 3 — 9 *Skills* de Flujo por Horizontes, *Grilling* y Verificador Limpio (Cambios 5–6):** ✅ Completada y archivada
+* **Fase 4 — Migración Spec Kit 0.x/1.x, *Self-Hosting*, Retiro de OpenSpec y Bucle Dual de Evals Lean (Cambio 7):** ✅ Completada
 
-Actualmente el repositorio cuenta con **13 comandos CLI operativos**, **22 suites de tests en Vitest** y **9 especificaciones vivas** en `openspec/specs/` (OpenSpec actúa como andamiaje temporal durante los Cambios 1–6 antes del *self-hosting* en el Cambio 7).
+Actualmente el repositorio opera en ***self-hosting* completo con `unchained`** (OpenSpec retirado) y cuenta con **13 comandos CLI operativos**, **25 suites de tests en Vitest (129 tests)**, **10 *skills* compiladas** en `.agents/skills/` (con pinning SHA-256 en `.agents/skills-lock.json`), **5 especificaciones vivas canónicas** en `specs-workspace/specs/` y **Bucle Dual de Evals** en `evals/` (`T1`–`T6`).
 
 ---
 
@@ -122,8 +122,11 @@ src/
 
 ## Documentación y Flujo de Contribución
 
-* **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md):** Fuente de verdad única para cualquier paso del desarrollo (13 brechas auditadas, contratos CLI y Zod estrictos, defensa en 3 capas, roadmap real y protocolo operativo).
+* **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md):** Guía de usuario completa en inglés (resumen ejecutivo del flujo y cuándo usar cada carril/skill + referencia extensiva paso a paso).
+* **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md):** Fuente de verdad única para cualquier paso del desarrollo (13 brechas auditadas `B1–B13` cerradas, contratos CLI y Zod estrictos, defensa en 3 capas, roadmap real y protocolo operativo).
 * **[`AGENTS.md`](AGENTS.md):** Índice operativo raíz (`<150` líneas) con comandos exactos y reglas base para agentes.
+* **[`evals/README.md`](evals/README.md):** Bucle Dual de evaluaciones (Software Tests 100% deterministas en PR CI vs Agent Evals `T1`–`T6` bajo demanda), métricas DORA/Lean y poda mensual.
+* **[`specs-workspace/roadmap.md`](specs-workspace/roadmap.md):** Hoja de ruta activa por horizontes (`now` / `next` / `future`).
 * **[`.agents/rules/gherkin-semantics.md`](.agents/rules/gherkin-semantics.md):** Reglas semánticas BDD Capa 2 (`<80` líneas) cargadas por divulgación progresiva.
 * **[`.agents/rules/git-branch-workflow.md`](.agents/rules/git-branch-workflow.md):** Política obligatoria de ramas dedicadas (`feat/<slug>`, `fix/<slug>`, `hotfix/<slug>`, `chore/<slug>`).
 

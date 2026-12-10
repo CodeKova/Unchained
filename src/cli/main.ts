@@ -3,17 +3,24 @@ import path from 'node:path';
 import {
   analyzeCorpus,
   archiveChange,
+  buildImpactMap,
   checkInvariants,
   ConfigError,
+  createApplyLock,
   detectDrift,
   DriftCheckError,
   findUnusedSteps,
   HookAdapterError,
   inspectWorkspace,
   lintFeatureFile,
+  loadInvariantsManifest,
   loadProjectProfile,
   parseFeatureFile,
+  removeApplyLock,
+  resolveProtectedGlobs,
   resolveStepCatalog,
+  runGuardHookFromStdin,
+  runTamperCheck,
   SkillCompileError,
   syncWorkspace,
   UNCHAINED_VERSION,
@@ -80,10 +87,15 @@ interface ParsedFlags {
   dryRun: boolean;
   ratchet: boolean;
   updateLock: boolean;
+  requireLock: boolean;
+  strict: boolean;
   platform?: 'win32' | 'linux' | 'darwin';
   baseRef?: string;
   base?: string;
   head?: string;
+  changeId?: string;
+  mode?: string;
+  files: string[];
   sourcePrefixes: string[];
   error?: string;
 }
@@ -117,10 +129,15 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let dryRun = false;
   let ratchet = false;
   let updateLock = false;
+  let requireLock = false;
+  let strict = false;
   let platform: 'win32' | 'linux' | 'darwin' | undefined;
   let baseRef: string | undefined;
   let base: string | undefined;
   let head: string | undefined;
+  let changeId: string | undefined;
+  let mode: string | undefined;
+  const files: string[] = [];
   const sourcePrefixes: string[] = [];
 
   const fail = (error: string): ParsedFlags => ({
@@ -131,6 +148,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     dryRun,
     ratchet,
     updateLock,
+    requireLock,
+    strict,
+    files,
     sourcePrefixes,
     error,
   });
@@ -148,6 +168,53 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       ratchet = true;
     } else if (arg === '--update-lock') {
       updateLock = true;
+    } else if (arg === '--require-lock') {
+      requireLock = true;
+    } else if (arg === '--strict') {
+      strict = true;
+    } else if (arg === '--change' || arg.startsWith('--change=')) {
+      const parsed = readFlagValue(args, i, '--change');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --change');
+      }
+      changeId = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--mode' || arg.startsWith('--mode=')) {
+      const parsed = readFlagValue(args, i, '--mode');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --mode');
+      }
+      mode = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--files') {
+      let consumed = 0;
+      while (i + 1 < args.length) {
+        const next = args[i + 1];
+        if (next === undefined || next.startsWith('-')) {
+          break;
+        }
+        for (const part of next.split(',')) {
+          const trimmed = part.trim();
+          if (trimmed.length > 0) {
+            files.push(trimmed);
+          }
+        }
+        i += 1;
+        consumed += 1;
+      }
+      if (consumed === 0) {
+        return fail('Missing value for --files');
+      }
+    } else if (arg.startsWith('--files=')) {
+      const raw = arg.slice('--files='.length);
+      const parts = raw
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0);
+      if (parts.length === 0) {
+        return fail('Missing value for --files');
+      }
+      files.push(...parts);
     } else if (arg === '--platform' || arg.startsWith('--platform=')) {
       const parsed = readFlagValue(args, i, '--platform');
       if (parsed.error !== undefined || parsed.value === undefined) {
@@ -216,12 +283,17 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     dryRun,
     ratchet,
     updateLock,
+    requireLock,
+    strict,
+    files,
     sourcePrefixes,
   };
   if (platform !== undefined) result.platform = platform;
   if (baseRef !== undefined) result.baseRef = baseRef;
   if (base !== undefined) result.base = base;
   if (head !== undefined) result.head = head;
+  if (changeId !== undefined) result.changeId = changeId;
+  if (mode !== undefined) result.mode = mode;
   return result;
 }
 
@@ -237,6 +309,11 @@ function printHelp(): void {
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
+    '  unchained lock [--change <id>] [--format text|json]',
+    '  unchained unlock [--format text|json]',
+    '  unchained guard-hook [--mode apply-lock]',
+    '  unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]',
+    '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -664,6 +741,153 @@ function handleSync(parsed: ParsedFlags): number {
   }
 }
 
+function handleLock(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  const { profile } = loadProjectProfile(info.root);
+  const invariantsPath =
+    profile.governance?.invariants_path ?? path.join('.unchained', 'invariants.yaml');
+  const { data: invariants } = loadInvariantsManifest(info.root, invariantsPath);
+  const lockedGlobs = resolveProtectedGlobs(invariants, profile);
+
+  const lockOptions: {
+    workspaceRoot: string;
+    lockedGlobs: readonly string[];
+    changeId?: string;
+  } = {
+    workspaceRoot: info.root,
+    lockedGlobs,
+  };
+  if (parsed.changeId !== undefined) {
+    lockOptions.changeId = parsed.changeId;
+  }
+
+  const result = createApplyLock(lockOptions);
+  if (parsed.format === 'json') {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          ok: true,
+          root: info.root,
+          lockPath: result.lockPath,
+          fileCount: result.fileCount,
+          lock: result.lock,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else {
+    process.stdout.write(
+      `Locked ${String(result.fileCount)} protected file(s) -> ${result.lockPath}\n`,
+    );
+  }
+  return 0;
+}
+
+function handleUnlock(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  const result = removeApplyLock(info.root);
+  if (parsed.format === 'json') {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          ok: true,
+          root: info.root,
+          lockPath: result.lockPath,
+          removed: result.removed,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else if (result.removed) {
+    process.stdout.write(`Removed apply lock: ${result.lockPath}\n`);
+  } else {
+    process.stdout.write(`No active apply lock at ${result.lockPath}\n`);
+  }
+  return 0;
+}
+
+function handleImpact(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  const impactOptions: {
+    workspaceRoot: string;
+    files?: readonly string[];
+    changeId?: string;
+    baseRef?: string;
+  } = {
+    workspaceRoot: info.root,
+  };
+  if (parsed.files.length > 0) {
+    impactOptions.files = parsed.files;
+  }
+  if (parsed.changeId !== undefined) {
+    impactOptions.changeId = parsed.changeId;
+  }
+  if (parsed.base !== undefined) {
+    impactOptions.baseRef = parsed.base;
+  }
+
+  const result = buildImpactMap(impactOptions);
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    process.stdout.write(`Sources (${String(result.sources.length)}):\n`);
+    for (const s of result.sources) {
+      process.stdout.write(`  - ${s}\n`);
+    }
+    process.stdout.write(`Impacted Tests (${String(result.impactedTests.length)}):\n`);
+    for (const t of result.impactedTests) {
+      process.stdout.write(`  - ${t}\n`);
+    }
+    process.stdout.write(`Impacted Specs (${String(result.impactedSpecs.length)}):\n`);
+    for (const sp of result.impactedSpecs) {
+      process.stdout.write(`  - ${sp}\n`);
+    }
+    if (result.scenarioTags.length > 0) {
+      process.stdout.write(`Scenario Tags: ${result.scenarioTags.join(', ')}\n`);
+    }
+  }
+  return 0;
+}
+
+async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
+  const info = inspectWorkspace();
+  const options: {
+    workspaceRoot: string;
+    baseRef?: string;
+    headRef?: string;
+    requireLock?: boolean;
+    strict?: boolean;
+  } = {
+    workspaceRoot: info.root,
+  };
+  if (parsed.base !== undefined) options.baseRef = parsed.base;
+  if (parsed.head !== undefined) options.headRef = parsed.head;
+  if (parsed.requireLock) options.requireLock = true;
+  if (parsed.strict) options.strict = true;
+
+  const result = await runTamperCheck(options);
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+  } else {
+    for (const v of result.violations) {
+      const loc = v.line !== undefined ? `${v.file}:${String(v.line)}` : v.file;
+      process.stdout.write(`[${v.severity.toUpperCase()}] (${v.code}) ${loc} - ${v.message}\n`);
+    }
+    if (result.ok) {
+      process.stdout.write(
+        `Tamper check passed (${result.source}, ${String(result.checkedTestFiles)} test file(s) checked).\n`,
+      );
+    } else {
+      process.stdout.write(
+        `Tamper check failed with ${String(result.violations.length)} violation(s).\n`,
+      );
+    }
+  }
+  return result.exitCode;
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -697,6 +921,21 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleCheckInvariants(parsed);
       case 'sync':
         return handleSync(parsed);
+      case 'lock':
+        return handleLock(parsed);
+      case 'unlock':
+        return handleUnlock(parsed);
+      case 'guard-hook': {
+        const opts: { cwd: string; mode?: string } = { cwd: process.cwd() };
+        if (parsed.mode !== undefined) {
+          opts.mode = parsed.mode;
+        }
+        return runGuardHookFromStdin(opts);
+      }
+      case 'impact':
+        return handleImpact(parsed);
+      case 'tamper-check':
+        return await handleTamperCheck(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:
@@ -705,7 +944,22 @@ export async function runCli(argv: string[]): Promise<number> {
     }
   } catch (err) {
     if (err instanceof ConfigError) {
-      process.stderr.write(`Configuration error: ${err.message}\n`);
+      if (parsed.format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: false,
+              exitCode: 2,
+              code: 'CONFIG_ERROR',
+              errorMessage: err.message,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        process.stderr.write(`Configuration error: ${err.message}\n`);
+      }
       return 2;
     }
     const message = err instanceof Error ? err.message : String(err);

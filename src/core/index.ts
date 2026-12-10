@@ -120,6 +120,8 @@ export type {
   DriftSeverity,
 } from './drift.js';
 export {
+  DEFAULT_LOCKED_PATHS,
+  DEFAULT_TAMPER_DETECTION_CONFIG,
   HooksConfigSchema,
   HookTargetSchema,
   InvariantDefinitionSchema,
@@ -131,10 +133,13 @@ export {
   loadInvariantsManifest,
   loadSkillsLock,
   loadSkillsRegistry,
+  resolveProtectedGlobs,
+  resolveTamperDetectionConfig,
   SkillLockEntrySchema,
   SkillRegistryEntrySchema,
   SkillsLockSchema,
   SkillsRegistrySchema,
+  TamperDetectionConfigSchema,
 } from './governance-schemas.js';
 export type {
   HooksConfig,
@@ -148,6 +153,7 @@ export type {
   SkillRegistryEntry,
   SkillsLock,
   SkillsRegistry,
+  TamperDetectionConfig,
 } from './governance-schemas.js';
 export { checkInvariants } from './invariants.js';
 export type {
@@ -177,3 +183,52 @@ export type {
 } from './hook-adapters.js';
 export { syncWorkspace } from './sync.js';
 export type { SyncWorkspaceOptions, SyncWorkspaceResult } from './sync.js';
+export {
+  APPLY_LOCK_RELATIVE_PATH,
+  ApplyLockError,
+  collectMatchingWorkspaceFiles,
+  createApplyLock,
+  getApplyLockPath,
+  globToRegExp,
+  matchesAnyGlob,
+  matchesGlob,
+  normalizeWorkspaceRelativePath,
+  readApplyLock,
+  removeApplyLock,
+  toPosixPath,
+  validateApplyLockObject,
+  verifyApplyLock,
+} from './apply-lock.js';
+export type {
+  ApplyLockDriftEntry,
+  ApplyLockErrorCode,
+  ApplyLockFile,
+  CreateApplyLockOptions,
+  CreateApplyLockResult,
+  ReadApplyLockResult,
+  RemoveApplyLockResult,
+  VerifyApplyLockResult,
+} from './apply-lock.js';
+export {
+  evaluateGuardHook,
+  findApplyLockRoot,
+  runGuardHookFromStdin,
+} from './guard-hook.js';
+export type {
+  GuardHookDecision,
+  GuardHookEvaluateOptions,
+} from './guard-hook.js';
+export { buildImpactMap } from './impact.js';
+export type {
+  ImpactMapOptions,
+  ImpactMapResult,
+  ImpactReason,
+  SourceImpactEntry,
+} from './impact.js';
+export { runTamperCheck } from './tamper-check.js';
+export type {
+  TamperCheckOptions,
+  TamperCheckResult,
+  TamperViolation,
+  TamperViolationCode,
+} from './tamper-check.js';

@@ -11,6 +11,7 @@ export {
   loadProjectProfile,
   ProjectMetadataSchema,
   ProjectProfileSchema,
+  TestingCommandsSchema,
   TestingProfileSchema,
 } from './config.js';
 export type {
@@ -20,6 +21,7 @@ export type {
   LoadedProjectProfile,
   ProjectMetadataConfig,
   ProjectProfile,
+  TestingCommandsConfig,
   TestingProfileConfig,
 } from './config.js';
 export { parseFeatureContent, parseFeatureFile } from './parser.js';

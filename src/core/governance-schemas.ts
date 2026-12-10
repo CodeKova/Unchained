@@ -151,6 +151,7 @@ export const SkillLockEntrySchema = z
   .object({
     sha256: z.string().regex(SHA256_HEX_RE, 'sha256 must be a 64-character hex digest'),
     source: z.string().min(1).optional(),
+    override: z.string().min(1).optional(),
   })
   .strict();
 

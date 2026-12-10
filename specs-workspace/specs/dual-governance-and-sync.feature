@@ -22,3 +22,36 @@ Feature: Gobernanza dual con compilación segura de skills
       Given la configuración ".unchained/hooks.yaml" con cuatro agentes destino
       When se ejecuta "unchained sync --update-lock"
       Then los adaptadores estáticos se escriben en sus rutas oficiales
+
+    @sc-sync-02
+    Scenario: Interpolación adaptativa de variables del perfil en skills
+      Given una skill fuente con el marcador "{{profile.testing.commands.test}}"
+      When se ejecuta "unchained sync --update-lock"
+      Then la skill compilada reemplaza el marcador por el comando del perfil
+      And ".agents/skills-lock.json" fija el SHA-256 del contenido compilado final
+
+    @sc-sync-03
+    Scenario: Composición de override en modo anexo con pinning en bloqueo
+      Given un archivo ".unchained/overrides/spec-apply.md" sin modo de reemplazo
+      When se ejecuta "unchained sync --update-lock"
+      Then la skill compilada anexa el contenido bajo "## Project Overrides"
+      And ".agents/skills-lock.json" registra la ruta del override junto al SHA-256 final
+
+    @sc-sync-04
+    Scenario: Reemplazo controlado del cuerpo preservando guardrails
+      Given un archivo ".unchained/overrides/spec-apply.md" con "override_mode: replace"
+      When se ejecuta "unchained sync --update-lock"
+      Then la skill compilada sustituye el cuerpo base por el del override
+      And conserva "disable-model-invocation: true" del registro
+
+    @sc-sync-05
+    Scenario: Rechazo atómico ante clave prohibida en frontmatter de override
+      Given un archivo ".unchained/overrides/spec-apply.md" con clave "hooks:" en frontmatter
+      When se ejecuta "unchained sync --update-lock"
+      Then la compilación aborta con "FORBIDDEN_FRONTMATTER_HOOKS" sin escribir archivos
+
+    @sc-sync-06
+    Scenario: Rechazo atómico ante variable desconocida del perfil
+      Given una skill fuente con el marcador desconocido "{{profile.inexistente}}"
+      When se ejecuta "unchained sync --update-lock"
+      Then la compilación aborta con "UNKNOWN_TEMPLATE_VAR" sin escribir archivos

@@ -30,10 +30,18 @@ export interface BddProfileConfig {
   ubiquitous_glossary: GlossaryEntry[];
 }
 
+export interface TestingCommandsConfig {
+  build?: string;
+  lint?: string;
+  test?: string;
+  arch?: string;
+}
+
 export interface TestingProfileConfig {
   step_catalog_command?: string;
   unused_steps_command?: string;
   step_definitions_globs: string[];
+  commands?: TestingCommandsConfig;
 }
 
 export interface GovernanceProfileConfig {
@@ -88,11 +96,21 @@ export const BddProfileSchema = z
   })
   .strict();
 
+export const TestingCommandsSchema = z
+  .object({
+    build: z.string().min(1).optional(),
+    lint: z.string().min(1).optional(),
+    test: z.string().min(1).optional(),
+    arch: z.string().min(1).optional(),
+  })
+  .strict();
+
 export const TestingProfileSchema = z
   .object({
     step_catalog_command: z.string().min(1).optional(),
     unused_steps_command: z.string().min(1).optional(),
     step_definitions_globs: z.array(z.string()).default([]),
+    commands: TestingCommandsSchema.optional(),
   })
   .strict();
 
@@ -156,6 +174,17 @@ function normalizeProjectMetadata(
   if (raw.name !== undefined) out.name = raw.name;
   if (raw.repo_type !== undefined) out.repo_type = raw.repo_type;
   if (raw.worktree_isolation !== undefined) out.worktree_isolation = raw.worktree_isolation;
+  return out;
+}
+
+function normalizeTestingCommands(
+  raw: z.infer<typeof TestingCommandsSchema>,
+): TestingCommandsConfig {
+  const out: TestingCommandsConfig = {};
+  if (raw.build !== undefined) out.build = raw.build;
+  if (raw.lint !== undefined) out.lint = raw.lint;
+  if (raw.test !== undefined) out.test = raw.test;
+  if (raw.arch !== undefined) out.arch = raw.arch;
   return out;
 }
 
@@ -234,6 +263,9 @@ export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile 
   }
   if (testingData.unused_steps_command !== undefined) {
     testing.unused_steps_command = testingData.unused_steps_command;
+  }
+  if (testingData.commands !== undefined) {
+    testing.commands = normalizeTestingCommands(testingData.commands);
   }
 
   const profile: ProjectProfile = { bdd, testing };

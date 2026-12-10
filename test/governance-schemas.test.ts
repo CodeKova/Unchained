@@ -113,6 +113,69 @@ unexpected_root_key: true
     expect(loaded.profile.bdd.near_duplicate_step_threshold).toBe(0.85);
     expect(loaded.profile.testing.step_definitions_globs).toEqual([]);
   });
+
+  it('loads optional testing.commands cleanly, preserves retrocompatibility without it, and rejects invalid keys or empty strings', () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+testing:
+  step_definitions_globs:
+    - "test/steps/**/*.ts"
+  commands:
+    build: "pnpm build"
+    lint: "pnpm lint"
+    test: "pnpm test"
+    arch: "pnpm check:arch"
+`,
+      'utf8',
+    );
+
+    const loaded = loadProjectProfile(root);
+    expect(loaded.profile.testing.commands).toEqual({
+      build: 'pnpm build',
+      lint: 'pnpm lint',
+      test: 'pnpm test',
+      arch: 'pnpm check:arch',
+    });
+
+    // Retrocompatibility with schema_version 2.0 without testing.commands
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+testing:
+  step_definitions_globs: []
+`,
+      'utf8',
+    );
+    const retro = loadProjectProfile(root);
+    expect(retro.profile.testing.commands).toBeUndefined();
+
+    // Unknown key in testing.commands
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+testing:
+  commands:
+    deploy: "pnpm deploy"
+`,
+      'utf8',
+    );
+    expect(() => loadProjectProfile(root)).toThrow(ConfigError);
+    expect(() => loadProjectProfile(root)).toThrow(/deploy/);
+
+    // Empty string in testing.commands
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+testing:
+  commands:
+    test: ""
+`,
+      'utf8',
+    );
+    expect(() => loadProjectProfile(root)).toThrow(ConfigError);
+  });
 });
 
 describe('governance-schemas loaders', () => {
@@ -271,6 +334,48 @@ skills:
       JSON.stringify({
         lockfileVersion: 2,
         skills: { 'spec-review': { sha256: 'not-a-sha' } },
+      }),
+      'utf8',
+    );
+    expect(() => loadSkillsLock(root)).toThrow(ConfigError);
+
+    // Optional override path accepted
+    fs.writeFileSync(
+      path.join(root, '.agents', 'skills-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 2,
+        skills: {
+          'spec-apply': {
+            sha256: validSha,
+            source: 'skills/spec-apply/SKILL.md',
+            override: '.unchained/overrides/spec-apply.md',
+          },
+        },
+      }),
+      'utf8',
+    );
+    const withOverride = loadSkillsLock(root);
+    expect(withOverride.data.skills['spec-apply']?.override).toBe(
+      '.unchained/overrides/spec-apply.md',
+    );
+
+    // Empty override rejected
+    fs.writeFileSync(
+      path.join(root, '.agents', 'skills-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 2,
+        skills: { 'spec-apply': { sha256: validSha, override: '' } },
+      }),
+      'utf8',
+    );
+    expect(() => loadSkillsLock(root)).toThrow(ConfigError);
+
+    // Unknown key in SkillLockEntry rejected
+    fs.writeFileSync(
+      path.join(root, '.agents', 'skills-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 2,
+        skills: { 'spec-apply': { sha256: validSha, unexpected: true } },
       }),
       'utf8',
     );

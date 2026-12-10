@@ -35,7 +35,7 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
 
 ---
 
-## Fase 2 — Gobernanza Dual, Compilador de Skills, Hooks Estáticos y Tamper Gate (Semanas 4–5) *(En curso)*
+## Fase 2 — Gobernanza Dual, Compilador de Skills, Hooks Estáticos y Tamper Gate (Semanas 4–5) ✅
 
 **Objetivo:** Separar el núcleo actualizable de `.unchained/`, introducir invariantes duros ejecutables y materializar la Defensa en 3 Capas multi-agente (Brechas 5, 8 y 11).
 
@@ -44,26 +44,26 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
   * Esquemas Zod/YAML de `project-profile.yaml`, `invariants.yaml` (con *baseline-then-ratchet*), `skills-registry.yaml` y `hooks.yaml`.
   * Compilador idempotente hacia `.agents/skills/` validando SHA-256 en `skills-lock.json` (`disable-model-invocation: true`, cero *hooks* en *frontmatter*).
   * Generador estático de adaptadores (`.claude/settings.json` con `onFailure: "block"`, `.cursor/hooks.json` con `failClosed: true` y `cmd /c` en Windows, `.codex/hooks.json` con scripts `exit 2`, `.github/hooks/unchained.json` y soporte de copias planas Windows).
-* [ ] **Cambio 4 (`apply-lock-impact-map-and-tamper-gate`)** *(próximo)*:
+* [x] **Cambio 4 (`apply-lock-impact-map-and-tamper-gate`)** *(archivado 2026-12-10)*:
   * Comandos: `unchained lock`, `unchained unlock`, `unchained guard-hook`, `unchained impact`, `unchained tamper-check` (más salida JSON estructurada en `ConfigError` cuando se usa `--format json`).
   * Gestión de `.unchained/.apply-lock.json` (hashes SHA-256 de `specs/`, `*.feature`, `step_definitions/`, *fixtures* y directorios de *hooks* `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`) y guardián rápido `<50` ms `guard-hook` (*fail-closed* ante lockfile corrupto y compatible con payloads de herramientas de Claude/Cursor/Codex/Copilot).
   * Generador del mapa de impacto código-a-test (`unchained impact`) para inyectar en `apply` (reduciendo regresiones de tests).
   * Compuerta determinista `tamper-check` para `verify` y CI verificando `git diff` + SHA-256 contra `.apply-lock.json`, bloqueando borrado/relajación de aserciones y detectando señales AST de trampa (`skip`, `SkipTest`, `exit(0)`, *mocks* sobre librerías de terceros y ratios anómalos de *mocks* frente a aserciones).
-* **Criterio de salida:** `unchained sync` regenera `.agents/skills/` de forma idempotente sin alterar `.unchained/`; pruebas de integración confirman bloqueo sobre `.feature`, `step_definitions/`, *fixtures* y *hooks* tanto localmente (`guard-hook`) como en CI (`tamper-check`).
+* [x] **Criterio de salida:** `unchained sync` regenera `.agents/skills/` de forma idempotente sin alterar `.unchained/`; pruebas de integración confirman bloqueo sobre `.feature`, `step_definitions/`, *fixtures* y *hooks* tanto localmente (`guard-hook`) como en CI (`tamper-check`).
 
 ---
 
-## Fase 3 — Skills de Flujo por Horizontes, Grilling y Verificador Limpio (Semanas 6–7)
+## Fase 3 — Skills de Flujo por Horizontes, Grilling y Verificador Limpio (Semanas 6–7) *(En curso)*
 
 **Objetivo:** Implementar las 9 *skills* operativas del ciclo de vida diario con desesgo cognitivo, *Example Mapping* y verificación independiente (Brechas 4, 6 y 9).
 
-* **Cambio 5 (`horizon-workflow-skills-and-grilling`):**
+* [ ] **Cambio 5 (`horizon-workflow-skills-and-grilling`)** *(próximo)*:
   * Skills: `spec-init`, `spec-interview`, `spec-roadmap`, `spec-explore`, `spec-propose`, `spec-reconcile`.
   * `spec-interview`: tabla estricta (máx. 5 preguntas A/B/C por Impacto x Incertidumbre), horizonte temporal (*Proyecto*, *Próximo Incremento*, *Posibilidades Futuras*) y registro `Open Questions` con propietario, evidencia y evento disparador (separando exploración de compromiso).
   * `spec-propose`: triaje Nivel 1/2/3, consulta previa `unchained steps`, *Example Mapping* en Nivel 3, `proposal.md <500` palabras (`Non-goals`, `Falsified by`), contratos en `design.md`, lista `Must-Be-True`, IDs estables `@sc-...`, reglas de pirámide de pruebas (≤10% UI E2E; `Given` vía API/*fixtures*) y límites de WIP por revisor humano.
   * Presupuesto Lean de skills: `disable-model-invocation: true` en acciones con efectos secundarios (0 tokens en índice) y sin listas de verificación redundantes que induzcan bucles repetidos de rebuild/test.
   * `spec-reconcile`: generación de deltas inversos para Carril 0 Hotfix (`<24h`).
-* **Cambio 6 (`atdd-apply-escape-valve-and-fresh-verify`):**
+* [ ] **Cambio 6 (`atdd-apply-escape-valve-and-fresh-verify`):**
   * Skills: `spec-apply`, `spec-verify`, `spec-archive`.
   * `spec-apply`: `/clear` previo, `unchained lock` + `unchained impact`, bucle Outside-In ATDD/TDD con oráculo bloqueado, válvula de escape explícita ante conflictos y filtro *TestGen-LLM*.
   * `spec-verify`: sesión limpia (*fresh context*) ejecutando `tamper-check`, `check-invariants`, `lint --corpus`, `Verify:`, `Must-Be-True`, *mutation testing* + *property-based testing* focalizados en rutas críticas Nivel 3, y juez agéntico consultivo sobre evidencia acotada (`git diff`, contratos, ADRs) contra `.unchained/project-guidelines.md` (`<100` líneas; veredicto + confianza, nunca bloqueante, promoviendo hallazgos recurrentes a `invariants.yaml`).
@@ -95,11 +95,11 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
 | 3 | `Background` + `Rule` y *Cucumber Tax* | Auditoría 1 | ✅ Cerrada | Cambio 1 |
 | 4 | Sesgo de anclaje cognitivo y lenguaje ubicuo | Auditoría 1 | 🟡 Parcial | Fase 0 (`/spec-interview`) + Cambio 5 |
 | 5 | *Context Rot* y cadena de suministro de skills | Auditoría 1 | ✅ Cerrada | Fase 0 + Cambio 3 |
-| 6 | Auto-TDD tautológico y oráculo externo | Auditoría 1 | ⬜ Pendiente | Cambios 4 y 6 |
+| 6 | Auto-TDD tautológico y oráculo externo | Auditoría 1 | 🟡 Parcial (Capas 1–2) | Cambios 4 y 6 |
 | 7 | *Spec Decay* y hotfixes sin retorno | Auditoría 2 | ✅ Cerrada (CLI) / 🟡 Skill | Cambio 2 (`drift`) + Cambio 5 (`spec-reconcile`) |
 | 8 | Vacío de NFRs e invariantes ejecutables | Auditoría 2 | ✅ Cerrada (Duro) / 🟡 Juez | Cambio 3 (`check-invariants`) + Cambio 6 (juez) |
 | 9 | Regresión *waterfall*, omisiones y *worktrees* | Auditoría 2 | 🟡 Parcial | Cambios 1–2 (*worktree*, `delta.yaml`) + Cambios 5–6 |
 | 10 | Duplicación masiva de pasos BDD | Auditoría 2 | ✅ Cerrada | Cambio 1 (`lint --corpus`, `steps`) |
-| 11 | *Reward hacking* en pegamento y *hooks* asimétricos | Auditoría 2 | 🟡 Parcial (Capa 1) | Cambio 3 (hooks estáticos) + Cambio 4 (Capas 1–2) + Cambio 6 (Capa 3) |
+| 11 | *Reward hacking* en pegamento y *hooks* asimétricos | Auditoría 2 | 🟡 Parcial (Capas 1–2) | Cambio 3 (hooks estáticos) + Cambio 4 (Capas 1–2) + Cambio 6 (Capa 3) |
 | 12 | Auto-merge AST peligroso | Auditoría 2 | ✅ Cerrada | Cambio 2 (empalme quirúrgico por *spans*) |
 | 13 | *Code-switching* vs. lenguaje ubicuo (`# language: es`) | Auditoría 2 | ✅ Cerrada | Cambio 1 (config + regla anti-*code-mixing*) |

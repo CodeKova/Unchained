@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runCli } from '../src/cli/index.js';
 import {
   ConfigError,
   loadHooksConfig,
@@ -10,6 +11,8 @@ import {
   loadProjectProfile,
   loadSkillsLock,
   loadSkillsRegistry,
+  resolveProtectedGlobs,
+  resolveTamperDetectionConfig,
 } from '../src/core/index.js';
 
 const tempDirs: string[] = [];
@@ -301,5 +304,116 @@ targets:
       'utf8',
     );
     expect(() => loadHooksConfig(root)).toThrow(ConfigError);
+  });
+
+  it('loads invariants.yaml with locked_paths_during_apply and tamper_detection, resolves safe defaults, and rejects negative ratio', () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `testing:
+  step_definitions_globs:
+    - "test/steps/**/*.ts"
+`,
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `schema_version: "2.0"
+invariants:
+  - id: arch-boundaries
+    command: "pnpm check:arch"
+locked_paths_during_apply:
+  - "custom/specs/**"
+tamper_detection:
+  forbid_test_deletion_or_skip: true
+  forbid_process_exit_in_tests: true
+  forbid_mocking_third_party_owners: false
+  max_mock_to_assertion_ratio: 0.75
+`,
+      'utf8',
+    );
+
+    const profile = loadProjectProfile(root).profile;
+    const loaded = loadInvariantsManifest(root);
+    expect(loaded.data.locked_paths_during_apply).toEqual(['custom/specs/**']);
+    expect(loaded.data.tamper_detection?.max_mock_to_assertion_ratio).toBe(0.75);
+    expect(loaded.data.tamper_detection?.forbid_mocking_third_party_owners).toBe(false);
+
+    const customGlobs = resolveProtectedGlobs(loaded.data, profile);
+    expect(customGlobs).toContain('custom/specs/**');
+    expect(customGlobs).toContain('test/steps/**/*.ts');
+    expect(customGlobs).toContain('.claude/**');
+    expect(customGlobs).toContain('.github/hooks/**');
+
+    // Omitted locked_paths_during_apply -> safe defaults + step_definitions_globs
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `invariants: []\n`,
+      'utf8',
+    );
+    const defaultLoaded = loadInvariantsManifest(root);
+    const defaultGlobs = resolveProtectedGlobs(defaultLoaded.data, profile);
+    expect(defaultGlobs).toContain('specs-workspace/specs/**');
+    expect(defaultGlobs).toContain('specs-workspace/changes/*/features/**');
+    expect(defaultGlobs).toContain('**/*.feature');
+    expect(defaultGlobs).toContain('test/steps/**/*.ts');
+    expect(defaultGlobs).toContain('test/fixtures/**');
+    expect(defaultGlobs).toContain('.unchained/invariants.yaml');
+    expect(defaultGlobs).toContain('.claude/**');
+    expect(defaultGlobs).toContain('.cursor/**');
+    expect(defaultGlobs).toContain('.codex/**');
+    expect(defaultGlobs).toContain('.github/hooks/**');
+
+    const defaultTamper = resolveTamperDetectionConfig(defaultLoaded.data);
+    expect(defaultTamper.max_mock_to_assertion_ratio).toBe(0.5);
+    expect(defaultTamper.forbid_test_deletion_or_skip).toBe(true);
+
+    // Negative max_mock_to_assertion_ratio rejected
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `tamper_detection:
+  max_mock_to_assertion_ratio: -0.1
+`,
+      'utf8',
+    );
+    expect(() => loadInvariantsManifest(root)).toThrow(ConfigError);
+    expect(() => loadInvariantsManifest(root)).toThrow(/max_mock_to_assertion_ratio/);
+  });
+
+  it('emits structured JSON on stdout with exitCode 2 when ConfigError occurs under --format json', async () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `unexpected_root_key: true\n`,
+      'utf8',
+    );
+
+    const prevCwd = process.cwd();
+    const chunks: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation((chunk: string | Uint8Array) => {
+        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      });
+
+    try {
+      process.chdir(root);
+      const exitCode = await runCli(['status', '--format', 'json']);
+      expect(exitCode).toBe(2);
+      const parsed = JSON.parse(chunks.join('')) as {
+        ok: boolean;
+        exitCode: number;
+        code: string;
+        errorMessage: string;
+      };
+      expect(parsed.ok).toBe(false);
+      expect(parsed.exitCode).toBe(2);
+      expect(parsed.code).toBe('CONFIG_ERROR');
+      expect(parsed.errorMessage).toContain('unexpected_root_key');
+    } finally {
+      stdoutSpy.mockRestore();
+      process.chdir(prevCwd);
+    }
   });
 });

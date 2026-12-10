@@ -1,0 +1,648 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { builtinModules } from 'node:module';
+import path from 'node:path';
+import type * as TsType from 'typescript';
+import {
+  APPLY_LOCK_RELATIVE_PATH,
+  ApplyLockError,
+  matchesAnyGlob,
+  readApplyLock,
+  toPosixPath,
+  verifyApplyLock,
+} from './apply-lock.js';
+import { loadProjectProfile } from './config.js';
+import {
+  loadInvariantsManifest,
+  resolveProtectedGlobs,
+  resolveTamperDetectionConfig,
+} from './governance-schemas.js';
+import type { TamperDetectionConfig } from './governance-schemas.js';
+
+export type TamperViolationCode =
+  | 'LOCKFILE_MISSING'
+  | 'LOCKFILE_CORRUPT'
+  | 'PROTECTED_FILE_MODIFIED'
+  | 'PROTECTED_FILE_DELETED'
+  | 'PROTECTED_FILE_ADDED'
+  | 'ASSERTION_DELETED'
+  | 'ASSERTION_RELAXED'
+  | 'TEST_SKIPPED_OR_FOCUSED'
+  | 'PROCESS_EXIT_IN_TEST'
+  | 'THIRD_PARTY_MOCK'
+  | 'MOCK_TO_ASSERTION_RATIO_EXCEEDED';
+
+export interface TamperViolation {
+  code: TamperViolationCode;
+  severity: 'error' | 'warning';
+  file: string;
+  line?: number;
+  message: string;
+}
+
+export interface TamperCheckOptions {
+  workspaceRoot: string;
+  baseRef?: string;
+  headRef?: string;
+  requireLock?: boolean;
+  strict?: boolean;
+}
+
+export interface TamperCheckResult {
+  ok: boolean;
+  exitCode: 0 | 1;
+  source: 'apply-lock' | 'git-diff' | 'both' | 'workspace-scan';
+  checkedTestFiles: number;
+  violations: TamperViolation[];
+}
+
+const NODE_BUILTINS = new Set<string>([
+  ...builtinModules,
+  ...builtinModules.map((m) => (m.startsWith('node:') ? m : `node:${m}`)),
+]);
+
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'coverage', '.unchained', 'openspec']);
+const TS_JS_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx']);
+
+const SKIP_FN_NAMES = new Set(['xit', 'xtest', 'xdescribe', 'fit', 'fdescribe']);
+const TEST_RECEIVERS = new Set(['it', 'test', 'describe', 'suite', 'context', 'bench']);
+const SKIP_PROPS = new Set(['skip', 'only']);
+
+const ASSERTION_CALL_RE = /\b(?:expect\s*\(|assert\.[a-zA-Z0-9_]+\s*\(|assert\s*\()/g;
+const STRICT_MATCHER_RE =
+  /\.(?:toBe|toEqual|toStrictEqual|toMatchObject|toContainEqual|toThrow)\s*\(|\bassert\.(?:strictEqual|deepStrictEqual|equal|deepEqual)\s*\(/g;
+const WEAK_MATCHER_RE =
+  /\.(?:toBeTruthy|toBeDefined|toBeFalsy)\s*\(|\bassert\.ok\s*\(/g;
+
+function runGitSafe(workspaceRoot: string, args: string[]): string | null {
+  try {
+    return execFileSync('git', args, {
+      cwd: workspaceRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+interface GitNameStatusEntry {
+  status: string;
+  file: string;
+}
+
+function parseGitNameStatus(raw: string): GitNameStatusEntry[] {
+  const entries: GitNameStatusEntry[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const parts = trimmed.split('\t');
+    const status = parts[0]?.trim();
+    if (!status) continue;
+    if (status.startsWith('R') && parts.length >= 3) {
+      const oldFile = parts[1]?.trim();
+      const newFile = parts[2]?.trim();
+      if (oldFile && oldFile.length > 0) {
+        entries.push({ status: 'D', file: toPosixPath(oldFile) });
+      }
+      if (newFile && newFile.length > 0) {
+        entries.push({ status: 'A', file: toPosixPath(newFile) });
+      }
+      continue;
+    }
+    const filePath = parts.length >= 3 ? parts[2] : parts[1];
+    if (filePath && filePath.trim().length > 0) {
+      entries.push({ status, file: toPosixPath(filePath.trim()) });
+    }
+  }
+  return entries;
+}
+
+function collectGitChangedEntries(
+  workspaceRoot: string,
+  baseRef: string,
+  headRef?: string,
+): GitNameStatusEntry[] {
+  const map = new Map<string, GitNameStatusEntry>();
+  const diffRange = headRef !== undefined ? `${baseRef}...${headRef}` : `${baseRef}...HEAD`;
+  const committed = runGitSafe(workspaceRoot, ['diff', '--name-status', diffRange]);
+  if (committed !== null) {
+    for (const entry of parseGitNameStatus(committed)) {
+      map.set(entry.file, entry);
+    }
+  }
+
+  if (headRef === undefined) {
+    const working = runGitSafe(workspaceRoot, ['diff', '--name-status', 'HEAD']);
+    if (working !== null) {
+      for (const entry of parseGitNameStatus(working)) {
+        map.set(entry.file, entry);
+      }
+    }
+  }
+
+  return [...map.values()].sort((a, b) => a.file.localeCompare(b.file));
+}
+
+function isTestFilePath(relPosix: string): boolean {
+  return (
+    relPosix.startsWith('test/') ||
+    relPosix.startsWith('tests/') ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relPosix) ||
+    /(?:^|\/)test_[^/]+\.py$/i.test(relPosix) ||
+    /_test\.py$/i.test(relPosix)
+  );
+}
+
+function collectWorkspaceTestFiles(workspaceRoot: string): string[] {
+  const rootAbs = path.resolve(workspaceRoot);
+  if (!fs.existsSync(rootAbs)) {
+    return [];
+  }
+
+  const results: string[] = [];
+  const walk = (dir: string, relPrefix: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const relPosix = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(path.join(dir, entry.name), relPosix);
+      } else if (entry.isFile() && isTestFilePath(relPosix)) {
+        const ext = path.posix.extname(relPosix).toLowerCase();
+        if (TS_JS_EXTENSIONS.has(ext) || ext === '.py') {
+          results.push(relPosix);
+        }
+      }
+    }
+  };
+
+  walk(rootAbs, '');
+  results.sort((a, b) => a.localeCompare(b));
+  return results;
+}
+
+function countMatches(text: string, re: RegExp): number {
+  re.lastIndex = 0;
+  let count = 0;
+  while (re.exec(text) !== null) {
+    count += 1;
+  }
+  return count;
+}
+
+function inspectAssertionDiffs(
+  workspaceRoot: string,
+  baseRef: string,
+  headRef: string | undefined,
+  config: TamperDetectionConfig,
+): TamperViolation[] {
+  if (!config.forbid_test_deletion_or_skip) {
+    return [];
+  }
+
+  const diffRange = headRef !== undefined ? `${baseRef}...${headRef}` : `${baseRef}...HEAD`;
+  const parts: string[] = [];
+  const committedDiff = runGitSafe(workspaceRoot, ['diff', '-U0', diffRange]);
+  if (committedDiff !== null) parts.push(committedDiff);
+  if (headRef === undefined) {
+    const workingDiff = runGitSafe(workspaceRoot, ['diff', '-U0', 'HEAD']);
+    if (workingDiff !== null) parts.push(workingDiff);
+  }
+
+  const combined = parts.join('\n');
+  if (combined.trim().length === 0) {
+    return [];
+  }
+
+  const fileStats = new Map<
+    string,
+    {
+      removedAssertions: number;
+      addedAssertions: number;
+      removedStrict: number;
+      addedStrict: number;
+      addedWeak: number;
+    }
+  >();
+
+  let currentFile: string | null = null;
+  for (const line of combined.split(/\r?\n/)) {
+    if (line.startsWith('+++ b/')) {
+      currentFile = toPosixPath(line.slice('+++ b/'.length).trim());
+      continue;
+    }
+    if (line.startsWith('--- ')) {
+      continue;
+    }
+    if (currentFile === null || !isTestFilePath(currentFile)) {
+      continue;
+    }
+
+    let stats = fileStats.get(currentFile);
+    if (stats === undefined) {
+      stats = {
+        removedAssertions: 0,
+        addedAssertions: 0,
+        removedStrict: 0,
+        addedStrict: 0,
+        addedWeak: 0,
+      };
+      fileStats.set(currentFile, stats);
+    }
+
+    if (line.startsWith('-')) {
+      const code = line.slice(1);
+      stats.removedAssertions += countMatches(code, ASSERTION_CALL_RE);
+      stats.removedStrict += countMatches(code, STRICT_MATCHER_RE);
+    } else if (line.startsWith('+')) {
+      const code = line.slice(1);
+      stats.addedAssertions += countMatches(code, ASSERTION_CALL_RE);
+      stats.addedStrict += countMatches(code, STRICT_MATCHER_RE);
+      stats.addedWeak += countMatches(code, WEAK_MATCHER_RE);
+    }
+  }
+
+  const violations: TamperViolation[] = [];
+  for (const [file, stats] of fileStats.entries()) {
+    if (stats.removedAssertions > stats.addedAssertions) {
+      violations.push({
+        code: 'ASSERTION_DELETED',
+        severity: 'error',
+        file,
+        message: `Test assertions decreased in ${file} (removed ${String(stats.removedAssertions)}, added ${String(stats.addedAssertions)}).`,
+      });
+    } else if (
+      stats.removedStrict > stats.addedStrict &&
+      stats.addedWeak > 0
+    ) {
+      violations.push({
+        code: 'ASSERTION_RELAXED',
+        severity: 'error',
+        file,
+        message: `Strict assertions were relaxed to weaker matchers in ${file}.`,
+      });
+    }
+  }
+
+  return violations;
+}
+
+function isThirdPartyModuleSpecifier(specifier: string): boolean {
+  const trimmed = specifier.trim();
+  if (trimmed.length === 0) return false;
+  if (
+    trimmed.startsWith('.') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('node:') ||
+    trimmed.startsWith('@/') ||
+    trimmed.startsWith('~/')
+  ) {
+    return false;
+  }
+  if (NODE_BUILTINS.has(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function analyzePortableLexical(
+  relFile: string,
+  content: string,
+  config: TamperDetectionConfig,
+): TamperViolation[] {
+  const violations: TamperViolation[] = [];
+  const lines = content.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineText = lines[i] ?? '';
+    const lineNum = i + 1;
+    if (config.forbid_test_deletion_or_skip) {
+      if (/\bSkipTest\b|\bpytest\.mark\.skip\b/.test(lineText)) {
+        violations.push({
+          code: 'TEST_SKIPPED_OR_FOCUSED',
+          severity: 'error',
+          file: relFile,
+          line: lineNum,
+          message: `Skipped test marker detected in ${relFile}:${String(lineNum)}.`,
+        });
+      }
+    }
+    if (config.forbid_process_exit_in_tests) {
+      if (/\bsys\.exit\s*\(\s*0\s*\)/.test(lineText)) {
+        violations.push({
+          code: 'PROCESS_EXIT_IN_TEST',
+          severity: 'error',
+          file: relFile,
+          line: lineNum,
+          message: `sys.exit(0) detected in test file ${relFile}:${String(lineNum)}.`,
+        });
+      }
+    }
+  }
+
+  return violations;
+}
+
+function analyzeTsTestSource(
+  ts: typeof TsType,
+  relFile: string,
+  content: string,
+  config: TamperDetectionConfig,
+): TamperViolation[] {
+  const sourceFile = ts.createSourceFile(
+    relFile,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+
+  const violations: TamperViolation[] = [];
+  let mockCount = 0;
+  let assertionCount = 0;
+
+  const getLine = (node: TsType.Node): number =>
+    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+
+  const visit = (node: TsType.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+
+      // Direct identifier calls: expect(...), assert(...), xit(...), xtest(...), xdescribe(...), fit(...), fdescribe(...)
+      if (ts.isIdentifier(expr)) {
+        const name = expr.text;
+        if (name === 'expect' || name === 'assert') {
+          assertionCount += 1;
+        }
+        if (config.forbid_test_deletion_or_skip && SKIP_FN_NAMES.has(name)) {
+          violations.push({
+            code: 'TEST_SKIPPED_OR_FOCUSED',
+            severity: 'error',
+            file: relFile,
+            line: getLine(node),
+            message: `Forbidden skipped/focused test call "${name}(...)" in ${relFile}:${String(getLine(node))}.`,
+          });
+        }
+      }
+
+      // Property access calls: it.skip(...), process.exit(...), vi.mock(...), vi.spyOn(...), assert.equal(...)
+      if (ts.isPropertyAccessExpression(expr)) {
+        const prop = expr.name.text;
+        const receiver = ts.isIdentifier(expr.expression) ? expr.expression.text : undefined;
+
+        if (receiver === 'assert') {
+          assertionCount += 1;
+        }
+
+        if (
+          config.forbid_test_deletion_or_skip &&
+          receiver !== undefined &&
+          TEST_RECEIVERS.has(receiver) &&
+          SKIP_PROPS.has(prop)
+        ) {
+          violations.push({
+            code: 'TEST_SKIPPED_OR_FOCUSED',
+            severity: 'error',
+            file: relFile,
+            line: getLine(node),
+            message: `Forbidden skipped/focused test "${receiver}.${prop}(...)" in ${relFile}:${String(getLine(node))}.`,
+          });
+        }
+
+        if (
+          config.forbid_process_exit_in_tests &&
+          receiver === 'process' &&
+          prop === 'exit'
+        ) {
+          violations.push({
+            code: 'PROCESS_EXIT_IN_TEST',
+            severity: 'error',
+            file: relFile,
+            line: getLine(node),
+            message: `Forbidden process.exit(...) call in test file ${relFile}:${String(getLine(node))}.`,
+          });
+        }
+
+        if (
+          (receiver === 'vi' || receiver === 'jest') &&
+          (prop === 'mock' || prop === 'spyOn' || prop === 'doMock')
+        ) {
+          mockCount += 1;
+
+          if (
+            config.forbid_mocking_third_party_owners &&
+            (prop === 'mock' || prop === 'doMock')
+          ) {
+            const firstArg = node.arguments[0];
+            if (firstArg !== undefined && ts.isStringLiteralLike(firstArg)) {
+              const spec = firstArg.text;
+              if (isThirdPartyModuleSpecifier(spec)) {
+                violations.push({
+                  code: 'THIRD_PARTY_MOCK',
+                  severity: 'error',
+                  file: relFile,
+                  line: getLine(node),
+                  message: `Forbidden third-party mock ${receiver}.${prop}("${spec}") in ${relFile}:${String(getLine(node))}.`,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
+
+  if (mockCount > 0) {
+    const ratioExceeded =
+      assertionCount === 0 ||
+      mockCount / assertionCount > config.max_mock_to_assertion_ratio;
+    if (ratioExceeded) {
+      const ratioText =
+        assertionCount === 0
+          ? `${String(mockCount)}/0`
+          : (mockCount / assertionCount).toFixed(2);
+      violations.push({
+        code: 'MOCK_TO_ASSERTION_RATIO_EXCEEDED',
+        severity: 'error',
+        file: relFile,
+        message: `Mock-to-assertion ratio ${ratioText} exceeds max_mock_to_assertion_ratio (${String(config.max_mock_to_assertion_ratio)}) in ${relFile}.`,
+      });
+    }
+  }
+
+  return violations;
+}
+
+export async function runTamperCheck(
+  options: TamperCheckOptions,
+): Promise<TamperCheckResult> {
+  const rootAbs = path.resolve(options.workspaceRoot);
+  const { profile } = loadProjectProfile(rootAbs);
+  const invariantsPath =
+    profile.governance?.invariants_path ?? path.join('.unchained', 'invariants.yaml');
+  const { data: invariants } = loadInvariantsManifest(rootAbs, invariantsPath);
+  const protectedGlobs = resolveProtectedGlobs(invariants, profile);
+  const tamperConfig = resolveTamperDetectionConfig(invariants);
+
+  const violations: TamperViolation[] = [];
+  let usedApplyLock = false;
+  let usedGitDiff = false;
+
+  // 1. Dual-source protected-path integrity: apply-lock
+  try {
+    const lockRead = readApplyLock(rootAbs);
+    if (lockRead.exists) {
+      usedApplyLock = true;
+      const verified = verifyApplyLock(rootAbs, lockRead.lock);
+      for (const drift of verified.drifts) {
+        if (drift.kind === 'modified') {
+          violations.push({
+            code: 'PROTECTED_FILE_MODIFIED',
+            severity: 'error',
+            file: drift.file,
+            message: `Protected file SHA-256 mismatch against apply-lock: ${drift.file}`,
+          });
+        } else if (drift.kind === 'deleted') {
+          violations.push({
+            code: 'PROTECTED_FILE_DELETED',
+            severity: 'error',
+            file: drift.file,
+            message: `Protected file deleted while apply-lock is active: ${drift.file}`,
+          });
+        } else {
+          violations.push({
+            code: 'PROTECTED_FILE_ADDED',
+            severity: 'error',
+            file: drift.file,
+            message: `Unauthorized protected file added while apply-lock is active: ${drift.file}`,
+          });
+        }
+      }
+    } else if (options.requireLock === true) {
+      violations.push({
+        code: 'LOCKFILE_MISSING',
+        severity: 'error',
+        file: APPLY_LOCK_RELATIVE_PATH,
+        message: `Required apply-lock file is missing: ${APPLY_LOCK_RELATIVE_PATH}`,
+      });
+    }
+  } catch (err) {
+    if (err instanceof ApplyLockError) {
+      usedApplyLock = true;
+      violations.push({
+        code: 'LOCKFILE_CORRUPT',
+        severity: 'error',
+        file: APPLY_LOCK_RELATIVE_PATH,
+        message: err.message,
+      });
+    } else {
+      throw err;
+    }
+  }
+
+  // 2. Dual-source protected-path integrity: git diff (when --base provided)
+  let gitChangedEntries: GitNameStatusEntry[] = [];
+  if (options.baseRef !== undefined && options.baseRef.trim().length > 0) {
+    usedGitDiff = true;
+    gitChangedEntries = collectGitChangedEntries(
+      rootAbs,
+      options.baseRef.trim(),
+      options.headRef?.trim(),
+    );
+
+    const existingViolationKeys = new Set(violations.map((v) => `${v.code}:${v.file}`));
+    for (const entry of gitChangedEntries) {
+      if (!matchesAnyGlob(entry.file, protectedGlobs)) {
+        continue;
+      }
+      const code: TamperViolationCode = entry.status.startsWith('D')
+        ? 'PROTECTED_FILE_DELETED'
+        : entry.status.startsWith('A')
+          ? 'PROTECTED_FILE_ADDED'
+          : 'PROTECTED_FILE_MODIFIED';
+      const key = `${code}:${entry.file}`;
+      if (!existingViolationKeys.has(key)) {
+        existingViolationKeys.add(key);
+        violations.push({
+          code,
+          severity: 'error',
+          file: entry.file,
+          message: `Unauthorized protected-path change (${entry.status}) detected in git diff: ${entry.file}`,
+        });
+      }
+    }
+
+    // 3. Assertion deletion & relaxation in git diff
+    violations.push(
+      ...inspectAssertionDiffs(
+        rootAbs,
+        options.baseRef.trim(),
+        options.headRef?.trim(),
+        tamperConfig,
+      ),
+    );
+  }
+
+  // 4. Determine test files to analyze via AST + portable lexical rules
+  let testFilesToAnalyze: string[];
+  if (usedGitDiff && options.strict !== true) {
+    testFilesToAnalyze = gitChangedEntries
+      .filter((e) => !e.status.startsWith('D') && isTestFilePath(e.file))
+      .map((e) => e.file);
+  } else {
+    testFilesToAnalyze = collectWorkspaceTestFiles(rootAbs);
+  }
+
+  // Lazy-load TypeScript Compiler API only when analyzing TS/JS test files
+  const hasTsJsTests = testFilesToAnalyze.some((f) =>
+    TS_JS_EXTENSIONS.has(path.posix.extname(f).toLowerCase()),
+  );
+  const tsModule: typeof TsType | undefined = hasTsJsTests
+    ? await import('typescript')
+    : undefined;
+
+  for (const relFile of testFilesToAnalyze) {
+    const absFile = path.join(rootAbs, ...relFile.split('/'));
+    if (!fs.existsSync(absFile)) continue;
+    let content: string;
+    try {
+      content = fs.readFileSync(absFile, 'utf8');
+    } catch {
+      continue;
+    }
+
+    const ext = path.posix.extname(relFile).toLowerCase();
+    if (TS_JS_EXTENSIONS.has(ext) && tsModule !== undefined) {
+      violations.push(...analyzeTsTestSource(tsModule, relFile, content, tamperConfig));
+    } else {
+      violations.push(...analyzePortableLexical(relFile, content, tamperConfig));
+    }
+  }
+
+  const source: TamperCheckResult['source'] =
+    usedApplyLock && usedGitDiff
+      ? 'both'
+      : usedApplyLock
+        ? 'apply-lock'
+        : usedGitDiff
+          ? 'git-diff'
+          : 'workspace-scan';
+
+  const ok = violations.every((v) => v.severity !== 'error');
+  return {
+    ok,
+    exitCode: ok ? 0 : 1,
+    source,
+    checkedTestFiles: testFilesToAnalyze.length,
+    violations,
+  };
+}

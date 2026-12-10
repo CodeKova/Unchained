@@ -211,6 +211,9 @@ describe('horizon-workflow-skills', () => {
     expect(specExplore).toContain('unchained steps --format json');
     expect(specExplore).toContain('unchained status');
     expect(specExplore).toContain('spec-interview');
+    expect(specExplore).toMatch(/Nivel 1|Level 1/i);
+    expect(specExplore).toMatch(/superior a Nivel 1|above Level 1/i);
+    expect(specExplore).toContain('spec-propose');
 
     const specPropose = readCompiled('spec-propose');
     expect(specPropose).toMatch(/Nivel 1|Level 1/i);

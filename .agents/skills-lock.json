@@ -21,6 +21,10 @@
       "sha256": "fa0ccd060825446fa836f7e61cce80b4dfca03159d50f8777916c001a8284699",
       "source": "skills/spec-interview/SKILL.md"
     },
+    "spec-migrate-speckit": {
+      "sha256": "71ca6c93dc9ddc8aaf2d13391d823093a66fb2d404ece71d071c97cf71532126",
+      "source": "skills/spec-migrate-speckit/SKILL.md"
+    },
     "spec-propose": {
       "sha256": "8a4589a240bdf8169efa0353c48d3ec1c746088e6c40dcc5c1553b8da2a79fbb",
       "source": "skills/spec-propose/SKILL.md"

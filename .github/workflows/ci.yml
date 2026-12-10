@@ -38,6 +38,9 @@ jobs:
       - name: Architecture check
         run: pnpm check:arch
 
+      - name: Lint living specs corpus (unchained)
+        run: node ./bin/unchained.js lint specs-workspace/specs --corpus
+
       - name: Check invariants (unchained)
         run: node ./bin/unchained.js check-invariants
 
@@ -54,16 +57,4 @@ jobs:
               BASE_REF="HEAD~1"
             fi
           fi
-          set +e
           node ./bin/unchained.js drift --base "$BASE_REF" --head HEAD
-          DRIFT_EXIT=$?
-          set -e
-          if [ "$DRIFT_EXIT" -eq 2 ]; then
-            exit 2
-          fi
-          if [ "$DRIFT_EXIT" -ne 0 ]; then
-            if [ -d "specs-workspace/specs" ]; then
-              exit "$DRIFT_EXIT"
-            fi
-            echo "::warning::unchained drift reported exit $DRIFT_EXIT during OpenSpec bootstrapping (specs-workspace/specs not initialized yet; becomes blocking in Change 7)."
-          fi

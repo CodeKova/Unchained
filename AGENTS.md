@@ -9,13 +9,18 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
 - Tests unitarios y E2E: `pnpm test`
 - Lint (TypeScript + ESLint): `pnpm lint`
 - Regla de arquitectura (`src/core` aislado de `src/cli`): `pnpm check:arch`
+- Validar corpus de especificaciones vivas: `node bin/unchained.js lint specs-workspace/specs --corpus`
+- Validar invariantes y defensa anti-tamper: `node bin/unchained.js check-invariants` y `node bin/unchained.js tamper-check --strict`
 
-## Flujo de Trabajo Temporal (Bootstrapping con OpenSpec)
-- Usamos **OpenSpec** temporalmente para los Cambios 1 al 6; en el Cambio 7 migramos a `unchained` (*self-hosting*) y retiramos OpenSpec.
-- Fuente de verdad: `SOURCE_OF_TRUTH.md` (referencia histórica en `docs/specbdd-v2/`).
-- Reglas por cambio:
+## Flujo de Trabajo Permanente (*Self-Hosting* con `unchained`)
+- Especificaciones vivas en `specs-workspace/specs/` y hoja de ruta en `specs-workspace/roadmap.md`.
+- Fuente de verdad: `SOURCE_OF_TRUTH.md` (referencia histórica de solo lectura en `docs/specbdd-v2/`).
+- Bucle Dual: `pnpm test` es 100% determinista en PR CI; evaluaciones agénticas bajo demanda en `evals/`.
+- Skills de flujo compiladas en `.agents/skills/`: `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate-speckit`.
+- Reglas obligatorias por cambio:
   1. **Rama dedicada obligatoria:** trabajar siempre cada feature/cambio en una rama `feat/<slug>` creada desde `main` (ver `.agents/rules/git-branch-workflow.md`); nunca desarrollar features directo en `main`.
-  2. Antes de proponer, correr `/spec-interview` si existen incógnitas de alto impacto.
+  2. Antes de proponer, correr `/spec-interview` si existen incógnitas de alto impacto y consultar `node bin/unchained.js steps --format json`.
   3. `proposal.md` debe mantenerse `<500` palabras e incluir `Non-goals`, `Falsified by` y `Open Questions`.
-  4. Ejecutar `/clear` o abrir nueva conversación limpia entre `propose`, `apply` y `verify`.
-  5. **Válvula de escape:** si durante `/openspec-apply-change` un test o escenario resulta contradictorio o roto, **detenerse y reportar al humano**; nunca debilitar aserciones ni añadir `.skip`.
+  4. Ejecutar `/clear` o abrir nueva conversación limpia entre `/spec-propose`, `/spec-apply` y `/spec-verify`.
+  5. **Válvula de escape:** si durante `/spec-apply` un test o escenario resulta contradictorio o roto, **detenerse y reportar al humano** sin ejecutar `unchained unlock`, sin debilitar aserciones ni añadir `.skip`.
+  6. **Archivado el mismo día:** tras aprobar `/spec-verify`, ejecutar `/spec-archive` el mismo día del merge.

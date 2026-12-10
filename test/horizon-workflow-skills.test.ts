@@ -216,9 +216,21 @@ describe('horizon-workflow-skills', () => {
     expect(specExplore).toContain('omitted');
     expect(specExplore).toContain('.unchained/invariants.yaml');
     expect(specExplore).toContain('spec-interview');
+    expect(specExplore).toContain('Carril 0');
+    expect(specExplore).toContain('needs-spec-reconcile');
+    expect(specExplore).toContain('/spec-reconcile');
+    expect(specExplore).toContain('<24h');
     expect(specExplore).toMatch(/Nivel 1|Level 1/i);
+    expect(specExplore).toContain('<50');
+    expect(specExplore).toContain('<= 2');
+    expect(specExplore).toMatch(/contratos/i);
+    expect(specExplore).toMatch(/invariantes/i);
+    expect(specExplore).toMatch(/fallo cerrado|fail-closed/i);
     expect(specExplore).toMatch(/superior a Nivel 1|above Level 1/i);
+    expect(specExplore).toContain('Nivel 2, 3 o 4');
+    expect(specExplore).toContain('## Next Recommended Steps');
     expect(specExplore).toContain('spec-propose');
+    expect(specExplore).not.toContain('unchained next');
 
     const specPropose = readCompiled('spec-propose');
     expect(specPropose).toContain('unchained resolve-skills --phase spec-propose --format json');

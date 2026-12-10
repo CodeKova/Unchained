@@ -7,7 +7,6 @@
 ## Next Increment
 
 <!-- Horizon: next -->
-- `spec-explore-triage-routing`: ampliar `skills/spec-explore/SKILL.md` para clasificar triaje al cerrar la exploración: detectar cambios Nivel 1 (`<50` líneas inequívocas) y sugerir el fix rápido bajo normativas de Unchained (sin ceremonia SDD), o recomendar el siguiente paso acorde para Carril 0 y Niveles 2–3.
 - `spec-hotfix-reconcile`: skill `/spec-hotfix` para Carril 0 que valida `invariants.yaml` + test de regresión, inserta `needs-spec-reconcile`, registra ventana `<24h` y genera *handoff* de reconciliación.
 - `live-llm-eval-runner`: runner automatizado de `evals/agent-evals.yaml` (`pnpm eval:agent` / `unchained eval`) midiendo `pass@k`, tokens y pasos por tarea.
 
@@ -36,3 +35,4 @@
 - [x] handoff-scoping-and-auto-archive (archived 2026-12-10)
 - [x] contextual-skill-resolver (archived 2026-12-10)
 - [x] wire-resolve-skills-into-workflow (archived 2026-12-10)
+- [x] spec-explore-triage-routing (archived 2026-12-10)

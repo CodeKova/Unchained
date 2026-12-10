@@ -45,6 +45,14 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then cada fase cableable mantiene su manifiesto aislado bajo ".unchained/wires/"
       And la skill bloquea mutaciones bajo bloqueo activo rechazando fases no cableables junto con auto-cableado
 
+    @sc-wf-07
+    Scenario: Pre-triaje verificable y enrutamiento de cierre en spec-explore
+      Given la skill "spec-explore" compilada en ".agents/skills/"
+      When concluye el análisis de solo lectura de un cambio candidato
+      Then declara Nivel 1 únicamente si cumple los criterios verificables sin modificar contratos ni invariantes
+      And enruta Carril 0 junto con Nivel 1 mediante handoff recomendado copiable sin invocar "unchained next"
+      And escala con fallo cerrado cualquier cambio ambiguo o superior a Nivel 1 hacia "spec-interview" o "spec-propose"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

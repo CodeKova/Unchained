@@ -1,6 +1,13 @@
 export const UNCHAINED_VERSION = '0.0.0';
-export { inspectWorkspace, resolveWorkspaceRoot } from './workspace.js';
-export type { WorkspaceInfo } from './workspace.js';
+export {
+  getCurrentGitBranch,
+  getGitDiffStatus,
+  gitRefExists,
+  inspectWorkspace,
+  isGitWorkingTreeDirty,
+  resolveWorkspaceRoot,
+} from './workspace.js';
+export type { GitDiffStatus, WorkspaceInfo } from './workspace.js';
 export {
   BddProfileSchema,
   ConfigError,
@@ -234,3 +241,22 @@ export type {
   TamperViolation,
   TamperViolationCode,
 } from './tamper-check.js';
+export {
+  computeNextStepHandoff,
+  formatHandoffText,
+  HandoffArtifactsSchema,
+  HandoffBlockerSchema,
+  HandoffLockSchema,
+  HandoffPhaseSchema,
+  HandoffSchema,
+  HandoffTasksSchema,
+} from './handoff.js';
+export type {
+  ComputeHandoffOptions,
+  HandoffArtifacts,
+  HandoffBlocker,
+  HandoffLock,
+  HandoffPhase,
+  HandoffResult,
+  HandoffTasks,
+} from './handoff.js';

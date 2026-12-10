@@ -9,6 +9,35 @@ Feature: CLI base con linter Gherkin en capas
       Then el comando retorna código de salida cero
       And el JSON reporta la raíz resuelta del worktree activo
 
+    @sc-next-01
+    Scenario: Inferencia de fase proposed con handoff factual hacia apply
+      Given un repositorio Git con perfil ".unchained/project-profile.yaml" válido
+      And un cambio activo sin bloqueo con tareas pendientes en "tasks.md"
+      When el desarrollador ejecuta "unchained next --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta fase "proposed" con skill siguiente "/spec-apply"
+
+    @sc-next-02
+    Scenario: Inferencia de fase ready-for-verify con tareas completadas bajo lock
+      Given un cambio activo con ".apply-lock.json" vigente sin tareas pendientes
+      When el desarrollador ejecuta "unchained next --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta fase "ready-for-verify" con skill siguiente "/spec-verify"
+
+    @sc-next-03
+    Scenario: Inferencia de fase ready-for-archive tras liberar lock con diff activo
+      Given un cambio activo sin bloqueo con tareas completadas sobre diff en código
+      When el desarrollador ejecuta "unchained next --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta fase "ready-for-archive" con skill siguiente "/spec-archive"
+
+    @sc-next-04
+    Scenario: Bloqueo fail-closed ante lock corrupto o ambigüedad multi-cambio
+      Given un repositorio con ".apply-lock.json" corrupto en la raíz
+      When el desarrollador ejecuta "unchained next --format json"
+      Then la ejecución aborta con código de salida 1
+      And el JSON reporta fase "blocked" con diagnóstico "LOCKFILE_CORRUPT"
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

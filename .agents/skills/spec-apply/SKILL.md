@@ -37,6 +37,9 @@ Ante cualquiera de estas condiciones:
    - **Línea o evidencia** concreta de la contradicción o bloqueo.
    - **Opciones concretas** para resolución humana.
 
+## 5. Cierre con Handoff Factual (`unchained next`)
+- Al completar las tareas de `tasks.md` (manteniendo `.unchained/.apply-lock.json` activo), ejecuta `unchained next` y presenta su bloque Markdown factual al usuario como *handoff* listo para copiar tras `/clear` hacia la sesión limpia de `spec-verify`.
+
 ## Guardrails
 - Nunca ejecutar `unchained unlock` dentro de `spec-apply`.
 - Nunca debilitar aserciones, añadir `.skip`/`.only` ni tocar `.feature`, `test/steps/**` o `test/fixtures/**`.

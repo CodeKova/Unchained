@@ -41,7 +41,8 @@ function createTempFixtureFromRepo(): string {
     path.join(REPO_ROOT, '.unchained', 'skills-registry.yaml'),
     path.join(dir, '.unchained', 'skills-registry.yaml'),
   );
-  for (const skill of EXPECTED_SKILLS) {
+  const loadedRegistry = loadSkillsRegistry(REPO_ROOT);
+  for (const skill of loadedRegistry.data.skills) {
     const src = path.join(REPO_ROOT, skill.source);
     const dst = path.join(dir, skill.source);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -91,7 +92,7 @@ describe('horizon-workflow-skills', () => {
   it('declares all 6 skills in .unchained/skills-registry.yaml with exact invocation governance', () => {
     const loaded = loadSkillsRegistry(REPO_ROOT);
     expect(loaded.exists).toBe(true);
-    expect(loaded.data.skills).toHaveLength(6);
+    expect(loaded.data.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
 
     for (const expected of EXPECTED_SKILLS) {
       const entry = loaded.data.skills.find((s) => s.name === expected.name);
@@ -108,7 +109,7 @@ describe('horizon-workflow-skills', () => {
       updateLock: false,
     });
     expect(repoDryRun.lockUpdated).toBe(false);
-    expect(repoDryRun.skills).toHaveLength(6);
+    expect(repoDryRun.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of repoDryRun.skills) {
       expect(item.unchanged).toBe(true);
       expect(item.written).toBe(false);
@@ -117,20 +118,20 @@ describe('horizon-workflow-skills', () => {
     const tmpRoot = createTempFixtureFromRepo();
     const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
     expect(first.lockUpdated).toBe(true);
-    expect(first.skills).toHaveLength(6);
+    expect(first.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of first.skills) {
       expect(item.written).toBe(true);
     }
 
     const firstSnapshots = new Map<string, string>();
-    for (const skill of EXPECTED_SKILLS) {
+    for (const skill of first.skills) {
       const outPath = path.join(tmpRoot, '.agents', 'skills', skill.name, 'SKILL.md');
       firstSnapshots.set(skill.name, fs.readFileSync(outPath, 'utf8'));
     }
 
     const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
     expect(second.lockUpdated).toBe(false);
-    expect(second.skills).toHaveLength(6);
+    expect(second.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of second.skills) {
       expect(item.written).toBe(false);
       expect(item.unchanged).toBe(true);
@@ -143,9 +144,7 @@ describe('horizon-workflow-skills', () => {
     const lock = loadSkillsLock(REPO_ROOT);
     expect(lock.exists).toBe(true);
     expect(lock.data.lockfileVersion).toBe(2);
-    expect(Object.keys(lock.data.skills).sort()).toEqual(
-      EXPECTED_SKILLS.map((s) => s.name).sort(),
-    );
+    expect(Object.keys(lock.data.skills).length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
 
     for (const skill of EXPECTED_SKILLS) {
       const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md');

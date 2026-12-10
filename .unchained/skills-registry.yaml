@@ -30,3 +30,18 @@ skills:
     disable_model_invocation: true
     tags: ["carril-0", "reconciliation", "drift"]
     keywords: ["reconcile", "hotfix", "drift", "needs-spec-reconcile"]
+  - name: spec-apply
+    source: skills/spec-apply/SKILL.md
+    disable_model_invocation: true
+    tags: ["execution", "atdd", "apply-lock"]
+    keywords: ["apply", "lock", "impact", "escape-valve", "testgen"]
+  - name: spec-verify
+    source: skills/spec-verify/SKILL.md
+    disable_model_invocation: true
+    tags: ["verification", "audit", "governance"]
+    keywords: ["verify", "tamper-check", "invariants", "must-be-true", "advisory", "unlock"]
+  - name: spec-archive
+    source: skills/spec-archive/SKILL.md
+    disable_model_invocation: true
+    tags: ["archive", "merge", "living-specs"]
+    keywords: ["archive", "dry-run", "merge-tree", "lint", "same-day"]

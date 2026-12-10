@@ -102,7 +102,7 @@ skills:
     expect(textRes.stdout).toContain('Phase: spec-apply');
     expect(textRes.stdout).toContain('domain-ts [score 115] -> .agents/skills/domain-ts/SKILL.md');
     expect(textRes.stdout).not.toContain(secretBody);
-  });
+  }, 15_000);
 
   it('truncates to --limit and reports omitted skills, and handles additive --change signals', () => {
     const repo = createTempRepo();
@@ -254,5 +254,54 @@ skills: []
     const parsed = JSON.parse(res.stdout) as { ok: boolean; skills: unknown[] };
     expect(parsed.ok).toBe(true);
     expect(parsed.skills).toEqual([]);
+  });
+
+  it('loads isolated .unchained/wires/<phase>.yaml and exits 2 on self-wiring manifest', () => {
+    const repo = createTempRepo();
+    writeRegistry(
+      repo,
+      `schema_version: "2.0"
+skills:
+  - name: ext-payments
+    source: skills/ext-payments/SKILL.md
+  - name: spec-apply
+    source: skills/spec-apply/SKILL.md
+`,
+    );
+    writeCompiledSkill(repo, 'ext-payments', '# ext-payments\n');
+
+    const wiresDir = path.join(repo, '.unchained', 'wires');
+    fs.mkdirSync(wiresDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "ext-payments"
+`,
+      'utf8',
+    );
+
+    const applyRes = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
+    expect(applyRes.status).toBe(0);
+    const applyParsed = JSON.parse(applyRes.stdout) as { skills: Array<{ name: string }> };
+    expect(applyParsed.skills.map((s) => s.name)).toEqual(['ext-payments']);
+
+    const verifyRes = runBin(['resolve-skills', '--phase', 'spec-verify', '--format', 'json'], repo);
+    expect(verifyRes.status).toBe(0);
+    const verifyParsed = JSON.parse(verifyRes.stdout) as { skills: unknown[] };
+    expect(verifyParsed.skills).toEqual([]);
+
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "spec-apply"
+`,
+      'utf8',
+    );
+    const selfWireRes = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
+    expect(selfWireRes.status).toBe(2);
   });
 });

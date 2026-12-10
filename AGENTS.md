@@ -16,7 +16,7 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
 - Especificaciones vivas en `specs-workspace/specs/` y hoja de ruta en `specs-workspace/roadmap.md`.
 - Fuente de verdad: `SOURCE_OF_TRUTH.md` (documentación histórica de solo lectura en `archive/`).
 - Bucle Dual: `pnpm test` es 100% determinista en PR CI; evaluaciones agénticas bajo demanda en `evals/`.
-- Skills de flujo compiladas en `.agents/skills/`: `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate-speckit`.
+- Skills de flujo compiladas en `.agents/skills/`: `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate-speckit`, `/spec-wire`.
 - Reglas obligatorias por cambio:
   1. **Rama dedicada obligatoria:** trabajar siempre cada feature/cambio en una rama `feat/<slug>` creada desde `main` (ver `.agents/rules/git-branch-workflow.md`); nunca desarrollar features directo en `main`.
   2. Antes de proponer, correr `/spec-interview` si existen incógnitas de alto impacto y consultar `node bin/unchained.js steps --format json`.
@@ -24,4 +24,4 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
   4. Ejecutar `/clear` o abrir nueva conversación limpia entre `/spec-propose`, `/spec-apply` y `/spec-verify`.
   5. **Válvula de escape:** si durante `/spec-apply` un test o escenario resulta contradictorio o roto, **detenerse y reportar al humano** sin ejecutar `unchained unlock`, sin debilitar aserciones ni añadir `.skip`.
   6. **Archivado, sincronización de docs, merge automático y actualización self-hosted:** tras aprobar `/spec-verify` (revisando `.agents/rules/post-verify-docs-sync.md`), los cambios **Nivel ≤ 2** se auto-archivan en modo *fail-closed* (fallback manual a `/spec-archive` ante conflicto) y los **Nivel ≥ 3** usan `/spec-archive` el mismo día; una vez archivado con compuertas verdes, fusionar automáticamente la rama a `main` y actualizar el `unchained` del repositorio (`pnpm build` + `node bin/unchained.js sync --update-lock`).
-  7. **Handoffs copiables:** únicamente `/spec-propose` y `/spec-apply` invocan `unchained next` (bloque `text` copiable con comando sin comillas en línea 1); las otras 8 *skills* emiten un *handoff* LLM recomendado en bloque `text`.
+  7. **Handoffs copiables:** únicamente `/spec-propose` y `/spec-apply` invocan `unchained next` (bloque `text` copiable con comando sin comillas en línea 1); las otras 9 *skills* emiten un *handoff* LLM recomendado en bloque `text`.

@@ -50,3 +50,8 @@ skills:
     disable_model_invocation: true
     tags: ["migration", "speckit", "governance"]
     keywords: ["migrate", "speckit", "constitution", "invariants", "guidelines"]
+  - name: spec-wire
+    source: skills/spec-wire/SKILL.md
+    disable_model_invocation: true
+    tags: ["wiring", "skills", "governance"]
+    keywords: ["wire", "unwire", "resolve-skills", "wires"]

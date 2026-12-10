@@ -210,12 +210,22 @@ describe('horizon-workflow-skills', () => {
     expect(specExplore).toContain('specs-workspace/specs/');
     expect(specExplore).toContain('unchained steps --format json');
     expect(specExplore).toContain('unchained status');
+    expect(specExplore).toContain('unchained resolve-skills --phase spec-explore --format json');
+    expect(specExplore).toContain('compiled_path');
+    expect(specExplore).toContain('SKILL_NOT_COMPILED');
+    expect(specExplore).toContain('omitted');
+    expect(specExplore).toContain('.unchained/invariants.yaml');
     expect(specExplore).toContain('spec-interview');
     expect(specExplore).toMatch(/Nivel 1|Level 1/i);
     expect(specExplore).toMatch(/superior a Nivel 1|above Level 1/i);
     expect(specExplore).toContain('spec-propose');
 
     const specPropose = readCompiled('spec-propose');
+    expect(specPropose).toContain('unchained resolve-skills --phase spec-propose --format json');
+    expect(specPropose).toContain('compiled_path');
+    expect(specPropose).toContain('SKILL_NOT_COMPILED');
+    expect(specPropose).toContain('omitted');
+    expect(specPropose).toContain('.unchained/invariants.yaml');
     expect(specPropose).toMatch(/Nivel 1|Level 1/i);
     expect(specPropose).toContain('<50');
     expect(specPropose).toMatch(/ABORTAR|abort/i);
@@ -262,6 +272,21 @@ describe('horizon-workflow-skills', () => {
       expect(nonFactualSkill).toContain('Key Artifacts/Decisions');
       expect(nonFactualSkill).toContain('Next Goal');
     }
+
+    const specWire = readCompiled('spec-wire');
+    const specWireFm = parseFrontmatter(specWire);
+    expect(Object.prototype.hasOwnProperty.call(specWireFm, 'hooks')).toBe(false);
+    expect(specWireFm['name']).toBe('spec-wire');
+    expect(specWireFm['disable-model-invocation']).toBe(true);
+    expect(specWire).toContain('.unchained/wires/');
+    expect(specWire).toContain('--to all');
+    expect(specWire).toContain('unwire');
+    expect(specWire).toContain('list');
+    expect(specWire).toContain('.unchained/.apply-lock.json');
+    expect(specWire).toContain('unchained sync --update-lock');
+    expect(specWire).toContain('unchained resolve-skills');
+    expect(specWire).not.toContain('unchained next');
+    expect(specWire).toContain('```text');
   });
 
   it('verifies every unchained <subcommand> referenced in all 6 skills exists in the CLI', () => {

@@ -13,6 +13,10 @@ Implementar un cambio propuesto en `specs-workspace/changes/<change-id>/` con pr
 1. **Sesión limpia obligatoria:** Inicia siempre en una conversación nueva y limpia (`/clear` o nueva sesión) separada de la fase de propuesta.
 2. **Activar bloqueo de oráculo:** Ejecuta `unchained lock --change <id>` antes de editar cualquier archivo para crear `.unchained/.apply-lock.json` y proteger las rutas bloqueadas.
 3. **Inyectar mapa de impacto:** Ejecuta `unchained impact --change <id>` para identificar los tests y escenarios afectados antes de escribir código.
+4. **Resolver skills contextuales de la fase:** Ejecuta `unchained resolve-skills --phase spec-apply --change <id> --format json` inmediatamente después de `lock` e `impact`:
+   - **Divulgación progresiva:** Si `skills` es `[]`, continúa sin operación; si devuelve entradas, lee cada `compiled_path` bajo demanda sin incrustar cuerpos en línea.
+   - **Visibilidad de truncado:** Si `truncated: true`, reporta los nombres de `omitted[]` en el resumen de ejecución.
+   - **Fallo cerrado (*fail-closed*):** Ante código de salida `1` (`SKILL_NOT_COMPILED`), activa la válvula de escape inmediatamente **sin** ejecutar `unchained unlock` e instruye correr `unchained sync --update-lock`; ante código `2`, detente sin desbloquear y reporta el error exacto de CLI/configuración.
 
 ## 2. Bucle ATDD/TDD por Tarea
 1. Recorre las tareas pendientes de `tasks.md` en orden.
@@ -44,4 +48,5 @@ Ante cualquiera de estas condiciones:
 ## Guardrails
 - Nunca ejecutar `unchained unlock` dentro de `spec-apply`.
 - Nunca debilitar aserciones, añadir `.skip`/`.only` ni tocar `.feature`, `test/steps/**` o `test/fixtures/**`.
+- **Precedencia de invariantes duras:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json` y los *guardrails* de `spec-apply` prevalecen siempre sobre cualquier skill de dominio resuelta.
 - Dejar `.unchained/.apply-lock.json` activo al finalizar para la auditoría en sesión limpia de `spec-verify`.

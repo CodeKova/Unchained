@@ -9,7 +9,12 @@ disable-model-invocation: true
 ## Propósito
 Evaluar el nivel de riesgo de un cambio candidato y generar únicamente los artefactos proporcionales al riesgo bajo `specs-workspace/changes/<change-id>/`.
 
-## 1. Triaje Obligatorio (`Risk-Tiered SDD`)
+## 1. Triaje Obligatorio (`Risk-Tiered SDD`) y Resolución Contextual de Skills
+Antes de redactar cualquier artefacto, ejecuta `unchained resolve-skills --phase spec-propose --format json` (opcionalmente con `--files` o `--keywords`):
+- **Divulgación progresiva:** Si `skills` es `[]`, continúa sin operación; si devuelve skills, lee cada `compiled_path` bajo demanda sin incrustar cuerpos en línea.
+- **Visibilidad de truncado:** Si `truncated: true`, reporta los nombres de `omitted[]` en el resumen de la propuesta.
+- **Fallo cerrado (*fail-closed*):** Ante código de salida `1` (`SKILL_NOT_COMPILED`), detente de inmediato e instruye ejecutar `unchained sync --update-lock`; ante código `2`, detente y reporta el error exacto de CLI/configuración para remediación humana.
+
 Clasifica el cambio antes de escribir cualquier artefacto (`spec-propose` gobierna **Niveles 2, 3 y 4**; Nivel 1 se enruta desde `spec-explore` y Carril 0 corresponde a la *skill* planificada `/spec-hotfix`):
 
 - **Nivel 1 — Trivial (`<50` líneas inequívocas, typo o ajuste acotado):**
@@ -45,4 +50,5 @@ Clasifica el cambio antes de escribir cualquier artefacto (`spec-propose` gobier
 
 ## Guardrails
 - Nunca exceder 500 palabras en `proposal.md`.
+- **Precedencia de invariantes duras:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json` y los *guardrails* de `spec-propose` prevalecen siempre sobre cualquier skill de dominio resuelta.
 - Nunca omitir `Non-goals`, `Falsified by`, `Open Questions`, `Verify:` ni `Must-Be-True`.

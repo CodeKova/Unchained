@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ConfigError,
   DEFAULT_MAX_SKILLS_PER_PHASE,
   resolveContextualSkills,
   SkillResolveError,
@@ -410,5 +411,138 @@ skills:
       expect((err as SkillResolveError).code).toBe('CHANGE_NOT_FOUND');
       expect((err as SkillResolveError).exitCode).toBe(2);
     }
+  });
+
+  it('resolves skills from isolated .unchained/wires/<phase>.yaml without leaking to other phases', () => {
+    const root = makeTempDir();
+    writeRegistry(
+      root,
+      `schema_version: "2.0"
+skills:
+  - name: payments-domain
+    source: skills/payments-domain/SKILL.md
+    tags: ["billing"]
+`,
+    );
+    writeCompiledSkill(root, 'payments-domain');
+
+    const wiresDir = path.join(root, '.unchained', 'wires');
+    fs.mkdirSync(wiresDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "payments-domain"
+    paths: ["src/payments/**"]
+    keywords: ["stripe"]
+`,
+      'utf8',
+    );
+
+    const applyRes = resolveContextualSkills({
+      workspaceRoot: root,
+      phase: 'spec-apply',
+      files: ['src/payments/charge.ts'],
+      tags: ['billing'],
+      keywords: ['stripe'],
+    });
+    expect(applyRes.skills).toHaveLength(1);
+    expect(applyRes.skills[0]?.name).toBe('payments-domain');
+    expect(applyRes.skills[0]?.score).toBe(185);
+    expect(applyRes.skills[0]?.reasons).toEqual(['inject_in', 'paths', 'tags', 'keywords']);
+
+    const verifyRes = resolveContextualSkills({
+      workspaceRoot: root,
+      phase: 'spec-verify',
+      files: ['src/payments/charge.ts'],
+      tags: ['billing'],
+      keywords: ['stripe'],
+    });
+    expect(verifyRes.skills).toEqual([]);
+  });
+
+  it('deduplicates wire manifest with legacy inject_in and fails closed on invalid wire manifests', () => {
+    const root = makeTempDir();
+    writeRegistry(
+      root,
+      `schema_version: "2.0"
+skills:
+  - name: dual-skill
+    source: skills/dual-skill/SKILL.md
+    inject_in: ["*"]
+  - name: spec-apply
+    source: skills/spec-apply/SKILL.md
+`,
+    );
+    writeCompiledSkill(root, 'dual-skill');
+
+    const wiresDir = path.join(root, '.unchained', 'wires');
+    fs.mkdirSync(wiresDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "dual-skill"
+`,
+      'utf8',
+    );
+
+    const dedupRes = resolveContextualSkills({ workspaceRoot: root, phase: 'spec-apply' });
+    expect(dedupRes.skills).toHaveLength(1);
+    expect(dedupRes.skills[0]?.score).toBe(15);
+
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "spec-apply"
+`,
+      'utf8',
+    );
+    expect(() => resolveContextualSkills({ workspaceRoot: root, phase: 'spec-apply' })).toThrow(
+      ConfigError,
+    );
+
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "unregistered-skill"
+`,
+      'utf8',
+    );
+    expect(() => resolveContextualSkills({ workspaceRoot: root, phase: 'spec-apply' })).toThrow(
+      ConfigError,
+    );
+
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-apply.yaml'),
+      `schema_version: "2.0"
+phase: "spec-apply"
+wires:
+  - skill: "dual-skill"
+  - skill: "dual-skill"
+`,
+      'utf8',
+    );
+    expect(() => resolveContextualSkills({ workspaceRoot: root, phase: 'spec-apply' })).toThrow(
+      ConfigError,
+    );
+
+    fs.writeFileSync(
+      path.join(wiresDir, 'spec-archive.yaml'),
+      `schema_version: "2.0"
+phase: "spec-archive"
+wires: []
+`,
+      'utf8',
+    );
+    expect(() => resolveContextualSkills({ workspaceRoot: root, phase: 'spec-archive' })).toThrow(
+      ConfigError,
+    );
   });
 });

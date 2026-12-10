@@ -174,6 +174,11 @@ describe('apply-verify-archive-skills', () => {
     expect(specApply).toContain('/clear');
     expect(specApply).toContain('unchained lock --change <id>');
     expect(specApply).toContain('unchained impact --change <id>');
+    expect(specApply).toContain('unchained resolve-skills --phase spec-apply --change <id> --format json');
+    expect(specApply).toContain('compiled_path');
+    expect(specApply).toContain('SKILL_NOT_COMPILED');
+    expect(specApply).toContain('omitted');
+    expect(specApply).toContain('.unchained/invariants.yaml');
     expect(specApply).toContain('Verify:');
     expect(specApply).toContain('TestGen-LLM');
     expect(specApply).toContain('locked_paths_during_apply');
@@ -196,6 +201,10 @@ describe('apply-verify-archive-skills', () => {
     const specVerify = readCompiled('spec-verify');
     expect(specVerify).toContain('/clear');
     expect(specVerify).toContain('spec-apply');
+    expect(specVerify).toContain('unchained resolve-skills --phase spec-verify --change <id> --format json');
+    expect(specVerify).toContain('compiled_path');
+    expect(specVerify).toContain('SKILL_NOT_COMPILED');
+    expect(specVerify).toContain('omitted');
     expect(specVerify).toContain('unchained tamper-check --require-lock --strict');
     expect(specVerify).toContain('unchained check-invariants');
     expect(specVerify).toContain('Must-Be-True');

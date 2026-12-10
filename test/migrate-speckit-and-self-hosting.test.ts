@@ -85,25 +85,30 @@ afterEach(() => {
 });
 
 describe('migrate-speckit-and-self-hosting', () => {
-  it('registers spec-migrate-speckit as the 10th skill with disable_model_invocation: true', () => {
+  it('registers spec-migrate-speckit and spec-wire in the 11-skill catalog with disable_model_invocation: true', () => {
     const loaded = loadSkillsRegistry(REPO_ROOT);
     expect(loaded.exists).toBe(true);
-    expect(loaded.data.skills).toHaveLength(10);
+    expect(loaded.data.skills).toHaveLength(11);
 
     const entry = loaded.data.skills.find((s) => s.name === 'spec-migrate-speckit');
     expect(entry?.name).toBe('spec-migrate-speckit');
     expect(entry?.source).toBe('skills/spec-migrate-speckit/SKILL.md');
     expect(entry?.disable_model_invocation).toBe(true);
+
+    const wireEntry = loaded.data.skills.find((s) => s.name === 'spec-wire');
+    expect(wireEntry?.name).toBe('spec-wire');
+    expect(wireEntry?.source).toBe('skills/spec-wire/SKILL.md');
+    expect(wireEntry?.disable_model_invocation).toBe(true);
   });
 
-  it('compiles all 10 skills idempotently and pins matching SHA-256 digests in .agents/skills-lock.json', () => {
+  it('compiles all 11 skills idempotently and pins matching SHA-256 digests in .agents/skills-lock.json', () => {
     const repoDryRun = compileSkills({
       workspaceRoot: REPO_ROOT,
       dryRun: true,
       updateLock: false,
     });
     expect(repoDryRun.lockUpdated).toBe(false);
-    expect(repoDryRun.skills).toHaveLength(10);
+    expect(repoDryRun.skills).toHaveLength(11);
     for (const item of repoDryRun.skills) {
       expect(item.unchanged).toBe(true);
       expect(item.written).toBe(false);
@@ -112,11 +117,11 @@ describe('migrate-speckit-and-self-hosting', () => {
     const tmpRoot = createTempFixtureFromRepo();
     const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
     expect(first.lockUpdated).toBe(true);
-    expect(first.skills).toHaveLength(10);
+    expect(first.skills).toHaveLength(11);
 
     const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
     expect(second.lockUpdated).toBe(false);
-    expect(second.skills).toHaveLength(10);
+    expect(second.skills).toHaveLength(11);
     for (const item of second.skills) {
       expect(item.written).toBe(false);
       expect(item.unchanged).toBe(true);
@@ -125,7 +130,7 @@ describe('migrate-speckit-and-self-hosting', () => {
     const lock = loadSkillsLock(REPO_ROOT);
     expect(lock.exists).toBe(true);
     expect(lock.data.lockfileVersion).toBe(2);
-    expect(Object.keys(lock.data.skills)).toHaveLength(10);
+    expect(Object.keys(lock.data.skills)).toHaveLength(11);
 
     const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md');
     expect(fs.existsSync(compiledPath)).toBe(true);

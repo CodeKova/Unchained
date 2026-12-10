@@ -30,6 +30,21 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then se revalidan las compuertas duras antes de liberar el bloqueo
       And el cambio se archiva automáticamente recomendando la siguiente capacidad del roadmap
 
+    @sc-wf-05
+    Scenario: Cableado de resolución contextual por fase en las cuatro skills de flujo
+      Given las cuatro skills cableables compiladas en ".agents/skills/"
+      When se inspecciona su contrato de invocación a "unchained resolve-skills"
+      Then cada fase carga la ruta compilada bajo demanda sin cuerpo en línea
+      And las fases con cambio activo pasan la bandera "--change" con fallo cerrado
+      And las invariantes duras junto con el bloqueo prevalecen sobre cualquier skill de dominio
+
+    @sc-wf-06
+    Scenario: Gestión explícita de cables aislados por fase mediante la skill spec-wire
+      Given la skill "spec-wire" registrada con invocación manual exclusiva
+      When el humano solicita gestionar cables de una skill externa
+      Then cada fase cableable mantiene su manifiesto aislado bajo ".unchained/wires/"
+      And la skill bloquea mutaciones bajo bloqueo activo rechazando fases no cableables junto con auto-cableado
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

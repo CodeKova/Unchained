@@ -141,8 +141,11 @@ export {
   loadHooksConfig,
   loadInvariantsBaseline,
   loadInvariantsManifest,
+  loadPhaseWires,
   loadSkillsLock,
   loadSkillsRegistry,
+  PhaseWireEntrySchema,
+  PhaseWiresSchema,
   resolveProtectedGlobs,
   resolveTamperDetectionConfig,
   SKILL_INJECT_PHASES,
@@ -153,6 +156,8 @@ export {
   SkillsLockSchema,
   SkillsRegistrySchema,
   TamperDetectionConfigSchema,
+  WIRABLE_SKILL_PHASES,
+  WirableSkillPhaseSchema,
 } from './governance-schemas.js';
 export type {
   HooksConfig,
@@ -162,6 +167,8 @@ export type {
   InvariantsBaseline,
   InvariantsManifest,
   LoadedGovernanceFile,
+  PhaseWireEntry,
+  PhaseWires,
   SkillInjectPhase,
   SkillInjectTarget,
   SkillLockEntry,
@@ -169,6 +176,7 @@ export type {
   SkillsLock,
   SkillsRegistry,
   TamperDetectionConfig,
+  WirableSkillPhase,
 } from './governance-schemas.js';
 export { checkInvariants } from './invariants.js';
 export type {

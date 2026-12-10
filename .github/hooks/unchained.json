@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "command": "cmd /c unchained guard-hook --mode apply-lock",
+        "failClosed": true,
+        "managedBy": "unchained"
+      }
+    ]
+  }
+}

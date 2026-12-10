@@ -1,7 +1,7 @@
 # Unchained — Fuente de Verdad para el Desarrollo (`SOURCE_OF_TRUTH.md`)
 
 > **Propósito:** Referencia canónica única para tomar decisiones de arquitectura, implementar cambios, auditar código y operar sesiones agénticas en `unchained`. Consolida la Auditoría 1 (Técnica y Lean), la Auditoría 2 (SDD, BDD y Spec Kit 2026) y los contratos reales implementados en `src/core/` y `src/cli/`.
-> **Vigencia:** Estado real del repositorio tras archivar los Cambios 1 al 4 (Fases 0–2 completadas; Fases 3–4 pendientes).
+> **Vigencia:** Estado real del repositorio tras completar las Fases 0–4 (Cambios 1 al 7 completados, 13 brechas `B1–B13` cerradas, *self-hosting* activo en `specs-workspace/` y OpenSpec retirado).
 
 ---
 
@@ -36,14 +36,14 @@ Cada mecanismo del flujo existe para eliminar uno de los 7 desperdicios (*muda*)
 | **B1** | Colisión `spec.md` (RFC 2119) vs `.feature` | Aud. 1 | Parser nativo `@cucumber/gherkin` + `@cucumber/messages` y Fuente Única (Híbrido / Ligero). | ✅ Cerrada | Cambio 1 |
 | **B2** | Merges paralelos destructivos | Aud. 1 | `delta.yaml` v2 con `base_sha256`, anclas de `Rule`/`Scenario` y pre-chequeo `git merge-tree`. | ✅ Cerrada | Cambio 2 |
 | **B3** | `Background + Rule` y *Cucumber Tax* | Aud. 1 | Regla AST `no-feature-background-with-rules` + triaje de riesgo (`.feature` ejecutables solo Nivel 3). | ✅ Cerrada | Cambio 1 |
-| **B4** | Sesgo de anclaje cognitivo | Aud. 1 | `/spec-interview` (máx. 5 preguntas A/B/C) + `Non-goals` y `Falsified by` en `proposal.md <500` palabras. | 🟡 Parcial | Fase 0 + Cambio 5 |
+| **B4** | Sesgo de anclaje cognitivo | Aud. 1 | `/spec-interview` (máx. 5 preguntas A/B/C) + `Non-goals` y `Falsified by` en `proposal.md <500` palabras. | ✅ Cerrada | Fase 0 + Cambio 5 |
 | **B5** | *Context Rot* y seguridad de *skills* | Aud. 1 | `AGENTS.md <150` líneas, reglas Capa 2 `<80` líneas, `disable-model-invocation: true`, pinning SHA-256 en `skills-lock.json`. | ✅ Cerrada | Fase 0 + Cambio 3 |
-| **B6** | Auto-TDD tautológico | Aud. 1 | Oráculo externo bloqueado + `unchained impact` (mapa código-a-test) + verificación limpia + filtro *TestGen-LLM*. | 🟡 Parcial | Cambio 4 + Cambio 6 |
-| **B7** | *Spec Decay* y *hotfixes* sin retorno | Aud. 2 | Carril 0 Hotfix (`needs-spec-reconcile`), `unchained drift` en CI y `/spec-reconcile` (`<24h`). | 🟡 CLI listo / Skill pend. | Cambio 2 + Cambio 5 |
-| **B8** | Vacío de NFRs e invariantes | Aud. 2 | Gobernanza Dual: `invariants.yaml` (`unchained check-invariants` con *ratchet*) + `project-guidelines.md` consultivo. | 🟡 Duro listo / Juez pend. | Cambio 3 + Cambio 6 |
-| **B9** | Regresión *waterfall*, omisiones y *worktrees* | Aud. 2 | CLI *worktree-aware* (`git rev-parse --show-toplevel`), horizontes `now`/`next`/`future`, `Open Questions` y `Must-Be-True`. | 🟡 Parcial | Cambios 1–2 + Cambios 5–6 |
+| **B6** | Auto-TDD tautológico | Aud. 1 | Oráculo externo bloqueado + `unchained impact` (mapa código-a-test) + verificación limpia + filtro *TestGen-LLM*. | ✅ Cerrada | Cambio 4 + Cambio 6 |
+| **B7** | *Spec Decay* y *hotfixes* sin retorno | Aud. 2 | Carril 0 Hotfix (`needs-spec-reconcile`), `unchained drift` en CI y `/spec-reconcile` (`<24h`). | ✅ Cerrada | Cambio 2 + Cambio 5 |
+| **B8** | Vacío de NFRs e invariantes | Aud. 2 | Gobernanza Dual: `invariants.yaml` (`unchained check-invariants` con *ratchet*) + `project-guidelines.md` consultivo. | ✅ Cerrada | Cambio 3 + Cambio 6 |
+| **B9** | Regresión *waterfall*, omisiones y *worktrees* | Aud. 2 | CLI *worktree-aware* (`git rev-parse --show-toplevel`), horizontes `now`/`next`/`future`, `Open Questions` y `Must-Be-True`. | ✅ Cerrada | Cambios 1–2 + Cambios 5–6 |
 | **B10** | Duplicación masiva de pasos BDD (80.2%) | Aud. 2 | Linter de corpus (BLAKE2b + Levenshtein `>= 0.85`), conjunciones compuestas y `unchained steps [--unused]`. | ✅ Cerrada | Cambio 1 |
-| **B11** | *Reward hacking* en `step_defs`/mocks y hooks asimétricos | Aud. 2 | Defensa 3 Capas: hooks estáticos + `.apply-lock.json` (`guard-hook`) + `CODEOWNERS` + `tamper-check` + verificador limpio. | 🟡 Capas 1–2 listas / Capa 3 pend. | Cambios 3–4 + Cambio 6 |
+| **B11** | *Reward hacking* en `step_defs`/mocks y hooks asimétricos | Aud. 2 | Defensa 3 Capas: hooks estáticos + `.apply-lock.json` (`guard-hook`) + `CODEOWNERS` + `tamper-check` + verificador limpio. | ✅ Cerrada | Cambios 3–4 + Cambio 6 |
 | **B12** | *Auto-merge* AST silencioso en `.feature` | Aud. 2 | Empalme quirúrgico por *spans* solo disjuntos preservando comentarios bit a bit + aborto *fail-closed* + reconciliación aritmética. | ✅ Cerrada | Cambio 2 |
 | **B13** | *Code-switching* vs lenguaje ubicuo | Aud. 2 | Keywords `"en"` por defecto (configurable `"es"` en `project-profile.yaml`) + guardia anti-*code-mixing* intra-paso. | ✅ Cerrada | Cambio 1 |
 
@@ -86,16 +86,18 @@ Unchained/
 │       ├── guard-hook.ts                # Guardián fail-closed <50ms para PreToolUse y shell
 │       ├── impact.ts                    # Grafo inverso TS/JS + delta.yaml + tags @sc-...
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
-├── test/                                # 22 suites unitarias y E2E en Vitest
-├── .unchained/                          # Capa adaptativa versionada en Git (ver §5.4 para normalización)
+├── test/                                # Suites unitarias y E2E deterministas en Vitest
+├── skills/                              # 10 skills fuente de unchained
+├── .unchained/                          # Capa adaptativa versionada en Git (gobernanza dual)
 ├── .agents/
-│   ├── rules/                           # gherkin-semantics.md (glob) y git-branch-workflow.md (always_on)
-│   ├── skills/                          # Skills temporales OpenSpec + spec-interview
+│   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, source-of-truth-consult.md
+│   ├── skills/                          # 10 skills compiladas de unchained (OpenSpec retirado)
 │   └── skills-lock.json                 # Pinning SHA-256 (lockfileVersion: 2)
-├── openspec/                            # Andamiaje temporal (Cambios 1–6; se retira en Cambio 7)
-│   ├── config.yaml
-│   ├── specs/                           # 9 especificaciones vivas (Cambios 1–4)
-│   └── changes/archive/                 # 4 cambios archivados
+├── specs-workspace/                     # Self-hosting de especificaciones vivas (OpenSpec retirado)
+│   ├── roadmap.md                       # Hoja de ruta por horizontes (now/next/future)
+│   ├── specs/                           # 5 archivos .feature canónicos consolidados
+│   └── changes/archive/                 # Archivo de cambios completados
+├── evals/                               # Bucle Dual: Agent Evals bajo demanda (6 tareas) + métricas DORA/Lean
 ├── .github/
 │   ├── CODEOWNERS                       # Protege hooks, invariants.yaml y skills-lock.json
 │   └── workflows/ci.yml                 # Pipeline CI (Node 22 + pnpm)
@@ -277,13 +279,13 @@ Estado verificado antes de arrancar el Cambio 5:
 | **Fase 2** | **Cambio 4** (`apply-lock-impact-map-and-tamper-gate`) | ✅ Archivado (`2026-12-10`) | `lock`, `unlock`, `guard-hook` (`<50` ms), `impact` (grafo inverso + `@sc-...`) y `tamper-check` (SHA-256 + AST anti-mock/skip). |
 | **Fase 3** | **Cambio 5** (`horizon-workflow-skills-and-grilling`) | ✅ Archivado (`2026-12-10`) | 6 *skills*: `spec-init`, `spec-interview` (horizontes + `Open Questions`), `spec-roadmap`, `spec-explore`, `spec-propose` (triaje, `unchained steps`, *Example Mapping*, `<500` palabras, `Must-Be-True`, pirámide <=10% UI E2E) y `spec-reconcile` (Carril 0 `<24h`). |
 | **Fase 3** | **Cambio 6** (`atdd-apply-escape-valve-and-fresh-verify`) | ✅ Archivado (`2026-12-10`) | 3 *skills*: `spec-apply` (`/clear`, `lock`, `impact`, ATDD/TDD, válvula de escape, *TestGen-LLM*), `spec-verify` (sesión limpia, `tamper-check`, `check-invariants`, `Must-Be-True`, mutación/property-based Nivel 3, juez consultivo), `spec-archive` (mismo día). |
-| **Fase 4** | **Cambio 7** (`speckit-1x-migration-and-self-hosting`) | ⬜ Próximo | 10.ª *skill* `spec-migrate-speckit` (0.x/1.x: bifurca `constitution.md` en `invariants.yaml` + `project-guidelines.md`), migración del propio repo a `.unchained/` + `specs-workspace/`, retiro de OpenSpec, CI completo (`drift` + `tamper-check` + `check-invariants`) y Bucle Dual (Software Tests 100% PR vs Agent Evals 5–8 tareas + poda mensual Lean). |
+| **Fase 4** | **Cambio 7** (`speckit-1x-migration-and-self-hosting`) | ✅ Completado (`2026-12-10`) | 10.ª *skill* `spec-migrate-speckit` (0.x/1.x: bifurca `constitution.md` en `invariants.yaml` + `project-guidelines.md`), migración del propio repo a `.unchained/` + `specs-workspace/`, retiro de OpenSpec, CI completo (`lint --corpus` + `drift` bloqueante + `tamper-check` + `check-invariants`) y Bucle Dual (Software Tests 100% PR vs Agent Evals 6 tareas + poda mensual Lean). |
 
 ---
 
 ## 8. Protocolo Operativo Paso a Paso para Cualquier Cambio
 
-Esta secuencia es obligatoria para ejecutar los Cambios 5, 6 y 7 (durante bootstrapping con OpenSpec) y, una vez en *self-hosting*, sustituyendo `/openspec-*` por `/spec-*`.
+Esta secuencia es obligatoria para cualquier cambio bajo *self-hosting* con `unchained` (OpenSpec retirado en el Cambio 7).
 
 ### Paso 1 — Aislamiento en Rama o `git worktree` (Nunca en `main`)
 ```powershell

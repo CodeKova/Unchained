@@ -86,10 +86,10 @@ afterEach(() => {
 });
 
 describe('apply-verify-archive-skills', () => {
-  it('declares spec-apply, spec-verify, and spec-archive in the 9-skill registry with disable_model_invocation: true', () => {
+  it('declares spec-apply, spec-verify, and spec-archive in .unchained/skills-registry.yaml with disable_model_invocation: true', () => {
     const loaded = loadSkillsRegistry(REPO_ROOT);
     expect(loaded.exists).toBe(true);
-    expect(loaded.data.skills).toHaveLength(9);
+    expect(loaded.data.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
 
     for (const expected of EXPECTED_SKILLS) {
       const entry = loaded.data.skills.find((s) => s.name === expected.name);
@@ -99,14 +99,14 @@ describe('apply-verify-archive-skills', () => {
     }
   });
 
-  it('compiles all 9 skills idempotently in repo dry-run and in an isolated temp workspace', () => {
+  it('compiles all registered skills idempotently in repo dry-run and in an isolated temp workspace', () => {
     const repoDryRun = compileSkills({
       workspaceRoot: REPO_ROOT,
       dryRun: true,
       updateLock: false,
     });
     expect(repoDryRun.lockUpdated).toBe(false);
-    expect(repoDryRun.skills).toHaveLength(9);
+    expect(repoDryRun.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of repoDryRun.skills) {
       expect(item.unchanged).toBe(true);
       expect(item.written).toBe(false);
@@ -115,7 +115,7 @@ describe('apply-verify-archive-skills', () => {
     const tmpRoot = createTempFixtureFromRepo();
     const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
     expect(first.lockUpdated).toBe(true);
-    expect(first.skills).toHaveLength(9);
+    expect(first.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of first.skills) {
       expect(item.written).toBe(true);
     }
@@ -128,7 +128,7 @@ describe('apply-verify-archive-skills', () => {
 
     const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
     expect(second.lockUpdated).toBe(false);
-    expect(second.skills).toHaveLength(9);
+    expect(second.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of second.skills) {
       expect(item.written).toBe(false);
       expect(item.unchanged).toBe(true);
@@ -141,7 +141,7 @@ describe('apply-verify-archive-skills', () => {
     const lock = loadSkillsLock(REPO_ROOT);
     expect(lock.exists).toBe(true);
     expect(lock.data.lockfileVersion).toBe(2);
-    expect(Object.keys(lock.data.skills)).toHaveLength(9);
+    expect(Object.keys(lock.data.skills).length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
 
     for (const skill of EXPECTED_SKILLS) {
       const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md');

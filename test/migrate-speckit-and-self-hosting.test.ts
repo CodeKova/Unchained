@@ -1,0 +1,279 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import {
+  compileSkills,
+  computeSha256,
+  loadSkillsLock,
+  loadSkillsRegistry,
+} from '../src/core/index.js';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n([\s\S]*))?$/;
+
+const CANONICAL_FEATURES = [
+  'cli-and-gherkin-linter.feature',
+  'surgical-merge-and-drift.feature',
+  'dual-governance-and-sync.feature',
+  'anti-tamper-defense.feature',
+  'workflow-skills-and-migration.feature',
+] as const;
+
+const tempDirs: string[] = [];
+
+function createTempFixtureFromRepo(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-migrate-speckit-'));
+  tempDirs.push(dir);
+  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO_ROOT, '.unchained', 'project-profile.yaml'),
+    path.join(dir, '.unchained', 'project-profile.yaml'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, '.unchained', 'skills-registry.yaml'),
+    path.join(dir, '.unchained', 'skills-registry.yaml'),
+  );
+  const loadedRegistry = loadSkillsRegistry(REPO_ROOT);
+  for (const skill of loadedRegistry.data.skills) {
+    const src = path.join(REPO_ROOT, skill.source);
+    const dst = path.join(dir, skill.source);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+  }
+  return dir;
+}
+
+function parseFrontmatter(content: string): Record<string, unknown> {
+  const normalized = content.replace(/\r\n/g, '\n');
+  const match = FRONTMATTER_RE.exec(normalized);
+  expect(match).not.toBeNull();
+  const parsed: unknown = parseYaml(match?.[1] ?? '');
+  expect(typeof parsed).toBe('object');
+  expect(parsed).not.toBeNull();
+  return parsed as Record<string, unknown>;
+}
+
+function extractCliSubcommandsFromMain(): Set<string> {
+  const mainSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'cli', 'main.ts'), 'utf8');
+  const switchStart = mainSource.indexOf('switch (command)');
+  expect(switchStart).toBeGreaterThan(-1);
+  const switchBlock = mainSource.slice(switchStart);
+  const commands = new Set<string>();
+  const caseRe = /case\s+'([a-z0-9-]+)'\s*:/g;
+  let m: RegExpExecArray | null = caseRe.exec(switchBlock);
+  while (m !== null) {
+    const cmd = m[1];
+    if (cmd !== undefined) {
+      commands.add(cmd);
+    }
+    m = caseRe.exec(switchBlock);
+  }
+  return commands;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir && fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('migrate-speckit-and-self-hosting', () => {
+  it('registers spec-migrate-speckit as the 10th skill with disable_model_invocation: true', () => {
+    const loaded = loadSkillsRegistry(REPO_ROOT);
+    expect(loaded.exists).toBe(true);
+    expect(loaded.data.skills).toHaveLength(10);
+
+    const entry = loaded.data.skills.find((s) => s.name === 'spec-migrate-speckit');
+    expect(entry?.name).toBe('spec-migrate-speckit');
+    expect(entry?.source).toBe('skills/spec-migrate-speckit/SKILL.md');
+    expect(entry?.disable_model_invocation).toBe(true);
+  });
+
+  it('compiles all 10 skills idempotently and pins matching SHA-256 digests in .agents/skills-lock.json', () => {
+    const repoDryRun = compileSkills({
+      workspaceRoot: REPO_ROOT,
+      dryRun: true,
+      updateLock: false,
+    });
+    expect(repoDryRun.lockUpdated).toBe(false);
+    expect(repoDryRun.skills).toHaveLength(10);
+    for (const item of repoDryRun.skills) {
+      expect(item.unchanged).toBe(true);
+      expect(item.written).toBe(false);
+    }
+
+    const tmpRoot = createTempFixtureFromRepo();
+    const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
+    expect(first.lockUpdated).toBe(true);
+    expect(first.skills).toHaveLength(10);
+
+    const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
+    expect(second.lockUpdated).toBe(false);
+    expect(second.skills).toHaveLength(10);
+    for (const item of second.skills) {
+      expect(item.written).toBe(false);
+      expect(item.unchanged).toBe(true);
+    }
+
+    const lock = loadSkillsLock(REPO_ROOT);
+    expect(lock.exists).toBe(true);
+    expect(lock.data.lockfileVersion).toBe(2);
+    expect(Object.keys(lock.data.skills)).toHaveLength(10);
+
+    const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md');
+    expect(fs.existsSync(compiledPath)).toBe(true);
+    const content = fs.readFileSync(compiledPath, 'utf8');
+    const actualSha = computeSha256(content);
+    const lockedEntry = lock.data.skills['spec-migrate-speckit'];
+    expect(lockedEntry?.sha256).toBe(actualSha);
+    expect(lockedEntry?.source).toBe('skills/spec-migrate-speckit/SKILL.md');
+  });
+
+  it('enforces frontmatter governance, required 0.x/1.x + bifurcation + fail-closed clauses, and valid CLI subcommands', () => {
+    const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md');
+    const sourcePath = path.join(REPO_ROOT, 'skills', 'spec-migrate-speckit', 'SKILL.md');
+    const content = fs.readFileSync(compiledPath, 'utf8');
+    const fm = parseFrontmatter(content);
+
+    expect(Object.prototype.hasOwnProperty.call(fm, 'hooks')).toBe(false);
+    expect(fm['name']).toBe('spec-migrate-speckit');
+    expect(fm['disable-model-invocation']).toBe(true);
+
+    expect(content).toContain('.specify/memory/constitution.md');
+    expect(content).toContain('.specify/feature.json');
+    expect(content).toContain('specs/NNN-*/');
+    expect(content).toContain('contracts/');
+    expect(content).toContain('data-model.md');
+    expect(content).toContain('.unchained/invariants.yaml');
+    expect(content).toContain('.unchained/project-guidelines.md');
+    expect(content).toContain('<100');
+    expect(content).toContain('Prefer');
+    expect(content).toContain('Avoid');
+    expect(content).toContain('Context-Dependent');
+    expect(content).toContain('Open Questions');
+    expect(content).toContain('owner');
+    expect(content).toContain('trigger');
+    expect(content).toMatch(/fail-closed/i);
+    expect(content).toMatch(/ABORTA|abort/i);
+    expect(content).toMatch(/reporte estructurado/i);
+    expect(content).toContain('.specify/');
+
+    const validCliCommands = extractCliSubcommandsFromMain();
+    expect(validCliCommands.size).toBeGreaterThanOrEqual(13);
+    const cmdRe = /\bunchained\s+([a-z][a-z0-9-]*)\b/g;
+
+    for (const filePath of [sourcePath, compiledPath]) {
+      const fileText = fs.readFileSync(filePath, 'utf8');
+      const found: string[] = [];
+      let m: RegExpExecArray | null = cmdRe.exec(fileText);
+      while (m !== null) {
+        const sub = m[1];
+        if (sub !== undefined) {
+          found.push(sub);
+        }
+        m = cmdRe.exec(fileText);
+      }
+      cmdRe.lastIndex = 0;
+
+      expect(found.length).toBeGreaterThan(0);
+      for (const sub of found) {
+        expect(validCliCommands.has(sub)).toBe(true);
+      }
+    }
+  });
+
+  it('hosts 5 consolidated canonical living specs passing corpus lint alongside roadmap.md', () => {
+    const specsDir = path.join(REPO_ROOT, 'specs-workspace', 'specs');
+    expect(fs.existsSync(specsDir)).toBe(true);
+    expect(fs.existsSync(path.join(REPO_ROOT, 'specs-workspace', 'roadmap.md'))).toBe(true);
+    expect(
+      fs.existsSync(path.join(REPO_ROOT, 'specs-workspace', 'changes', 'archive', '.gitkeep')),
+    ).toBe(true);
+
+    const featureFiles = fs
+      .readdirSync(specsDir)
+      .filter((f) => f.endsWith('.feature'))
+      .sort();
+    expect(featureFiles).toEqual([...CANONICAL_FEATURES].sort());
+
+    const lintOutput = execFileSync(
+      process.execPath,
+      [path.join(REPO_ROOT, 'bin', 'unchained.js'), 'lint', 'specs-workspace/specs', '--corpus'],
+      { cwd: REPO_ROOT, encoding: 'utf8' },
+    );
+    expect(lintOutput).toContain('0 error(s)');
+  });
+
+  it('defines a 6-task declarative Dual-Loop Agent Evals harness in evals/', () => {
+    const evalsYamlPath = path.join(REPO_ROOT, 'evals', 'agent-evals.yaml');
+    const evalsReadmePath = path.join(REPO_ROOT, 'evals', 'README.md');
+    expect(fs.existsSync(evalsYamlPath)).toBe(true);
+    expect(fs.existsSync(evalsReadmePath)).toBe(true);
+
+    const parsed = parseYaml(fs.readFileSync(evalsYamlPath, 'utf8')) as {
+      ci_blocking?: boolean;
+      tasks?: Array<{
+        id?: string;
+        rubric?: {
+          pass_at_k?: { k?: number; min_success_rate?: number };
+          token_budget?: { max_total_tokens?: number };
+          step_budget?: { max_tool_calls?: number };
+        };
+      }>;
+    };
+
+    expect(parsed.ci_blocking).toBe(false);
+    expect(Array.isArray(parsed.tasks)).toBe(true);
+    const tasks = parsed.tasks ?? [];
+    expect(tasks.length).toBeGreaterThanOrEqual(5);
+    expect(tasks.length).toBeLessThanOrEqual(8);
+    expect(tasks).toHaveLength(6);
+
+    for (const task of tasks) {
+      expect(typeof task.id).toBe('string');
+      expect(task.rubric?.pass_at_k?.k).toBeGreaterThan(0);
+      expect(task.rubric?.token_budget?.max_total_tokens).toBeGreaterThan(0);
+      expect(task.rubric?.step_budget?.max_tool_calls).toBeGreaterThan(0);
+    }
+
+    const readme = fs.readFileSync(evalsReadmePath, 'utf8');
+    expect(readme).toContain('Dual-Loop');
+    expect(readme).toContain('pnpm test');
+    expect(readme).toContain('pass@k');
+    expect(readme).toContain('Lead time');
+    expect(readme).toContain('DORA');
+    expect(readme).toContain('Monthly Lean Pruning');
+  });
+
+  it('retires OpenSpec scaffolding, preserves historical docs, keeps AGENTS.md <150 lines, and hardens CI', () => {
+    expect(fs.existsSync(path.join(REPO_ROOT, 'openspec'))).toBe(false);
+    expect(fs.existsSync(path.join(REPO_ROOT, '.agents', 'skills', '.openspec-target'))).toBe(false);
+
+    const compiledSkillDirs = fs.readdirSync(path.join(REPO_ROOT, '.agents', 'skills'));
+    const leftoverOpenSpec = compiledSkillDirs.filter((name) => name.startsWith('openspec'));
+    expect(leftoverOpenSpec).toHaveLength(0);
+
+    expect(fs.existsSync(path.join(REPO_ROOT, 'docs', 'specbdd-v2'))).toBe(true);
+    expect(
+      fs.existsSync(path.join(REPO_ROOT, 'Auditoría 1 Lean de Arquitectura SpecBDD.md')),
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(REPO_ROOT, 'Auditoría 2  Specbdd y Nuevos Artefactos.md')),
+    ).toBe(true);
+
+    const agentsLines = fs
+      .readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+      .split(/\r?\n/);
+    expect(agentsLines.length).toBeLessThan(150);
+
+    const ciYml = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+    expect(ciYml).toContain('node ./bin/unchained.js lint specs-workspace/specs --corpus');
+    expect(ciYml).not.toContain('OpenSpec bootstrapping');
+  });
+});

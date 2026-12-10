@@ -38,7 +38,8 @@ Ante cualquiera de estas condiciones:
    - **Opciones concretas** para resolución humana.
 
 ## 5. Cierre con Handoff Factual (`unchained next`)
-- Al completar las tareas de `tasks.md` (manteniendo `.unchained/.apply-lock.json` activo), ejecuta `unchained next` y presenta su bloque Markdown factual al usuario como *handoff* listo para copiar tras `/clear` hacia la sesión limpia de `spec-verify`.
+- `spec-apply` (junto con `spec-propose`) es una de las dos únicas *skills* que invocan `unchained next`.
+- Al completar las tareas de `tasks.md` (manteniendo `.unchained/.apply-lock.json` activo), ejecuta `unchained next` y presenta su salida tal cual dentro de un **único bloque `text` copiable** (` ```text `) que inicie en la línea 1 con el comando sin comillas ni backticks (por ejemplo `/spec-verify <change-id>`), listo para pegar tras `/clear` hacia la sesión limpia de `spec-verify`.
 
 ## Guardrails
 - Nunca ejecutar `unchained unlock` dentro de `spec-apply`.

@@ -20,6 +20,11 @@ Mantener `specs-workspace/roadmap.md` alineado con el estado real del repositori
    - Antes de promover de `next` a `now`, resuelve las `Open Questions` bloqueantes; si persisten ambigüedades de alto impacto, invoca `spec-interview`.
 4. **Actualizar `specs-workspace/roadmap.md`:** Mantén las secciones claras, concisas y trazables sin duplicar texto de `proposal.md` ni `design.md`.
 
+## Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Al actualizar el roadmap, presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-explore <next-item>` o `/spec-propose <change-id>`) o `## Next Recommended Steps`.
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+
 ## Guardrails
 - Nunca redactar escenarios `.feature` ni `delta.yaml` para elementos clasificados en `future`.
 - Cada `Open Question` en `next` debe tener `owner` y `trigger` explícitos.

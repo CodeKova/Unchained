@@ -38,6 +38,14 @@ Feature: CLI base con linter Gherkin en capas
       Then la ejecución aborta con código de salida 1
       And el JSON reporta fase "blocked" con diagnóstico "LOCKFILE_CORRUPT"
 
+    @sc-next-05
+    Scenario: Formato texto de handoff con comando copiable sin comillas en primera línea
+      Given un cambio activo sin bloqueo con tareas pendientes en "tasks.md"
+      When se solicita el bloque copiable con "unchained next --format text"
+      Then el comando retorna código de salida cero
+      And la primera línea del texto inicia con el comando "/spec-apply" sin comillas
+      And el cuerpo omite el campo duplicado de siguiente paso
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

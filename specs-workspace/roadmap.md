@@ -35,3 +35,4 @@
 
 - [x] adaptive-skill-compilation (archived 2026-12-10)
 - [x] deterministic-next-step-handoff (archived 2026-12-10)
+- [x] handoff-scoping-and-auto-archive (archived 2026-12-10)

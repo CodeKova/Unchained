@@ -190,6 +190,8 @@ describe('apply-verify-archive-skills', () => {
     expect(specApply).toMatch(/sin ejecutar `unchained unlock`/i);
     expect(specApply).toContain('.unchained/.apply-lock.json');
     expect(specApply).toContain('spec-verify');
+    expect(specApply).toContain('unchained next');
+    expect(specApply).toContain('```text');
 
     const specVerify = readCompiled('spec-verify');
     expect(specVerify).toContain('/clear');
@@ -216,6 +218,13 @@ describe('apply-verify-archive-skills', () => {
     expect(specVerify).toContain('unchained unlock');
     expect(specVerify).toMatch(/\*\*NO\*\* ejecutes `unchained unlock`/i);
     expect(specVerify).toMatch(/\*\*nunca\*\* falla el veredicto/i);
+    expect(specVerify).not.toContain('unchained next');
+    expect(specVerify).toContain('locked_paths_during_apply');
+    expect(specVerify).toMatch(/Nivel ≤ 2|Nivel <= 2/i);
+    expect(specVerify).toMatch(/Nivel ≥ 3|Nivel >= 3/i);
+    expect(specVerify).toContain('unchained archive <change-id> --dry-run');
+    expect(specVerify).toContain('specs-workspace/roadmap.md');
+    expect(specVerify).toContain('```text');
 
     const specArchive = readCompiled('spec-archive');
     expect(specArchive).toMatch(/mismo d[ií]a|same-day/i);
@@ -227,6 +236,10 @@ describe('apply-verify-archive-skills', () => {
     expect(specArchive).toMatch(/span conflict/i);
     expect(specArchive).toContain('specs-workspace/specs/');
     expect(specArchive).toContain('unchained lint --corpus');
+    expect(specArchive).not.toContain('unchained next');
+    expect(specArchive).toContain('specs-workspace/roadmap.md');
+    expect(specArchive).toContain('/spec-roadmap');
+    expect(specArchive).toContain('```text');
   });
 
   it('verifies every unchained <subcommand> referenced in all 3 skills exists in the CLI', () => {

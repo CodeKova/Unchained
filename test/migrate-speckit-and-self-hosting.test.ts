@@ -273,5 +273,17 @@ describe('migrate-speckit-and-self-hosting', () => {
     const ciYml = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
     expect(ciYml).toContain('node ./bin/unchained.js lint specs-workspace/specs --corpus');
     expect(ciYml).not.toContain('OpenSpec bootstrapping');
+
+    const migrateSkill = fs.readFileSync(
+      path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md'),
+      'utf8',
+    );
+    expect(migrateSkill).not.toContain('unchained next');
+    expect(migrateSkill).toContain('```text');
+    expect(migrateSkill).toContain('Progress');
+
+    expect(
+      fs.existsSync(path.join(REPO_ROOT, '.agents', 'rules', 'post-verify-docs-sync.md')),
+    ).toBe(true);
   });
 });

@@ -299,11 +299,22 @@ describe('computeNextStepHandoff', () => {
       ]);
 
       const md = formatHandoffText(result);
+      const mdLines = md.split('\n');
+      expect(mdLines[0]).toBe('/spec-apply main-warn');
       expect(md).toContain('## Handoff: main-warn');
       expect(md).toContain('- **Phase:** `proposed`');
       expect(md).toContain('- **Branch:** `main`');
-      expect(md).toContain('- **Next:** `/spec-apply main-warn`');
+      expect(md).not.toContain('- **Next:**');
       expect(md).toContain('[WARNING] (ON_MAIN_BRANCH)');
+
+      // Blocked state omits line-1 command and does not emit duplicate Next bullet
+      const blockedMd = formatHandoffText({
+        ...result,
+        phase: 'blocked',
+        next_skill: null,
+      });
+      expect(blockedMd.split('\n')[0]).toBe('## Handoff: main-warn');
+      expect(blockedMd).not.toContain('- **Next:**');
 
       // Strict schema rejects unknown properties
       const withExtra = { ...result, unexpected: true };

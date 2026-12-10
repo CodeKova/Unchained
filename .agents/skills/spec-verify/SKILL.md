@@ -34,14 +34,29 @@ Evalúa `.unchained/project-guidelines.md` en una sección consultiva dedicada q
 - Evidencia por heurística evaluada (`Prefer`, `Avoid`, `Context-Dependent`).
 - Sugerencia explícita de promoción a regla determinista en `.unchained/invariants.yaml` cuando se detecten patrones recurrentes.
 
-## 6. Liberación Condicional de Lock
-- **Aprobado:** Solo cuando todas las compuertas bloqueantes (secciones 2, 3 y 4 cuando aplique Nivel 3) pasen, emite veredicto aprobatorio y ejecuta `unchained unlock` para liberar `.unchained/.apply-lock.json`.
-- **Rechazado:** Si cualquier compuerta bloqueante falla, reporta el fallo con evidencia concreta y **NO** ejecutes `unchained unlock`.
+## 6. Ajustes Sugeridos Seguros, Liberación de Lock y Auto-Archivado por Nivel
+1. **Lectura del nivel de riesgo:** Lee el campo `Risk Tier` en `specs-workspace/changes/<change-id>/proposal.md` (si no figura o es ambiguo, trátalo como Nivel 3 *fail-closed*).
+2. **Ajustes sugeridos seguros bajo lock:** Si la auditoría o el juez consultivo identifican ajustes pequeños y seguros (por ejemplo, limpieza de documentación o detalles menores) en rutas **fuera** de `locked_paths_during_apply`, pueden aplicarse manteniendo `.unchained/.apply-lock.json` activo; tras cualquier ajuste es **obligatorio revalidar todas las compuertas duras** (sección 2) antes de aprobar.
+3. **Liberación condicional del lock:**
+   - **Aprobado:** Solo cuando todas las compuertas bloqueantes (secciones 2, 3 y 4 cuando aplique Nivel 3+) estén en verde tras cualquier ajuste, emite veredicto aprobatorio y ejecuta `unchained unlock` para liberar `.unchained/.apply-lock.json`.
+   - **Rechazado:** Si cualquier compuerta bloqueante falla, reporta el fallo con evidencia concreta, **NO** ejecutes `unchained unlock` y enruta el *handoff* a `/spec-apply <change-id>` con el lock activo.
+4. **Auto-archivado en Nivel ≤ 2 (modo *fail-closed*):**
+   - Tras `unchained unlock` en un cambio aprobado de **Nivel ≤ 2**, ejecuta automáticamente:
+     1. `unchained archive <change-id> --dry-run`
+     2. Si `--dry-run` detecta conflicto de `git merge-tree` o *span conflict*, **aborta sin mutar `specs-workspace/specs/`** y haz *fallback* al *handoff* manual `/spec-archive <change-id>`.
+     3. Si la previsualización es limpia, ejecuta `unchained archive <change-id>` y valida el corpus con `unchained lint specs-workspace/specs --corpus`.
+     4. Ejecuta las acciones terminales del repositorio (commit/merge a `main`, `pnpm build` y `unchained sync --update-lock`) si todas las compuertas están en verde.
+5. **Nivel ≥ 3 (manual):**
+   - Nunca auto-archives cambios de **Nivel 3 o superior**; tras `unchained unlock`, entrega *handoff* manual hacia `/spec-archive <change-id>`.
 
-## 7. Cierre con Handoff Factual (`unchained next`)
-- Tras emitir el veredicto (y liberar el lock con `unchained unlock` únicamente si fue aprobado), ejecuta `unchained next` y presenta su bloque Markdown factual al usuario como *handoff* listo para copiar tras `/clear` hacia `spec-archive` (o para retomar `spec-apply` si hubo rechazo).
+## 7. Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Presenta un único bloque `text` copiable (` ```text `) cuyo formato es:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-apply <change-id>` si hubo rechazo, `/spec-archive <change-id>` en Nivel ≥ 3 o conflicto, o la siguiente acción recomendada del roadmap tras auto-archivar) o `## Next Recommended Steps` si requiere decisión humana.
+  - **Cuerpo:** secciones `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+  - Tras auto-archivar, inspecciona `specs-workspace/roadmap.md` para recomendar la siguiente capacidad pendiente (o `/spec-roadmap` si el roadmap está vacío).
 
 ## Guardrails
 - Nunca reutilizar la sesión de `spec-apply` para verificar.
 - Nunca convertir un `WARN` del juez consultivo en fallo bloqueante.
-- Nunca ejecutar `unchained unlock` si existe alguna compuerta bloqueante fallida.
+- Nunca ejecutar `unchained unlock` si existe alguna compuerta bloqueante fallida o sin revalidar tras un ajuste sugerido.
+- Nunca auto-archivar cambios de Nivel 3+ ni mutar `specs-workspace/specs/` ante un conflicto en `--dry-run`.

@@ -10,7 +10,7 @@ disable-model-invocation: true
 Evaluar el nivel de riesgo de un cambio candidato y generar únicamente los artefactos proporcionales al riesgo bajo `specs-workspace/changes/<change-id>/`.
 
 ## 1. Triaje Obligatorio (`Risk-Tiered SDD`)
-Clasifica el cambio antes de escribir cualquier artefacto:
+Clasifica el cambio antes de escribir cualquier artefacto (`spec-propose` gobierna **Niveles 2, 3 y 4**; Nivel 1 se enruta desde `spec-explore` y Carril 0 corresponde a la *skill* planificada `/spec-hotfix`):
 
 - **Nivel 1 — Trivial (`<50` líneas inequívocas, typo o ajuste acotado):**
   - **ABORTAR ceremonia SDD inmediatamente.**
@@ -33,12 +33,15 @@ Clasifica el cambio antes de escribir cualquier artefacto:
      - `tasks.md` con comandos ejecutables `Verify:` en cada tarea y sección `Must-Be-True`.
      - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`).
   5. **Validación Gherkin:** Ejecutar `unchained lint --corpus specs-workspace/changes/<change-id>` sobre los `.feature` generados hasta obtener cero errores.
+- **Nivel 4 — Alto Riesgo / Arquitectónico o Regulatorio:**
+  - Aplica todos los artefactos y compuertas de Nivel 3 más revisión humana explícita de `design.md`, invariantes y contratos antes de aprobar `/spec-apply`, y requiere `/spec-archive <change-id>` manual tras verificación (sin auto-archivado).
 
 ## 2. Pirámide de Pruebas
 - Mantener una pirámide de pruebas saludable con **`<=10%` de tests UI E2E**; priorizar pruebas unitarias, de integración y BDD a nivel de dominio/API/CLI sobre automatización frágil de interfaz gráfica.
 
 ## 3. Cierre con Handoff Factual (`unchained next`)
-- Al finalizar la propuesta, ejecuta `unchained next` (o `unchained next --change <change-id>`) y presenta su bloque Markdown factual al usuario como *handoff* listo para copiar tras `/clear` hacia la sesión limpia de `spec-apply`.
+- `spec-propose` (junto con `spec-apply`) es una de las dos únicas *skills* que invocan `unchained next`.
+- Al finalizar la propuesta, ejecuta `unchained next` (o `unchained next --change <change-id>`) y presenta su salida tal cual dentro de un **único bloque `text` copiable** (````text`) que inicie en la línea 1 con el comando sin comillas ni backticks (por ejemplo `/spec-apply <change-id>`), listo para pegar tras `/clear` hacia la sesión limpia de `spec-apply`.
 
 ## Guardrails
 - Nunca exceder 500 palabras en `proposal.md`.

@@ -30,3 +30,8 @@ disable-model-invocation: false
 2. Tabla Markdown única con columnas exactas:
    `| # | Categoría | Pregunta | Opción A (Más recomendada) | Opción B (Alternativa viable) | Opción C (Menos recomendada) |`
 3. Cierre breve invitando a responder con códigos compactos (ej. `1A 2B 3A`) o declarar qué incógnitas pasan a `Open Questions` con **propietario (`owner`)** y **disparador de resolución (`trigger`)**.
+
+## Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Una vez cerradas las respuestas de la entrevista, presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-propose <change-id>` o `/spec-roadmap`) o `## Next Recommended Steps`.
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.

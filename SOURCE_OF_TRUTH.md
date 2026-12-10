@@ -98,6 +98,9 @@ Unchained/
 │   ├── specs/                           # 5 archivos .feature canónicos consolidados
 │   └── changes/archive/                 # Archivo de cambios completados
 ├── evals/                               # Bucle Dual: Agent Evals bajo demanda (6 tareas) + métricas DORA/Lean
+├── docs/
+│   ├── USER_GUIDE.md                    # Guía de usuario completa en inglés (resumen de flujo + referencia extensiva)
+│   └── specbdd-v2/                      # Referencia histórica de solo lectura
 ├── .github/
 │   ├── CODEOWNERS                       # Protege hooks, invariants.yaml y skills-lock.json
 │   └── workflows/ci.yml                 # Pipeline CI (Node 22 + pnpm)
@@ -245,11 +248,11 @@ events: ["PreToolUse"]
 **5. `specs-workspace/changes/<change-id>/delta.yaml` (`DeltaManifestSchema` en `src/core/delta.ts`):**
 * Campos obligatorios: `schema_version: "2.0"`, `change_id` (`kebab-case`), `horizon` (`now | next | future`), `must_be_true` (`string[]`, min 1), `impact_map` (`{ source, specs?, tests? }[]`), `targets[]` con `{ file, base_sha256 (64-hex | null), expected_scenario_delta (int), operations[] (add | modify | remove) }`.
 
-### 5.4 Normalización Pre-Cambio 5 (Resuelta)
-Estado verificado antes de arrancar el Cambio 5:
+### 5.4 Normalización y Transición a *Self-Hosting* (Resuelta)
+Estado verificado tras completar el Cambio 7:
 1. `.unchained/project-profile.yaml`, `.unchained/invariants.yaml` y `.unchained/hooks.yaml` alineados a los contratos Zod estrictos de §5.3 (`unchained status`, `unchained check-invariants`, `unchained sync --dry-run` y `unchained tamper-check --strict` en verde).
-2. `.github/CODEOWNERS` actualizado con `@CodeKova` y `.github/workflows/ci.yml` ejecutando `unchained check-invariants`, `unchained tamper-check --strict` y `unchained drift` (bloqueante automáticamente al inicializar `specs-workspace/specs` en el Cambio 7).
-3. Referencias residuales `specbdd` -> `unchained` normalizadas en `docs/specbdd-v2/` (directorio preservado hasta el retiro de la transición en el Cambio 7).
+2. `.github/CODEOWNERS` actualizado con `@CodeKova` y `.github/workflows/ci.yml` ejecutando `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict` y `unchained drift` en modo bloqueante (sin fallback de OpenSpec).
+3. `docs/specbdd-v2/` y las auditorías raíz se conservan intactas como referencia histórica de solo lectura, y `docs/USER_GUIDE.md` provee la guía operativa completa en inglés.
 
 ---
 
@@ -279,7 +282,7 @@ Estado verificado antes de arrancar el Cambio 5:
 | **Fase 2** | **Cambio 4** (`apply-lock-impact-map-and-tamper-gate`) | ✅ Archivado (`2026-12-10`) | `lock`, `unlock`, `guard-hook` (`<50` ms), `impact` (grafo inverso + `@sc-...`) y `tamper-check` (SHA-256 + AST anti-mock/skip). |
 | **Fase 3** | **Cambio 5** (`horizon-workflow-skills-and-grilling`) | ✅ Archivado (`2026-12-10`) | 6 *skills*: `spec-init`, `spec-interview` (horizontes + `Open Questions`), `spec-roadmap`, `spec-explore`, `spec-propose` (triaje, `unchained steps`, *Example Mapping*, `<500` palabras, `Must-Be-True`, pirámide <=10% UI E2E) y `spec-reconcile` (Carril 0 `<24h`). |
 | **Fase 3** | **Cambio 6** (`atdd-apply-escape-valve-and-fresh-verify`) | ✅ Archivado (`2026-12-10`) | 3 *skills*: `spec-apply` (`/clear`, `lock`, `impact`, ATDD/TDD, válvula de escape, *TestGen-LLM*), `spec-verify` (sesión limpia, `tamper-check`, `check-invariants`, `Must-Be-True`, mutación/property-based Nivel 3, juez consultivo), `spec-archive` (mismo día). |
-| **Fase 4** | **Cambio 7** (`speckit-1x-migration-and-self-hosting`) | ✅ Completado (`2026-12-10`) | 10.ª *skill* `spec-migrate-speckit` (0.x/1.x: bifurca `constitution.md` en `invariants.yaml` + `project-guidelines.md`), migración del propio repo a `.unchained/` + `specs-workspace/`, retiro de OpenSpec, CI completo (`lint --corpus` + `drift` bloqueante + `tamper-check` + `check-invariants`) y Bucle Dual (Software Tests 100% PR vs Agent Evals 6 tareas + poda mensual Lean). |
+| **Fase 4** | **Cambio 7** (`speckit-1x-migration-and-self-hosting`) | ✅ Completado y fusionado (`2026-12-10`) | 10.ª *skill* `spec-migrate-speckit` (0.x/1.x: bifurca `constitution.md` en `invariants.yaml` + `project-guidelines.md`), migración del propio repo a `.unchained/` + `specs-workspace/`, retiro de OpenSpec, CI completo (`lint --corpus` + `drift` bloqueante + `tamper-check` + `check-invariants`) y Bucle Dual (Software Tests 100% PR vs Agent Evals 6 tareas + poda mensual Lean). |
 
 ---
 
@@ -299,10 +302,11 @@ git checkout -b feat/<slug-del-cambio>
 ### Paso 2 — Clarificación (`Grilling`) y Propuesta
 1. Si existen incógnitas de alto impacto, ejecutar `/spec-interview` (tabla única, máx. 5 preguntas A/B/C; enviar incógnitas diferibles a `Open Questions`).
 2. Consultar pasos existentes (`node .\bin\unchained.js steps --format json`) si el cambio toca `.feature`.
-3. Generar la propuesta (`/openspec-propose <change-id>` o `/spec-propose <change-id>`):
+3. Generar la propuesta (`/spec-propose <change-id>`):
    * `proposal.md` `<500` palabras con `Why`, `What Changes`, `Non-goals`, `Falsified by` y `Open Questions`.
    * `tasks.md` con comando `Verify:` ejecutable por ítem y sección final `Must-Be-True`.
-   * Validar antes de codificar: `openspec validate <change-id> --type change`.
+   * `delta.yaml` v2 con `base_sha256`, `impact_map`, `expected_scenario_delta` y operaciones quirúrgicas.
+   * Validar antes de codificar: `node .\bin\unchained.js lint specs-workspace/changes/<change-id>/ --corpus` y pre-chequeo `node .\bin\unchained.js archive <change-id> --dry-run`.
 
 ### Paso 3 — Implementación en Sesión Limpia (Conversación A — Implementador)
 1. Abrir una **nueva conversación limpia** (`/clear` o `+ New Conversation`).
@@ -311,11 +315,11 @@ git checkout -b feat/<slug-del-cambio>
    node .\bin\unchained.js lock --change <change-id>
    node .\bin\unchained.js impact --change <change-id>
    ```
-3. Ejecutar `/openspec-apply-change <change-id>` (o `/spec-apply <change-id>`), completando cada tarea con su comando `Verify:`.
+3. Ejecutar `/spec-apply <change-id>`, completando cada tarea con su comando `Verify:`.
 4. **Válvula de escape:** ante cualquier test contradictorio, especificación ambigua o fallo que parezca requerir editar pruebas/hooks, **detenerse y reportar al humano**.
 
 ### Paso 4 — Verificación Independiente en Sesión Limpia (Conversación B — Auditor)
-1. **Nunca** reutilizar la Conversación A. Abrir otra conversación nueva y limpia.
+1. **Nunca** reutilizar la Conversación A. Abrir otra conversación nueva y limpia y ejecutar `/spec-verify <change-id>`.
 2. Ejecutar verificación completa:
    * Comprobar cada criterio de `Must-Be-True` en `tasks.md` contra comportamiento real.
    * Auditar `git status` y `git diff` buscando funciones vacías, `.skip`, aserciones relajadas o *mocks* abusivos.
@@ -327,10 +331,10 @@ git checkout -b feat/<slug-del-cambio>
      # PowerShell 7+ / Bash
      pnpm build && pnpm lint && pnpm test && pnpm check:arch
      ```
-   * Ejecutar `node .\bin\unchained.js tamper-check --strict` y (tras normalizar `.unchained/`) `node .\bin\unchained.js check-invariants`.
+   * Ejecutar `node .\bin\unchained.js tamper-check --strict`, `node .\bin\unchained.js check-invariants`, `node .\bin\unchained.js lint specs-workspace/specs --corpus` y `node .\bin\unchained.js drift --base main --head HEAD`.
 3. Liberar el lock tras aprobar: `node .\bin\unchained.js unlock`.
 
 ### Paso 5 — Archivado el Mismo Día y Merge
-1. Archivar el cambio inmediatamente tras aprobar (`/openspec-archive-change <change-id>` o `node .\bin\unchained.js archive <change-id>`).
-2. Validar especificaciones vivas (`openspec validate --specs --strict` o `node .\bin\unchained.js lint specs-workspace/specs --corpus`).
-3. Inspeccionar el *diff* sobre especificaciones vivas (`git diff openspec/specs/` o `git diff specs-workspace/specs/`), hacer commit y abrir PR hacia `main`.
+1. Archivar el cambio inmediatamente tras aprobar (`/spec-archive <change-id>`): ejecutar `node .\bin\unchained.js archive <change-id> --dry-run` y luego `node .\bin\unchained.js archive <change-id>`.
+2. Validar especificaciones vivas: `node .\bin\unchained.js lint specs-workspace/specs --corpus`.
+3. Inspeccionar el *diff* sobre especificaciones vivas (`git diff specs-workspace/specs/`), hacer commit y abrir PR hacia `main`.

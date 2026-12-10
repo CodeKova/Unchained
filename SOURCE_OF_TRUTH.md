@@ -68,15 +68,15 @@ Unchained/
 │       ├── impact.ts                    # Grafo inverso TS/JS + delta.yaml + tags @sc-...
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
 ├── test/                                # Suites unitarias y E2E deterministas en Vitest
-├── skills/                              # 10 skills fuente de unchained
+├── skills/                              # 11 skills fuente de unchained
 ├── .unchained/                          # Capa adaptativa versionada en Git (gobernanza dual)
 ├── .agents/
 │   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, source-of-truth-consult.md
-│   ├── skills/                          # 10 skills compiladas de unchained
+│   ├── skills/                          # 11 skills compiladas de unchained
 │   └── skills-lock.json                 # Pinning SHA-256 (lockfileVersion: 2)
 ├── specs-workspace/                     # Self-hosting de especificaciones vivas
 │   ├── roadmap.md                       # Hoja de ruta por horizontes (now/next/future) y Open Questions
-│   ├── specs/                           # 5 archivos .feature canónicos consolidados
+│   ├── specs/                           # 6 archivos .feature canónicos consolidados
 │   └── changes/archive/                 # Archivo de cambios completados
 ├── evals/                               # Bucle Dual: Agent Evals bajo demanda (6 tareas) + métricas DORA/Lean
 ├── docs/
@@ -227,6 +227,7 @@ events: ["PreToolUse"]
 
 **4. `.unchained/skills-registry.yaml` (`SkillsRegistrySchema`) y `.agents/skills-lock.json` (`SkillsLockSchema`):**
 * `skills-registry.yaml`: `schema_version?`, `max_skills_per_phase?` (entero positivo, defecto `5`), `skills[]` con `{ name, source, disable_model_invocation, tags?, paths?, keywords?, inject_in? }` donde `inject_in` acepta las 8 fases (`spec-explore`, `spec-propose`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-reconcile`, `spec-interview`, `spec-roadmap`) y `"*"`.
+* `.unchained/wires/<phase>.yaml` (`PhaseWireSchema`): cableado declarativo por fase (`spec-explore`, `spec-propose`, `spec-apply`, `spec-verify`) gestionado por `/spec-wire` para controlar la resolución contextual de `unchained resolve-skills`.
 * `skills-lock.json`: `{ "lockfileVersion": 2, "skills": { "<name>": { "sha256": "<64-hex>", "source?": "..." } } }`.
 
 **5. `specs-workspace/changes/<change-id>/delta.yaml` (`DeltaManifestSchema` en `src/core/delta.ts`):**

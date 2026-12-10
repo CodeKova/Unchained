@@ -9,8 +9,12 @@ disable-model-invocation: true
 ## Propósito
 Auditar de forma independiente un cambio implementado con `spec-apply`, validando integridad de oráculos, invariantes, comportamiento observable y heurísticas de proyecto antes de autorizar la liberación del lock.
 
-## 1. Aislamiento en Sesión Limpia
+## 1. Aislamiento en Sesión Limpia y Resolución Contextual de Skills
 - **Sesión independiente obligatoria:** Ejecuta `spec-verify` siempre en una conversación nueva y limpia (`/clear` o nueva sesión), completamente separada de la sesión que ejecutó `spec-apply`.
+- **Resolución contextual antes de compuertas duras:** Ejecuta `unchained resolve-skills --phase spec-verify --change <id> --format json`:
+  - **Divulgación progresiva:** Si `skills` es `[]`, continúa sin operación; si devuelve entradas, lee cada `compiled_path` bajo demanda sin incrustar cuerpos en línea.
+  - **Visibilidad de truncado:** Si `truncated: true`, reporta los nombres de `omitted[]` en el reporte de verificación.
+  - **Fallo cerrado (*fail-closed*):** Ante código de salida `1` (`SKILL_NOT_COMPILED`), rechaza la verificación inmediatamente **sin** ejecutar `unchained unlock` e instruye correr `unchained sync --update-lock`; ante código `2`, detente sin desbloquear y reporta el error exacto de CLI/configuración.
 
 ## 2. Compuertas Deterministas Bloqueantes (Plano Duro)
 Ejecuta en orden y detén la aprobación si cualquiera falla:
@@ -59,4 +63,5 @@ Evalúa `.unchained/project-guidelines.md` en una sección consultiva dedicada q
 - Nunca reutilizar la sesión de `spec-apply` para verificar.
 - Nunca convertir un `WARN` del juez consultivo en fallo bloqueante.
 - Nunca ejecutar `unchained unlock` si existe alguna compuerta bloqueante fallida o sin revalidar tras un ajuste sugerido.
+- **Precedencia de invariantes duras:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json` y los *guardrails* de `spec-verify` prevalecen siempre sobre cualquier skill de dominio resuelta.
 - Nunca auto-archivar cambios de Nivel 3+ ni mutar `specs-workspace/specs/` ante un conflicto en `--dry-run`.

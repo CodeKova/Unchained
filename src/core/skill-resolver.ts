@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { matchesAnyGlob, toPosixPath } from './apply-lock.js';
+import { ConfigError } from './config.js';
 import { loadDeltaFile } from './delta.js';
 import {
   DEFAULT_MAX_SKILLS_PER_PHASE,
+  loadPhaseWires,
   loadSkillsRegistry,
   SKILL_INJECT_PHASES,
 } from './governance-schemas.js';
-import type { SkillInjectPhase, SkillRegistryEntry } from './governance-schemas.js';
+import type { PhaseWireEntry, SkillInjectPhase, SkillRegistryEntry } from './governance-schemas.js';
 import { getGitDiffStatus, isGitWorkingTreeDirty } from './workspace.js';
 
 export type SkillResolveErrorCode =
@@ -200,14 +202,12 @@ function scoreEntry(
   entry: SkillRegistryEntry,
   phase: SkillInjectPhase,
   signals: { files: string[]; tags: string[]; keywords: string[] },
+  wireEntry?: PhaseWireEntry,
 ): ResolvedSkill | null {
   const injectIn = entry.inject_in;
-  if (injectIn === undefined || injectIn.length === 0) {
-    return null;
-  }
-
-  const hasExplicitPhase = injectIn.includes(phase);
-  const hasWildcard = injectIn.includes('*');
+  const isWired = wireEntry !== undefined;
+  const hasExplicitPhase = isWired || (injectIn !== undefined && injectIn.includes(phase));
+  const hasWildcard = injectIn !== undefined && injectIn.includes('*');
   if (!hasExplicitPhase && !hasWildcard) {
     return null;
   }
@@ -215,18 +215,20 @@ function scoreEntry(
   let score = hasExplicitPhase ? 15 : 10;
   const matchedReasons = new Set<ResolvedSkillReason>(['inject_in']);
 
+  const effectivePaths = [...(entry.paths ?? []), ...(wireEntry?.paths ?? [])];
   let matchedPaths: string[] = [];
-  if (entry.paths !== undefined && entry.paths.length > 0 && signals.files.length > 0) {
-    matchedPaths = signals.files.filter((file) => matchesAnyGlob(file, entry.paths ?? []));
+  if (effectivePaths.length > 0 && signals.files.length > 0) {
+    matchedPaths = signals.files.filter((file) => matchesAnyGlob(file, effectivePaths));
     if (matchedPaths.length > 0) {
       score += 100;
       matchedReasons.add('paths');
     }
   }
 
+  const effectiveTags = [...(entry.tags ?? []), ...(wireEntry?.tags ?? [])];
   let matchedTags: string[] = [];
-  if (entry.tags !== undefined && entry.tags.length > 0 && signals.tags.length > 0) {
-    const entryTagSet = new Set(entry.tags.map(normalizeTag).filter((t) => t.length > 0));
+  if (effectiveTags.length > 0 && signals.tags.length > 0) {
+    const entryTagSet = new Set(effectiveTags.map(normalizeTag).filter((t) => t.length > 0));
     matchedTags = signals.tags.filter((tag) => entryTagSet.has(tag));
     if (matchedTags.length > 0) {
       score += 50;
@@ -234,10 +236,11 @@ function scoreEntry(
     }
   }
 
+  const effectiveKeywords = [...(entry.keywords ?? []), ...(wireEntry?.keywords ?? [])];
   let matchedKeywords: string[] = [];
-  if (entry.keywords !== undefined && entry.keywords.length > 0 && signals.keywords.length > 0) {
+  if (effectiveKeywords.length > 0 && signals.keywords.length > 0) {
     const entryKeywordSet = new Set(
-      entry.keywords.map(normalizeKeyword).filter((k) => k.length > 0),
+      effectiveKeywords.map(normalizeKeyword).filter((k) => k.length > 0),
     );
     matchedKeywords = signals.keywords.filter((kw) => entryKeywordSet.has(kw));
     if (matchedKeywords.length > 0) {
@@ -284,13 +287,26 @@ export function resolveContextualSkills(
   }
 
   const { data: registry } = loadSkillsRegistry(options.workspaceRoot);
+  const phaseWires = loadPhaseWires(options.workspaceRoot, options.phase);
+  const registryNames = new Set(registry.skills.map((entry) => entry.name));
+  const wireBySkill = new Map<string, PhaseWireEntry>();
+  if (phaseWires.data !== null) {
+    for (const wire of phaseWires.data.wires) {
+      if (!registryNames.has(wire.skill)) {
+        throw new ConfigError(
+          `Wired skill "${wire.skill}" in ${phaseWires.filePath} is not declared in .unchained/skills-registry.yaml`,
+        );
+      }
+      wireBySkill.set(wire.skill, wire);
+    }
+  }
   const signals = collectSignals(options);
 
   const scored: Array<{ skill: ResolvedSkill; registryIndex: number }> = [];
   for (let i = 0; i < registry.skills.length; i += 1) {
     const entry = registry.skills[i];
     if (!entry) continue;
-    const resolved = scoreEntry(entry, options.phase, signals);
+    const resolved = scoreEntry(entry, options.phase, signals, wireBySkill.get(entry.name));
     if (resolved !== null) {
       scored.push({ skill: resolved, registryIndex: i });
     }

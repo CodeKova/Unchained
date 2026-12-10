@@ -132,7 +132,7 @@ Organized into three concise sections:
 During `/spec-verify`, the auditor evaluates changes against `project-guidelines.md` as an **advisory judge**, outputting `PASS` or `WARN` with a `Confidence` (`high` / `medium` / `low`). Soft guidelines **never** block CI. If a soft finding recurs across multiple PRs and can be checked mechanically, promote it into `.unchained/invariants.yaml`.
 
 ### Skill Compilation & Static Hooks (`unchained sync`)
-All 10 workflow skills are authored in `skills/<name>/SKILL.md`, registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json`:
+All 11 workflow skills are authored in `skills/<name>/SKILL.md`, registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json`:
 ```bash
 # Dry-run verification (CI / audit)
 node ./bin/unchained.js sync --dry-run --format json
@@ -140,9 +140,9 @@ node ./bin/unchained.js sync --dry-run --format json
 # Compile skills, regenerate static hooks, and update skills-lock.json
 node ./bin/unchained.js sync --update-lock
 ```
-Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate-speckit`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
+Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate-speckit`, `spec-wire`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
 
-Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resolution per phase via `inject_in` (any of the 8 workflow phases or `"*"`) and `max_skills_per_phase` (default `5`), queried deterministically with `unchained resolve-skills --phase <phase>`.
+Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resolution per phase via `inject_in` (any of the 8 workflow phases or `"*"`) and `max_skills_per_phase` (default `5`), queried deterministically with `unchained resolve-skills --phase <phase>`. Use `/spec-wire` to manage declarative per-phase wiring overrides in `.unchained/wires/<phase>.yaml` (consumed by `spec-explore`, `spec-propose`, `spec-apply`, and `spec-verify`).
 
 ---
 

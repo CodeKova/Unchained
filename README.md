@@ -32,6 +32,7 @@
 | Build an internal or technical change | **Level 2 — Internal** | `/spec-propose` (`<500` words, `Non-goals`, `Falsified by`) → `/clear` + `/spec-apply` → `/clear` + `/spec-verify` (auto-archives on green) |
 | Change critical, business, or regulated logic | **Level 3–4 — Critical / High-Risk (BDD)** | `/spec-interview` + `unchained steps` + executable `.feature` → 3-layer protected `/spec-apply` → clean-session `/spec-verify` → manual `/spec-archive` |
 | Migrate an existing GitHub Spec Kit repo | **Migration** | Run `/spec-migrate-speckit` to convert Spec Kit artifacts into `specs-workspace/` and `.unchained/` |
+| Wire domain skills into workflow phases | **Skill Wiring** | Run `/spec-wire` to author `.unchained/wires/<phase>.yaml` and resolve domain skills during `explore`, `propose`, `apply`, and `verify` |
 
 ---
 

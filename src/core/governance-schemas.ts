@@ -125,6 +125,55 @@ export const SKILL_INJECT_PHASES = [
   'spec-roadmap',
 ] as const;
 
+export const WIRABLE_SKILL_PHASES = [
+  'spec-explore',
+  'spec-propose',
+  'spec-apply',
+  'spec-verify',
+] as const;
+
+export const WirableSkillPhaseSchema = z.enum(WIRABLE_SKILL_PHASES);
+export type WirableSkillPhase = z.infer<typeof WirableSkillPhaseSchema>;
+
+export const PhaseWireEntrySchema = z
+  .object({
+    skill: z.string().min(1, 'wire "skill" must be a non-empty string'),
+    paths: z.array(z.string().min(1)).optional(),
+    tags: z.array(z.string().min(1)).optional(),
+    keywords: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+
+export const PhaseWiresSchema = z
+  .object({
+    schema_version: z.string().min(1).optional(),
+    phase: WirableSkillPhaseSchema,
+    wires: z.array(PhaseWireEntrySchema).default([]),
+  })
+  .strict()
+  .superRefine((manifest, ctx) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < manifest.wires.length; i += 1) {
+      const item = manifest.wires[i];
+      if (!item) continue;
+      if (item.skill === manifest.phase) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['wires', i, 'skill'],
+          message: `self-wiring is forbidden: skill "${item.skill}" cannot wire into its own phase "${manifest.phase}"`,
+        });
+      }
+      if (seen.has(item.skill)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['wires', i, 'skill'],
+          message: `duplicate wired skill "${item.skill}" in phase "${manifest.phase}"`,
+        });
+      }
+      seen.add(item.skill);
+    }
+  });
+
 export const SkillInjectPhaseSchema = z.enum(SKILL_INJECT_PHASES);
 export const SkillInjectTargetSchema = z.enum([...SKILL_INJECT_PHASES, '*']);
 export type SkillInjectPhase = z.infer<typeof SkillInjectPhaseSchema>;
@@ -198,6 +247,8 @@ export type TamperDetectionConfig = z.infer<typeof TamperDetectionConfigSchema>;
 export type InvariantDefinition = z.infer<typeof InvariantDefinitionSchema>;
 export type InvariantsManifest = z.infer<typeof InvariantsManifestSchema>;
 export type InvariantsBaseline = z.infer<typeof InvariantsBaselineSchema>;
+export type PhaseWireEntry = z.infer<typeof PhaseWireEntrySchema>;
+export type PhaseWires = z.infer<typeof PhaseWiresSchema>;
 export type SkillRegistryEntry = z.infer<typeof SkillRegistryEntrySchema>;
 export type SkillsRegistry = z.infer<typeof SkillsRegistrySchema>;
 export type SkillLockEntry = z.infer<typeof SkillLockEntrySchema>;
@@ -357,5 +408,33 @@ export function loadHooksConfig(
   }
   const raw = readYamlFile(filePath);
   const data = parseWithSchema(HooksConfigSchema, raw ?? {}, filePath);
+  return { data, filePath, exists: true };
+}
+
+export function loadPhaseWires(
+  workspaceRoot: string,
+  phase: string,
+): LoadedGovernanceFile<PhaseWires | null> {
+  const filePath = path.resolve(workspaceRoot, '.unchained', 'wires', `${phase}.yaml`);
+  const isWirable = (WIRABLE_SKILL_PHASES as readonly string[]).includes(phase);
+  if (!fs.existsSync(filePath)) {
+    return {
+      data: null,
+      filePath,
+      exists: false,
+    };
+  }
+  if (!isWirable) {
+    throw new ConfigError(
+      `Phase "${phase}" is not wirable (${filePath}); wirable phases: ${WIRABLE_SKILL_PHASES.join(', ')}`,
+    );
+  }
+  const raw = readYamlFile(filePath);
+  const data = parseWithSchema(PhaseWiresSchema, raw ?? {}, filePath);
+  if (data.phase !== phase) {
+    throw new ConfigError(
+      `Phase mismatch in ${filePath}: manifest declares phase "${data.phase}" but filename is "${phase}.yaml"`,
+    );
+  }
   return { data, filePath, exists: true };
 }

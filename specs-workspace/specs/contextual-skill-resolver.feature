@@ -45,3 +45,17 @@ Feature: Resolución contextual determinista de skills por fase
       When se consulta "unchained resolve-skills --phase spec-apply --format json"
       Then la ejecución termina con código uno reportando "SKILL_NOT_COMPILED"
       And una invocación con "--phase" inválido retorna código dos
+
+    @sc-skill-res-07
+    Scenario: Resolución aislada desde manifiestos separados por fase
+      Given una skill externa declarada únicamente en ".unchained/wires/spec-apply.yaml"
+      When se consulta "unchained resolve-skills" en cada fase cableable por separado
+      Then la fase "spec-apply" incluye la skill cableada con su ruta compilada
+      And la fase "spec-verify" excluye la skill sin filtración entre fases
+
+    @sc-skill-res-08
+    Scenario: Fallo cerrado ante manifiesto de cableado inválido o auto-cableado
+      Given un manifiesto en ".unchained/wires/" con entrada de auto-cableado inválida
+      When se ejecuta "unchained resolve-skills --phase spec-apply --format json"
+      Then el proceso termina con código dos reportando fallo de configuración
+      And no se inyecta ninguna skill desde el manifiesto inválido

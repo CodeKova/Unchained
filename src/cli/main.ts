@@ -5,11 +5,13 @@ import {
   archiveChange,
   buildImpactMap,
   checkInvariants,
+  computeNextStepHandoff,
   ConfigError,
   createApplyLock,
   detectDrift,
   DriftCheckError,
   findUnusedSteps,
+  formatHandoffText,
   HookAdapterError,
   inspectWorkspace,
   lintFeatureFile,
@@ -314,6 +316,7 @@ function printHelp(): void {
     '  unchained guard-hook [--mode apply-lock]',
     '  unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]',
     '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
+    '  unchained next [--change <id>] [--base <ref>] [--format text|json]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -888,6 +891,36 @@ async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
   return result.exitCode;
 }
 
+function handleNext(parsed: ParsedFlags): number {
+  if (parsed.positional.length > 0) {
+    const msg = `Unexpected positional arguments for "next": ${parsed.positional.join(', ')}`;
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
+    } else {
+      process.stderr.write(`${msg}\n`);
+    }
+    return 2;
+  }
+
+  const options: { workspaceRoot: string; changeId?: string; baseRef?: string } = {
+    workspaceRoot: process.cwd(),
+  };
+  if (parsed.changeId !== undefined) {
+    options.changeId = parsed.changeId;
+  }
+  if (parsed.base !== undefined) {
+    options.baseRef = parsed.base;
+  }
+
+  const result = computeNextStepHandoff(options);
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    process.stdout.write(formatHandoffText(result));
+  }
+  return result.phase === 'blocked' ? 1 : 0;
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -936,6 +969,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleImpact(parsed);
       case 'tamper-check':
         return await handleTamperCheck(parsed);
+      case 'next':
+        return handleNext(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:

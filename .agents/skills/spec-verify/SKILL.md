@@ -38,6 +38,9 @@ Evalúa `.unchained/project-guidelines.md` en una sección consultiva dedicada q
 - **Aprobado:** Solo cuando todas las compuertas bloqueantes (secciones 2, 3 y 4 cuando aplique Nivel 3) pasen, emite veredicto aprobatorio y ejecuta `unchained unlock` para liberar `.unchained/.apply-lock.json`.
 - **Rechazado:** Si cualquier compuerta bloqueante falla, reporta el fallo con evidencia concreta y **NO** ejecutes `unchained unlock`.
 
+## 7. Cierre con Handoff Factual (`unchained next`)
+- Tras emitir el veredicto (y liberar el lock con `unchained unlock` únicamente si fue aprobado), ejecuta `unchained next` y presenta su bloque Markdown factual al usuario como *handoff* listo para copiar tras `/clear` hacia `spec-archive` (o para retomar `spec-apply` si hubo rechazo).
+
 ## Guardrails
 - Nunca reutilizar la sesión de `spec-apply` para verificar.
 - Nunca convertir un `WARN` del juez consultivo en fallo bloqueante.

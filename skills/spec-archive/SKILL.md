@@ -23,6 +23,9 @@ Integrar los deltas verificados en las especificaciones vivas (`specs-workspace/
   - `unchained lint --corpus` (por ejemplo, `unchained lint specs-workspace/specs --corpus`).
 - Reporta el resultado del archivado y de la validación al usuario para proceder con el commit/PR.
 
+## 4. Cierre con Handoff Factual (`unchained next`)
+- Tras completar el archivado y validar el corpus, ejecuta `unchained next` y presenta su bloque Markdown factual al usuario confirmando la fase resultante del repositorio (`idle` o siguiente cambio activo).
+
 ## Guardrails
 - Nunca archivar mientras `.unchained/.apply-lock.json` siga activo.
 - Nunca ejecutar `unchained archive <change-id>` sin correr antes `unchained archive <change-id> --dry-run`.

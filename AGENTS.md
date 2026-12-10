@@ -23,4 +23,4 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
   3. `proposal.md` debe mantenerse `<500` palabras e incluir `Non-goals`, `Falsified by` y `Open Questions`.
   4. Ejecutar `/clear` o abrir nueva conversación limpia entre `/spec-propose`, `/spec-apply` y `/spec-verify`.
   5. **Válvula de escape:** si durante `/spec-apply` un test o escenario resulta contradictorio o roto, **detenerse y reportar al humano** sin ejecutar `unchained unlock`, sin debilitar aserciones ni añadir `.skip`.
-  6. **Archivado el mismo día:** tras aprobar `/spec-verify`, ejecutar `/spec-archive` el mismo día del merge.
+  6. **Archivado, merge automático y actualización self-hosted:** tras aprobar `/spec-verify`, ejecutar `/spec-archive` el mismo día; una vez archivado con compuertas verdes, fusionar automáticamente la rama a `main` y actualizar el `unchained` del repositorio (`pnpm build` + `node bin/unchained.js sync --update-lock`).

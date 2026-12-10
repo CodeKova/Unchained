@@ -2,11 +2,11 @@
   "lockfileVersion": 2,
   "skills": {
     "spec-apply": {
-      "sha256": "f3142768a08cc3e8a2e5758eefcf483641236e251111e7ea005c84bb22e6a0e0",
+      "sha256": "3f45424d3e8896f4f75d5ced8950bf6c01c06825385bdc2d919da8f9db2d49f1",
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "d7917568f92c106de6f0e25383ef2efa9d67c385e136b123dd229d92acf9343a",
+      "sha256": "cedf0cac3f073dee27cd74f51fa91ad99ea3a458694d8eee548a1b93682e0df8",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-explore": {
@@ -26,7 +26,7 @@
       "source": "skills/spec-migrate-speckit/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "8a4589a240bdf8169efa0353c48d3ec1c746088e6c40dcc5c1553b8da2a79fbb",
+      "sha256": "ee25802a716dd2daec8a98e935fb6dee8820d2aa6b809ef2b4c9483fb38398e0",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {
@@ -38,7 +38,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "29522ee4020945f912e9e706223ca7e826b6583fb5c6b6799282f9938093b46b",
+      "sha256": "8a92f7d51413931093d37aa4f09e475c214bd35bc93270c5a32add30e5cca474",
       "source": "skills/spec-verify/SKILL.md"
     }
   }

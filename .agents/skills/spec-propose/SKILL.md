@@ -37,6 +37,9 @@ Clasifica el cambio antes de escribir cualquier artefacto:
 ## 2. Pirámide de Pruebas
 - Mantener una pirámide de pruebas saludable con **`<=10%` de tests UI E2E**; priorizar pruebas unitarias, de integración y BDD a nivel de dominio/API/CLI sobre automatización frágil de interfaz gráfica.
 
+## 3. Cierre con Handoff Factual (`unchained next`)
+- Al finalizar la propuesta, ejecuta `unchained next` (o `unchained next --change <change-id>`) y presenta su bloque Markdown factual al usuario como *handoff* listo para copiar tras `/clear` hacia la sesión limpia de `spec-apply`.
+
 ## Guardrails
 - Nunca exceder 500 palabras en `proposal.md`.
 - Nunca omitir `Non-goals`, `Falsified by`, `Open Questions`, `Verify:` ni `Must-Be-True`.

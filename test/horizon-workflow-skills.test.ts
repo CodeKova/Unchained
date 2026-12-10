@@ -1,0 +1,279 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import {
+  compileSkills,
+  computeSha256,
+  loadSkillsLock,
+  loadSkillsRegistry,
+} from '../src/core/index.js';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+
+const EXPECTED_SKILLS: ReadonlyArray<{
+  name: string;
+  source: string;
+  disableModelInvocation: boolean;
+}> = [
+  { name: 'spec-init', source: 'skills/spec-init/SKILL.md', disableModelInvocation: true },
+  { name: 'spec-interview', source: 'skills/spec-interview/SKILL.md', disableModelInvocation: false },
+  { name: 'spec-roadmap', source: 'skills/spec-roadmap/SKILL.md', disableModelInvocation: true },
+  { name: 'spec-explore', source: 'skills/spec-explore/SKILL.md', disableModelInvocation: false },
+  { name: 'spec-propose', source: 'skills/spec-propose/SKILL.md', disableModelInvocation: true },
+  { name: 'spec-reconcile', source: 'skills/spec-reconcile/SKILL.md', disableModelInvocation: true },
+];
+
+const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n([\s\S]*))?$/;
+
+const tempDirs: string[] = [];
+
+function createTempFixtureFromRepo(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-horizon-skills-'));
+  tempDirs.push(dir);
+  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO_ROOT, '.unchained', 'project-profile.yaml'),
+    path.join(dir, '.unchained', 'project-profile.yaml'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, '.unchained', 'skills-registry.yaml'),
+    path.join(dir, '.unchained', 'skills-registry.yaml'),
+  );
+  for (const skill of EXPECTED_SKILLS) {
+    const src = path.join(REPO_ROOT, skill.source);
+    const dst = path.join(dir, skill.source);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+  }
+  return dir;
+}
+
+function parseFrontmatter(content: string): Record<string, unknown> {
+  const normalized = content.replace(/\r\n/g, '\n');
+  const match = FRONTMATTER_RE.exec(normalized);
+  expect(match).not.toBeNull();
+  const parsed: unknown = parseYaml(match?.[1] ?? '');
+  expect(typeof parsed).toBe('object');
+  expect(parsed).not.toBeNull();
+  return parsed as Record<string, unknown>;
+}
+
+function extractCliSubcommandsFromMain(): Set<string> {
+  const mainSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'cli', 'main.ts'), 'utf8');
+  const switchStart = mainSource.indexOf('switch (command)');
+  expect(switchStart).toBeGreaterThan(-1);
+  const switchBlock = mainSource.slice(switchStart);
+  const commands = new Set<string>();
+  const caseRe = /case\s+'([a-z0-9-]+)'\s*:/g;
+  let m: RegExpExecArray | null = caseRe.exec(switchBlock);
+  while (m !== null) {
+    const cmd = m[1];
+    if (cmd !== undefined) {
+      commands.add(cmd);
+    }
+    m = caseRe.exec(switchBlock);
+  }
+  return commands;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir && fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('horizon-workflow-skills', () => {
+  it('declares all 6 skills in .unchained/skills-registry.yaml with exact invocation governance', () => {
+    const loaded = loadSkillsRegistry(REPO_ROOT);
+    expect(loaded.exists).toBe(true);
+    expect(loaded.data.skills).toHaveLength(6);
+
+    for (const expected of EXPECTED_SKILLS) {
+      const entry = loaded.data.skills.find((s) => s.name === expected.name);
+      expect(entry?.name).toBe(expected.name);
+      expect(entry?.source).toBe(expected.source);
+      expect(entry?.disable_model_invocation).toBe(expected.disableModelInvocation);
+    }
+  });
+
+  it('compiles all 6 skills idempotently in repo dry-run and in an isolated temp workspace', () => {
+    const repoDryRun = compileSkills({
+      workspaceRoot: REPO_ROOT,
+      dryRun: true,
+      updateLock: false,
+    });
+    expect(repoDryRun.lockUpdated).toBe(false);
+    expect(repoDryRun.skills).toHaveLength(6);
+    for (const item of repoDryRun.skills) {
+      expect(item.unchanged).toBe(true);
+      expect(item.written).toBe(false);
+    }
+
+    const tmpRoot = createTempFixtureFromRepo();
+    const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
+    expect(first.lockUpdated).toBe(true);
+    expect(first.skills).toHaveLength(6);
+    for (const item of first.skills) {
+      expect(item.written).toBe(true);
+    }
+
+    const firstSnapshots = new Map<string, string>();
+    for (const skill of EXPECTED_SKILLS) {
+      const outPath = path.join(tmpRoot, '.agents', 'skills', skill.name, 'SKILL.md');
+      firstSnapshots.set(skill.name, fs.readFileSync(outPath, 'utf8'));
+    }
+
+    const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
+    expect(second.lockUpdated).toBe(false);
+    expect(second.skills).toHaveLength(6);
+    for (const item of second.skills) {
+      expect(item.written).toBe(false);
+      expect(item.unchanged).toBe(true);
+      const outPath = path.join(tmpRoot, '.agents', 'skills', item.name, 'SKILL.md');
+      expect(fs.readFileSync(outPath, 'utf8')).toBe(firstSnapshots.get(item.name));
+    }
+  });
+
+  it('pins matching SHA-256 digests in .agents/skills-lock.json for all 6 compiled skills', () => {
+    const lock = loadSkillsLock(REPO_ROOT);
+    expect(lock.exists).toBe(true);
+    expect(lock.data.lockfileVersion).toBe(2);
+    expect(Object.keys(lock.data.skills).sort()).toEqual(
+      EXPECTED_SKILLS.map((s) => s.name).sort(),
+    );
+
+    for (const skill of EXPECTED_SKILLS) {
+      const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md');
+      expect(fs.existsSync(compiledPath)).toBe(true);
+      const content = fs.readFileSync(compiledPath, 'utf8');
+      const actualSha = computeSha256(content);
+      const lockedEntry = lock.data.skills[skill.name];
+      expect(lockedEntry?.sha256).toBe(actualSha);
+      expect(lockedEntry?.source).toBe(skill.source);
+    }
+  });
+
+  it('enforces zero frontmatter hooks: keys and exact disable-model-invocation values', () => {
+    for (const skill of EXPECTED_SKILLS) {
+      const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md');
+      const content = fs.readFileSync(compiledPath, 'utf8');
+      const fm = parseFrontmatter(content);
+
+      expect(Object.prototype.hasOwnProperty.call(fm, 'hooks')).toBe(false);
+      expect(fm['name']).toBe(skill.name);
+      expect(fm['disable-model-invocation']).toBe(skill.disableModelInvocation);
+    }
+  });
+
+  it('contains all required behavioral contract clauses for each of the 6 skills', () => {
+    const readCompiled = (name: string): string =>
+      fs.readFileSync(path.join(REPO_ROOT, '.agents', 'skills', name, 'SKILL.md'), 'utf8');
+
+    const specInit = readCompiled('spec-init');
+    expect(specInit).toContain('.unchained/');
+    expect(specInit).toContain('specs-workspace/');
+    expect(specInit).toContain('unchained init');
+    expect(specInit).toContain('unchained status');
+    expect(specInit).toContain('unchained sync');
+    expect(specInit).toContain('project-profile.yaml');
+    expect(specInit).toContain('invariants.yaml');
+    expect(specInit).toContain('project-guidelines.md');
+    expect(specInit).toContain('hooks.yaml');
+    expect(specInit).toContain('spec-interview');
+
+    const specInterview = readCompiled('spec-interview');
+    expect(specInterview).toContain('now');
+    expect(specInterview).toContain('next');
+    expect(specInterview).toContain('future');
+    expect(specInterview).toContain('Open Questions');
+    expect(specInterview).toMatch(/owner|propietario/i);
+    expect(specInterview).toMatch(/trigger|disparador/i);
+    expect(specInterview).toContain('5');
+    expect(specInterview).toContain('Example Mapping');
+    expect(specInterview).toContain('unchained steps --format json');
+
+    const specRoadmap = readCompiled('spec-roadmap');
+    expect(specRoadmap).toContain('specs-workspace/roadmap.md');
+    expect(specRoadmap).toContain('now');
+    expect(specRoadmap).toContain('next');
+    expect(specRoadmap).toContain('future');
+    expect(specRoadmap).toContain('.feature');
+    expect(specRoadmap).toContain('Open Questions');
+    expect(specRoadmap).toContain('unchained status');
+
+    const specExplore = readCompiled('spec-explore');
+    expect(specExplore).toMatch(/solo lectura|read-only/i);
+    expect(specExplore).toContain('specs-workspace/specs/');
+    expect(specExplore).toContain('unchained steps --format json');
+    expect(specExplore).toContain('unchained status');
+    expect(specExplore).toContain('spec-interview');
+
+    const specPropose = readCompiled('spec-propose');
+    expect(specPropose).toMatch(/Nivel 1|Level 1/i);
+    expect(specPropose).toContain('<50');
+    expect(specPropose).toMatch(/ABORTAR|abort/i);
+    expect(specPropose).toMatch(/Nivel 2|Level 2/i);
+    expect(specPropose).toMatch(/Nivel 3|Level 3/i);
+    expect(specPropose).toContain('spec-interview');
+    expect(specPropose).toContain('Example Mapping');
+    expect(specPropose).toContain('unchained steps --format json');
+    expect(specPropose).toContain('<500');
+    expect(specPropose).toContain('Non-goals');
+    expect(specPropose).toContain('Falsified by');
+    expect(specPropose).toContain('Open Questions');
+    expect(specPropose).toContain('design.md');
+    expect(specPropose).toContain('tasks.md');
+    expect(specPropose).toContain('Verify:');
+    expect(specPropose).toContain('Must-Be-True');
+    expect(specPropose).toContain('delta.yaml');
+    expect(specPropose).toContain('unchained lint --corpus');
+    expect(specPropose).toContain('<=10%');
+
+    const specReconcile = readCompiled('spec-reconcile');
+    expect(specReconcile).toContain('Carril 0');
+    expect(specReconcile).toContain('<24h');
+    expect(specReconcile).toContain('needs-spec-reconcile');
+    expect(specReconcile).toContain('unchained drift --format json');
+    expect(specReconcile).toMatch(/selecci[oó]n expl[ií]cita|explicit scope/i);
+    expect(specReconcile).toContain('delta.yaml');
+    expect(specReconcile).toContain('base_sha256: null');
+    expect(specReconcile).toContain('unchained lint --corpus');
+  });
+
+  it('verifies every unchained <subcommand> referenced in all 6 skills exists in the CLI', () => {
+    const validCliCommands = extractCliSubcommandsFromMain();
+    expect(validCliCommands.size).toBeGreaterThanOrEqual(13);
+
+    const cmdRe = /\bunchained\s+([a-z][a-z0-9-]*)\b/g;
+
+    for (const skill of EXPECTED_SKILLS) {
+      const files = [
+        path.join(REPO_ROOT, skill.source),
+        path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md'),
+      ];
+      for (const filePath of files) {
+        const content = fs.readFileSync(filePath, 'utf8');
+        const found: string[] = [];
+        let m: RegExpExecArray | null = cmdRe.exec(content);
+        while (m !== null) {
+          const sub = m[1];
+          if (sub !== undefined) {
+            found.push(sub);
+          }
+          m = cmdRe.exec(content);
+        }
+        cmdRe.lastIndex = 0;
+
+        expect(found.length).toBeGreaterThan(0);
+        for (const sub of found) {
+          expect(validCliCommands.has(sub)).toBe(true);
+        }
+      }
+    }
+  });
+});

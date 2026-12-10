@@ -114,6 +114,24 @@ export const InvariantsBaselineSchema = z
   })
   .strict();
 
+export const SKILL_INJECT_PHASES = [
+  'spec-explore',
+  'spec-propose',
+  'spec-apply',
+  'spec-verify',
+  'spec-archive',
+  'spec-reconcile',
+  'spec-interview',
+  'spec-roadmap',
+] as const;
+
+export const SkillInjectPhaseSchema = z.enum(SKILL_INJECT_PHASES);
+export const SkillInjectTargetSchema = z.enum([...SKILL_INJECT_PHASES, '*']);
+export type SkillInjectPhase = z.infer<typeof SkillInjectPhaseSchema>;
+export type SkillInjectTarget = z.infer<typeof SkillInjectTargetSchema>;
+
+export const DEFAULT_MAX_SKILLS_PER_PHASE = 5;
+
 export const SkillRegistryEntrySchema = z
   .object({
     name: z.string().min(1, 'skill "name" must be a non-empty string'),
@@ -122,12 +140,14 @@ export const SkillRegistryEntrySchema = z
     tags: z.array(z.string().min(1)).optional(),
     paths: z.array(z.string().min(1)).optional(),
     keywords: z.array(z.string().min(1)).optional(),
+    inject_in: z.array(SkillInjectTargetSchema).min(1).optional(),
   })
   .strict();
 
 export const SkillsRegistrySchema = z
   .object({
     schema_version: z.string().min(1).optional(),
+    max_skills_per_phase: z.number().int().positive().optional(),
     skills: z.array(SkillRegistryEntrySchema).default([]),
   })
   .strict()

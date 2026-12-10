@@ -142,6 +142,8 @@ node ./bin/unchained.js sync --update-lock
 ```
 Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate-speckit`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
 
+Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resolution per phase via `inject_in` (any of the 8 workflow phases or `"*"`) and `max_skills_per_phase` (default `5`), queried deterministically with `unchained resolve-skills --phase <phase>`.
+
 ---
 
 ## 2.3 Discovery & Horizon Planning (`now` / `next` / `future`)
@@ -316,7 +318,7 @@ Track operational outcomes — never lines of Markdown or generated LOC:
 
 ## 2.10 Complete CLI Command & Exit Code Reference
 
-All 13 commands are worktree-aware and support `--format json`.
+All 14 commands are worktree-aware and support `--format json`.
 
 ### Exit Codes
 - **`0`**: Success / all gates passed.
@@ -341,6 +343,7 @@ node ./bin/unchained.js drift [--base <ref>] [--head <ref>] [--source-prefix <di
 # Dual governance, skill compiler & static hook sync
 node ./bin/unchained.js check-invariants [--ratchet] [--format text|json]
 node ./bin/unchained.js sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
+node ./bin/unchained.js resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]
 
 # 3-layer anti-reward-hacking & impact analysis
 node ./bin/unchained.js lock [--change <id>] [--format text|json]

@@ -137,6 +137,7 @@ export {
   InvariantModeSchema,
   InvariantsBaselineSchema,
   InvariantsManifestSchema,
+  DEFAULT_MAX_SKILLS_PER_PHASE,
   loadHooksConfig,
   loadInvariantsBaseline,
   loadInvariantsManifest,
@@ -144,6 +145,9 @@ export {
   loadSkillsRegistry,
   resolveProtectedGlobs,
   resolveTamperDetectionConfig,
+  SKILL_INJECT_PHASES,
+  SkillInjectPhaseSchema,
+  SkillInjectTargetSchema,
   SkillLockEntrySchema,
   SkillRegistryEntrySchema,
   SkillsLockSchema,
@@ -158,6 +162,8 @@ export type {
   InvariantsBaseline,
   InvariantsManifest,
   LoadedGovernanceFile,
+  SkillInjectPhase,
+  SkillInjectTarget,
   SkillLockEntry,
   SkillRegistryEntry,
   SkillsLock,
@@ -178,6 +184,14 @@ export type {
   CompileSkillsResult,
   SkillCompileErrorCode,
 } from './skill-compiler.js';
+export { resolveContextualSkills, SkillResolveError } from './skill-resolver.js';
+export type {
+  ResolveContextualSkillsOptions,
+  ResolveContextualSkillsResult,
+  ResolvedSkill,
+  ResolvedSkillReason,
+  SkillResolveErrorCode,
+} from './skill-resolver.js';
 export {
   generateHookAdapters,
   HookAdapterError,

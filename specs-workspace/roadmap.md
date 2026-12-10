@@ -7,6 +7,7 @@
 ## Next Increment
 
 <!-- Horizon: next -->
+- `wire-resolve-skills-into-workflow`: cablear la invocación de `unchained resolve-skills --phase <self> --format json` en las *skills* de flujo (`spec-propose`, `spec-apply`, `spec-verify` y opcionalmente `spec-explore`) para inyectar *skills* de dominio por divulgación progresiva sin intervención manual, preservando *fail-closed* ante `SKILL_NOT_COMPILED` y cero auto-inyección.
 - `spec-explore-triage-routing`: ampliar `skills/spec-explore/SKILL.md` para clasificar triaje al cerrar la exploración: detectar cambios Nivel 1 (`<50` líneas inequívocas) y sugerir el fix rápido bajo normativas de Unchained (sin ceremonia SDD), o recomendar el siguiente paso acorde para Carril 0 y Niveles 2–3.
 - `spec-hotfix-reconcile`: skill `/spec-hotfix` para Carril 0 que valida `invariants.yaml` + test de regresión, inserta `needs-spec-reconcile`, registra ventana `<24h` y genera *handoff* de reconciliación.
 - `live-llm-eval-runner`: runner automatizado de `evals/agent-evals.yaml` (`pnpm eval:agent` / `unchained eval`) midiendo `pass@k`, tokens y pasos por tarea.

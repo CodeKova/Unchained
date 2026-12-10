@@ -51,9 +51,9 @@ Evalúa `.unchained/project-guidelines.md` en una sección consultiva dedicada q
 
 ## 7. Cierre con Handoff Recomendado (LLM en Bloque `text`)
 - Presenta un único bloque `text` copiable (` ```text `) cuyo formato es:
-  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-apply <change-id>` si hubo rechazo, `/spec-archive <change-id>` en Nivel ≥ 3 o conflicto, o la siguiente acción recomendada del roadmap tras auto-archivar) o `## Next Recommended Steps` si requiere decisión humana.
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-apply <change-id>` si hubo rechazo, `/spec-archive <change-id>` en Nivel ≥ 3 o conflicto, o `/spec-explore <slug>` / `/spec-roadmap` tras auto-archivar) o `## Next Recommended Steps` si requiere decisión humana.
   - **Cuerpo:** secciones `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
-  - Tras auto-archivar, inspecciona `specs-workspace/roadmap.md` para recomendar la siguiente capacidad pendiente (o `/spec-roadmap` si el roadmap está vacío).
+  - Tras auto-archivar, inspecciona `specs-workspace/roadmap.md` para elegir la siguiente capacidad pendiente (o `/spec-roadmap` si está vacío): si sugieres un *slug* nuevo, **formalízalo primero con detalle en `specs-workspace/roadmap.md`**; recomienda **siempre** `/spec-explore <slug>` y **nunca** `/spec-interview` directo para que `/spec-explore` determine si corresponde Nivel 1.
 
 ## Guardrails
 - Nunca reutilizar la sesión de `spec-apply` para verificar.

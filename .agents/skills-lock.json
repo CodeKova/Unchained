@@ -6,7 +6,7 @@
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "b3ad9b21c4cc5e3fe0ed26f2327f789aeaf3c331fe12a747306cb7f3494518b3",
+      "sha256": "2076f12ee7b6c58e7de0f5ae28c1b1fb0981c1637df2cf00b0c2b31436b01bb8",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-explore": {
@@ -38,7 +38,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "d9e14edec6b7646bd83ec1ba8a45bdde557f8695d0f127929f67d71c4f6cf87a",
+      "sha256": "84625a0437b4b87b19b0ce20b2d9630385ff067e6722d4bd1e6d6709f7ac2ad2",
       "source": "skills/spec-verify/SKILL.md"
     }
   }

@@ -1,13 +1,13 @@
 # Unchained — Fuente de Verdad para el Desarrollo (`SOURCE_OF_TRUTH.md`)
 
-> **Propósito:** Referencia canónica única para tomar decisiones de arquitectura, implementar cambios, auditar código y operar sesiones agénticas en `unchained`. Consolida la Auditoría 1 (Técnica y Lean), la Auditoría 2 (SDD, BDD y Spec Kit 2026) y los contratos reales implementados en `src/core/` y `src/cli/`.
-> **Vigencia:** Estado real del repositorio tras completar las Fases 0–4 (Cambios 1 al 7 completados, 13 brechas `B1–B13` cerradas, *self-hosting* activo en `specs-workspace/` y OpenSpec retirado).
+> **Propósito:** Referencia canónica única para tomar decisiones de arquitectura, implementar cambios, auditar código y operar sesiones agénticas en `unchained`. Refleja los contratos vigentes implementados en `src/core/`, `src/cli/`, `.unchained/` y `specs-workspace/`.
+> **Archivo histórico:** La documentación histórica de diseño y auditorías iniciales se conserva como referencia de solo lectura en `archive/`.
 
 ---
 
 ## 1. Visión, Principios Rectores y Base Empírica / Lean
 
-**Unchained** es un CLI independiente en **TypeScript / Node.js (>=22)** para **Spec-Driven Development (*spec-anchored*, *brownfield-first*) con BDD ejecutable, gobernanza dual y defensa anti-*reward hacking* en 3 capas**. Se inspira en el flujo ligero por deltas de OpenSpec sin depender de su motor ni de su CLI en tiempo de ejecución.
+**Unchained** es un CLI independiente en **TypeScript / Node.js (>=22)** para **Spec-Driven Development (*spec-anchored*, *brownfield-first*) con BDD ejecutable, gobernanza dual y defensa anti-*reward hacking* en 3 capas**.
 
 ### 1.1 Cuatro Principios No Negociables
 1. **Determinismo en las fronteras, flexibilidad en el diseño:** Toda condición verificable mecánicamente (sintaxis y corpus Gherkin, fronteras de dependencias, contratos, integridad SHA-256 de pruebas y *step definitions*, detección AST de trampas) corre en validadores locales de **0 tokens**. Los criterios de juicio viven en guías breves (`<100` líneas) y evaluadores consultivos que nunca bloquean el build.
@@ -29,29 +29,9 @@ Cada mecanismo del flujo existe para eliminar uno de los 7 desperdicios (*muda*)
 
 ---
 
-## 2. Matriz Maestra de las 13 Brechas Auditadas y Estado Real
+## 2. Arquitectura del Repositorio y Fronteras Invariantes
 
-| # | Brecha | Origen | Solución en `unchained` | Estado Real | Cambio(s) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **B1** | Colisión `spec.md` (RFC 2119) vs `.feature` | Aud. 1 | Parser nativo `@cucumber/gherkin` + `@cucumber/messages` y Fuente Única (Híbrido / Ligero). | ✅ Cerrada | Cambio 1 |
-| **B2** | Merges paralelos destructivos | Aud. 1 | `delta.yaml` v2 con `base_sha256`, anclas de `Rule`/`Scenario` y pre-chequeo `git merge-tree`. | ✅ Cerrada | Cambio 2 |
-| **B3** | `Background + Rule` y *Cucumber Tax* | Aud. 1 | Regla AST `no-feature-background-with-rules` + triaje de riesgo (`.feature` ejecutables solo Nivel 3). | ✅ Cerrada | Cambio 1 |
-| **B4** | Sesgo de anclaje cognitivo | Aud. 1 | `/spec-interview` (máx. 5 preguntas A/B/C) + `Non-goals` y `Falsified by` en `proposal.md <500` palabras. | ✅ Cerrada | Fase 0 + Cambio 5 |
-| **B5** | *Context Rot* y seguridad de *skills* | Aud. 1 | `AGENTS.md <150` líneas, reglas Capa 2 `<80` líneas, `disable-model-invocation: true`, pinning SHA-256 en `skills-lock.json`. | ✅ Cerrada | Fase 0 + Cambio 3 |
-| **B6** | Auto-TDD tautológico | Aud. 1 | Oráculo externo bloqueado + `unchained impact` (mapa código-a-test) + verificación limpia + filtro *TestGen-LLM*. | ✅ Cerrada | Cambio 4 + Cambio 6 |
-| **B7** | *Spec Decay* y *hotfixes* sin retorno | Aud. 2 | Carril 0 Hotfix (`needs-spec-reconcile`), `unchained drift` en CI y `/spec-reconcile` (`<24h`). | ✅ Cerrada | Cambio 2 + Cambio 5 |
-| **B8** | Vacío de NFRs e invariantes | Aud. 2 | Gobernanza Dual: `invariants.yaml` (`unchained check-invariants` con *ratchet*) + `project-guidelines.md` consultivo. | ✅ Cerrada | Cambio 3 + Cambio 6 |
-| **B9** | Regresión *waterfall*, omisiones y *worktrees* | Aud. 2 | CLI *worktree-aware* (`git rev-parse --show-toplevel`), horizontes `now`/`next`/`future`, `Open Questions` y `Must-Be-True`. | ✅ Cerrada | Cambios 1–2 + Cambios 5–6 |
-| **B10** | Duplicación masiva de pasos BDD (80.2%) | Aud. 2 | Linter de corpus (BLAKE2b + Levenshtein `>= 0.85`), conjunciones compuestas y `unchained steps [--unused]`. | ✅ Cerrada | Cambio 1 |
-| **B11** | *Reward hacking* en `step_defs`/mocks y hooks asimétricos | Aud. 2 | Defensa 3 Capas: hooks estáticos + `.apply-lock.json` (`guard-hook`) + `CODEOWNERS` + `tamper-check` + verificador limpio. | ✅ Cerrada | Cambios 3–4 + Cambio 6 |
-| **B12** | *Auto-merge* AST silencioso en `.feature` | Aud. 2 | Empalme quirúrgico por *spans* solo disjuntos preservando comentarios bit a bit + aborto *fail-closed* + reconciliación aritmética. | ✅ Cerrada | Cambio 2 |
-| **B13** | *Code-switching* vs lenguaje ubicuo | Aud. 2 | Keywords `"en"` por defecto (configurable `"es"` en `project-profile.yaml`) + guardia anti-*code-mixing* intra-paso. | ✅ Cerrada | Cambio 1 |
-
----
-
-## 3. Arquitectura del Repositorio y Fronteras Invariantes
-
-### 3.1 Mapa Actual del Código Fuente (`Unchained`)
+### 2.1 Mapa Actual del Repositorio (`Unchained`)
 ```text
 Unchained/
 ├── bin/unchained.js                     # Entry point binario (importa ../dist/cli/bin.js)
@@ -91,32 +71,33 @@ Unchained/
 ├── .unchained/                          # Capa adaptativa versionada en Git (gobernanza dual)
 ├── .agents/
 │   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, source-of-truth-consult.md
-│   ├── skills/                          # 10 skills compiladas de unchained (OpenSpec retirado)
+│   ├── skills/                          # 10 skills compiladas de unchained
 │   └── skills-lock.json                 # Pinning SHA-256 (lockfileVersion: 2)
-├── specs-workspace/                     # Self-hosting de especificaciones vivas (OpenSpec retirado)
-│   ├── roadmap.md                       # Hoja de ruta por horizontes (now/next/future)
+├── specs-workspace/                     # Self-hosting de especificaciones vivas
+│   ├── roadmap.md                       # Hoja de ruta por horizontes (now/next/future) y Open Questions
 │   ├── specs/                           # 5 archivos .feature canónicos consolidados
 │   └── changes/archive/                 # Archivo de cambios completados
 ├── evals/                               # Bucle Dual: Agent Evals bajo demanda (6 tareas) + métricas DORA/Lean
 ├── docs/
-│   ├── USER_GUIDE.md                    # Guía de usuario completa en inglés (resumen de flujo + referencia extensiva)
-│   └── specbdd-v2/                      # Referencia histórica de solo lectura
+│   └── USER_GUIDE.md                    # Guía de usuario completa en inglés (resumen de flujo + referencia extensiva)
+├── archive/                             # Documentación histórica de solo lectura
 ├── .github/
 │   ├── CODEOWNERS                       # Protege hooks, invariants.yaml y skills-lock.json
+│   ├── hooks/unchained.json             # Adaptador estático para Copilot
 │   └── workflows/ci.yml                 # Pipeline CI (Node 22 + pnpm)
 ├── AGENTS.md                            # Índice raíz (<150 líneas)
 └── .dependency-cruiser.cjs              # Reglas no-core-to-cli y no-circular
 ```
 
-### 3.2 Invariantes Arquitectónicos de Código
+### 2.2 Invariantes Arquitectónicos de Código
 * **`no-core-to-cli` (`INV-ARCH-01`):** Ningún archivo en `src/core/` puede importar desde `src/cli/`.
 * **`no-circular`:** Cero dependencias circulares entre módulos.
-* **Cero dependencia runtime de OpenSpec:** `package.json` solo depende en producción de `@cucumber/gherkin`, `@cucumber/messages`, `typescript` (usado para análisis AST en `tamper-check.ts`), `yaml` y `zod`.
+* **Dependencias mínimas en producción:** `package.json` solo depende en producción de `@cucumber/gherkin`, `@cucumber/messages`, `typescript` (usado para análisis AST en `tamper-check.ts`), `yaml` y `zod`.
 * **TypeScript estricto extremo:** `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`.
 
 ---
 
-## 4. Triaje por Riesgo (`Risk-Tiered SDD`) y Horizontes
+## 3. Triaje por Riesgo (`Risk-Tiered SDD`) y Horizontes
 
 | Carril / Nivel | Cuándo aplica | Flujo obligatorio | Artefactos | Compuertas |
 | :--- | :--- | :--- | :--- | :--- |
@@ -132,9 +113,9 @@ Unchained/
 
 ---
 
-## 5. Contratos Implementados (CLI, Linter y Esquemas Zod)
+## 4. Contratos Implementados (CLI, Linter y Esquemas Zod)
 
-### 5.1 Contrato CLI Actual (`bin/unchained.js`)
+### 4.1 Contrato CLI (`bin/unchained.js`)
 Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible con `git worktree`). Convención de códigos de salida: **`0`** = éxito, **`1`** = violación / fallo de compuerta / conflicto, **`2`** = error de configuración, esquema o invocación.
 
 | Comando | Flags implementados | Propósito y módulo core |
@@ -153,7 +134,7 @@ Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()
 | `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Construye grafo inverso de imports TS/JS y fusiona `delta.yaml` `impact_map` + tags `@sc-...` (`impact.ts`) |
 | `unchained tamper-check` | `[--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text\|json]` | Verifica integridad contra `.apply-lock.json` y `git diff`, bloquea borrado/relajación de aserciones y analiza AST TS/JS (`tamper-check.ts`) |
 
-### 5.2 Contrato de Calidad Gherkin en 3 Capas
+### 4.2 Calidad Gherkin en 3 Capas
 * **Capa 1A — Formato y Estructura Local (`unchained lint`, 0 tokens):**
   * `single-feature-per-file`, `kebab-case-filename`, `configured-keywords-language` (`"en"` por defecto; acepta otro idioma si coincide con `bdd.gherkin_keywords_language`), `indentation-2-spaces`, `max-line-length` (`<=120`), `no-blank-lines-between-steps`.
   * `strict-gwt-order` (`Given -> When -> Then` sin repetición de fase y prohibición de `Or`), `max-steps-per-scenario` (`<10`), prohibición de `Rule` anidados y `no-feature-background-with-rules`.
@@ -164,7 +145,7 @@ Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()
 * **Capa 2 — Semántica BDD (`.agents/rules/gherkin-semantics.md`, `<80` líneas, divulgación progresiva):**
   * Declarativo sobre imperativo, un comportamiento (`When`) por escenario, `Given` por API/CLI/*fixtures* (nunca UI), `Then` observables, datos realistas y consulta previa de `unchained steps`.
 
-### 5.3 Contratos Zod Estrictos Implementados (`src/core/`)
+### 4.3 Contratos Zod Estrictos (`src/core/`)
 Todo archivo en `.unchained/` y `delta.yaml` usa esquemas `.strict()`: cualquier clave desconocida produce `ConfigError` / `DeltaValidationError` (código de salida `2`).
 
 **1. `.unchained/project-profile.yaml` (`ProjectProfileSchema` en `src/core/config.ts`):**
@@ -248,21 +229,15 @@ events: ["PreToolUse"]
 **5. `specs-workspace/changes/<change-id>/delta.yaml` (`DeltaManifestSchema` en `src/core/delta.ts`):**
 * Campos obligatorios: `schema_version: "2.0"`, `change_id` (`kebab-case`), `horizon` (`now | next | future`), `must_be_true` (`string[]`, min 1), `impact_map` (`{ source, specs?, tests? }[]`), `targets[]` con `{ file, base_sha256 (64-hex | null), expected_scenario_delta (int), operations[] (add | modify | remove) }`.
 
-### 5.4 Normalización y Transición a *Self-Hosting* (Resuelta)
-Estado verificado tras completar el Cambio 7:
-1. `.unchained/project-profile.yaml`, `.unchained/invariants.yaml` y `.unchained/hooks.yaml` alineados a los contratos Zod estrictos de §5.3 (`unchained status`, `unchained check-invariants`, `unchained sync --dry-run` y `unchained tamper-check --strict` en verde).
-2. `.github/CODEOWNERS` actualizado con `@CodeKova` y `.github/workflows/ci.yml` ejecutando `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict` y `unchained drift` en modo bloqueante (sin fallback de OpenSpec).
-3. `docs/specbdd-v2/` y las auditorías raíz se conservan intactas como referencia histórica de solo lectura, y `docs/USER_GUIDE.md` provee la guía operativa completa en inglés.
-
 ---
 
-## 6. Gobernanza Dual y Defensa Anti-*Reward Hacking* en 3 Capas
+## 5. Gobernanza Dual y Defensa Anti-*Reward Hacking* en 3 Capas
 
-### 6.1 Gobernanza Dual
+### 5.1 Gobernanza Dual
 * **Plano Duro (`.unchained/invariants.yaml`):** Bloquea `verify` y CI vía `unchained check-invariants`. Soporta `mode: binary` (exit 0/non-0) y `mode: metric` con *baseline-then-ratchet* monotónico (`.unchained/invariants-baseline.json`): el baseline solo puede disminuir con `--ratchet`, nunca subir.
 * **Plano Blando (`.unchained/project-guidelines.md`, `<100` líneas):** Heurísticas `Prefer` / `Avoid` / `Context-Dependent`. Evaluadas de forma consultiva en `/spec-verify` (veredicto + confianza, nunca bloqueante). Todo hallazgo recurrente debe promoverse a regla determinista en `invariants.yaml`.
 
-### 6.2 Defensa Anti-*Reward Hacking* en 3 Capas
+### 5.2 Defensa Anti-*Reward Hacking* en 3 Capas
 1. **Capa 1 — Bloqueo Local Estático (Preventiva):** `unchained sync` genera una única vez los adaptadores estáticos (`.claude/settings.json` con `onFailure: "block"`, `.cursor/hooks.json` con `failClosed: true` y `cmd /c` en Windows, `.codex/hooks.json`, `.github/hooks/unchained.json`). Al iniciar `apply`, `unchained lock` crea `.unchained/.apply-lock.json` (en `.gitignore`) y `unchained guard-hook` intercepta escrituras y comandos shell destructivos en `<50` ms en modo *fail-closed*. Jamás modificar archivos de hooks dentro de una sesión activa.
 2. **Capa 2 — Tamper Gate Determinista + CODEOWNERS (Detectiva en `verify` y CI):** `.github/CODEOWNERS` exige revisión humana sobre `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.agents/skills-lock.json` y `.unchained/invariants.yaml`. `unchained tamper-check` verifica los 11 códigos de violación implementados:
    * Integridad de lock y rutas: `LOCKFILE_MISSING`, `LOCKFILE_CORRUPT`, `PROTECTED_FILE_MODIFIED`, `PROTECTED_FILE_DELETED`, `PROTECTED_FILE_ADDED`.
@@ -271,24 +246,9 @@ Estado verificado tras completar el Cambio 7:
 
 ---
 
-## 7. Hoja de Ruta Maestra (Fases 0 a 4)
+## 6. Protocolo Operativo Paso a Paso para Cualquier Cambio
 
-| Fase | Cambio | Estado | Entregables Clave |
-| :--- | :--- | :--- | :--- |
-| **Fase 0** | Higiene y Base | ✅ Completada | Node >=22, pnpm, TS estricto, Vitest, ESLint, `dependency-cruiser`, CI `<30s`, `AGENTS.md`, `CODEOWNERS`, `worktree` validado. |
-| **Fase 1** | **Cambio 1** (`core-cli-gherkin-linter-and-step-catalog`) | ✅ Archivado (`2026-12-09`) | CLI base (`init`, `lint`, `steps`, `status`), parser `@cucumber/gherkin` con *spans*/comentarios, Capas 1A/1B, *worktree-aware*. |
-| **Fase 1** | **Cambio 2** (`surgical-span-merge-and-drift-detection`) | ✅ Archivado (`2026-12-09`) | `delta.yaml` v2, empalme quirúrgico por *spans* (*fail-closed*), `git merge-tree`, `archive`, `drift` (Carril 0) y `roadmap.md`. |
-| **Fase 2** | **Cambio 3** (`dual-governance-skill-compiler-and-static-hooks`) | ✅ Archivado (`2026-12-09`) | Schemas Zod estrictos `.unchained/`, `check-invariants` (*ratchet*), compilador idempotente SHA-256 (`sync`) y adaptadores estáticos multi-agente. |
-| **Fase 2** | **Cambio 4** (`apply-lock-impact-map-and-tamper-gate`) | ✅ Archivado (`2026-12-10`) | `lock`, `unlock`, `guard-hook` (`<50` ms), `impact` (grafo inverso + `@sc-...`) y `tamper-check` (SHA-256 + AST anti-mock/skip). |
-| **Fase 3** | **Cambio 5** (`horizon-workflow-skills-and-grilling`) | ✅ Archivado (`2026-12-10`) | 6 *skills*: `spec-init`, `spec-interview` (horizontes + `Open Questions`), `spec-roadmap`, `spec-explore`, `spec-propose` (triaje, `unchained steps`, *Example Mapping*, `<500` palabras, `Must-Be-True`, pirámide <=10% UI E2E) y `spec-reconcile` (Carril 0 `<24h`). |
-| **Fase 3** | **Cambio 6** (`atdd-apply-escape-valve-and-fresh-verify`) | ✅ Archivado (`2026-12-10`) | 3 *skills*: `spec-apply` (`/clear`, `lock`, `impact`, ATDD/TDD, válvula de escape, *TestGen-LLM*), `spec-verify` (sesión limpia, `tamper-check`, `check-invariants`, `Must-Be-True`, mutación/property-based Nivel 3, juez consultivo), `spec-archive` (mismo día). |
-| **Fase 4** | **Cambio 7** (`speckit-1x-migration-and-self-hosting`) | ✅ Completado y fusionado (`2026-12-10`) | 10.ª *skill* `spec-migrate-speckit` (0.x/1.x: bifurca `constitution.md` en `invariants.yaml` + `project-guidelines.md`), migración del propio repo a `.unchained/` + `specs-workspace/`, retiro de OpenSpec, CI completo (`lint --corpus` + `drift` bloqueante + `tamper-check` + `check-invariants`) y Bucle Dual (Software Tests 100% PR vs Agent Evals 6 tareas + poda mensual Lean). |
-
----
-
-## 8. Protocolo Operativo Paso a Paso para Cualquier Cambio
-
-Esta secuencia es obligatoria para cualquier cambio bajo *self-hosting* con `unchained` (OpenSpec retirado en el Cambio 7).
+Esta secuencia es obligatoria para cualquier cambio en el repositorio bajo *self-hosting* con `unchained`.
 
 ### Paso 1 — Aislamiento en Rama o `git worktree` (Nunca en `main`)
 ```powershell

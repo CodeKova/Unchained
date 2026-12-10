@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "**/*.feature, openspec/changes/**/specs/**/*.md"
+globs: "**/*.feature, specs-workspace/changes/**/*.md"
 description: "Reglas semánticas BDD (Capa 2, <80 líneas) aplicadas al redactar o revisar escenarios Gherkin y especificaciones."
 ---
 # Reglas Semánticas BDD (Capa 2)

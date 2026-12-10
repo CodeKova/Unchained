@@ -13,6 +13,7 @@ export default tseslint.config(
       '.cursor/**',
       '.codex/**',
       'docs/**',
+      'archive/**',
     ],
   },
   js.configs.recommended,

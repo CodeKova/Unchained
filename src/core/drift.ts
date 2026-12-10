@@ -1,0 +1,293 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { loadDeltaFile } from './delta.js';
+
+export class DriftCheckError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DriftCheckError';
+  }
+}
+
+export type DriftFindingCode =
+  | 'unreconciled-source-drift'
+  | 'hotfix-grace-active'
+  | 'overdue-hotfix-reconcile';
+
+export type DriftSeverity = 'error' | 'warning';
+
+export interface DriftFinding {
+  code: DriftFindingCode;
+  severity: DriftSeverity;
+  files: string[];
+  message: string;
+  commit?: string;
+  committedAt?: string;
+  elapsedHours?: number;
+  remainingHours?: number;
+}
+
+export interface DriftCheckOptions {
+  repoRoot: string;
+  baseRef?: string;
+  headRef?: string;
+  sourcePrefixes?: readonly string[];
+  graceWindowHours?: number;
+  now?: Date;
+}
+
+export interface DriftCheckResult {
+  ok: boolean;
+  exitCode: 0 | 1;
+  baseRef: string;
+  headRef: string;
+  changedSourceFiles: string[];
+  reconciledFiles: string[];
+  unreconciledFiles: string[];
+  findings: DriftFinding[];
+}
+
+interface GitCommitRecord {
+  hash: string;
+  committedAtIso: string;
+  body: string;
+}
+
+const ARCHIVED_DELTA_RE = /^specs-workspace\/changes\/archive\/[^/]+\/delta\.yaml$/;
+const GRACE_MARKER_RE = /\bneeds-spec-reconcile\b/i;
+
+function normalizePosix(filePath: string): string {
+  return filePath.replace(/\\/g, '/').replace(/^\.\//, '').trim();
+}
+
+function runGit(repoRoot: string, args: string[]): string {
+  try {
+    return execFileSync('git', args, {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    const stderr =
+      typeof err === 'object' && err !== null && 'stderr' in err
+        ? String((err as { stderr?: unknown }).stderr ?? '').trim()
+        : '';
+    const msg = stderr || (err instanceof Error ? err.message : String(err));
+    throw new DriftCheckError(`git ${args.join(' ')} failed: ${msg}`);
+  }
+}
+
+function parseGitLog(raw: string): GitCommitRecord[] {
+  const records: GitCommitRecord[] = [];
+  for (const chunk of raw.split('\x1e')) {
+    const trimmed = chunk.trim();
+    if (trimmed.length === 0) {
+      continue;
+    }
+    const parts = trimmed.split('\x1f');
+    const hash = parts[0]?.trim();
+    const committedAtIso = parts[1]?.trim();
+    const body = (parts[2] ?? '').trim();
+    if (hash && committedAtIso) {
+      records.push({ hash, committedAtIso, body });
+    }
+  }
+  return records;
+}
+
+function isTrackedSourceFile(filePath: string, prefixes: readonly string[]): boolean {
+  if (filePath.startsWith('specs-workspace/')) {
+    return false;
+  }
+  return prefixes.some((prefix) => {
+    const normalized = normalizePosix(prefix);
+    const withSlash = normalized.endsWith('/') ? normalized : `${normalized}/`;
+    return filePath.startsWith(withSlash);
+  });
+}
+
+function matchesImpactSource(filePath: string, coveredSources: readonly string[]): boolean {
+  for (const entry of coveredSources) {
+    const normalized = normalizePosix(entry);
+    if (normalized.length === 0) continue;
+    if (filePath === normalized) {
+      return true;
+    }
+    if (normalized.endsWith('/') && filePath.startsWith(normalized)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getCommitFiles(repoRoot: string, commitHash: string): string[] {
+  const out = runGit(repoRoot, [
+    'diff-tree',
+    '--no-commit-id',
+    '--name-only',
+    '-r',
+    commitHash,
+  ]);
+  return out
+    .split(/\r?\n/)
+    .map(normalizePosix)
+    .filter((f) => f.length > 0);
+}
+
+export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
+  const baseRef = options.baseRef ?? 'HEAD~1';
+  const headRef = options.headRef ?? 'HEAD';
+  const sourcePrefixes =
+    options.sourcePrefixes && options.sourcePrefixes.length > 0
+      ? options.sourcePrefixes
+      : ['src/'];
+  const graceWindowHours = options.graceWindowHours ?? 24;
+  const now = options.now ?? new Date();
+
+  const range = `${baseRef}..${headRef}`;
+  const diffRaw = runGit(options.repoRoot, ['diff', '--name-only', range]);
+  const changedFiles = diffRaw
+    .split(/\r?\n/)
+    .map(normalizePosix)
+    .filter((f) => f.length > 0);
+
+  const changedSourceFiles = changedFiles.filter((f) => isTrackedSourceFile(f, sourcePrefixes));
+  if (changedSourceFiles.length === 0) {
+    return {
+      ok: true,
+      exitCode: 0,
+      baseRef,
+      headRef,
+      changedSourceFiles: [],
+      reconciledFiles: [],
+      unreconciledFiles: [],
+      findings: [],
+    };
+  }
+
+  const changedSpecFiles = changedFiles.filter(
+    (f) => f.startsWith('specs-workspace/specs/') && f.endsWith('.feature'),
+  );
+  const changedArchivedDeltas = changedFiles.filter((f) => ARCHIVED_DELTA_RE.test(f));
+
+  const coveredSources: string[] = [];
+  for (const deltaRel of changedArchivedDeltas) {
+    const absDelta = path.join(options.repoRoot, deltaRel);
+    if (!fs.existsSync(absDelta)) {
+      continue;
+    }
+    try {
+      const manifest = loadDeltaFile(absDelta);
+      for (const item of manifest.impact_map) {
+        coveredSources.push(item.source);
+      }
+    } catch {
+      // Malformed archived delta cannot reconcile drift
+    }
+  }
+
+  const reconciledFiles: string[] = [];
+  const unreconciledFiles: string[] = [];
+
+  for (const sourceFile of changedSourceFiles) {
+    const coveredByImpactMap =
+      coveredSources.length > 0 && matchesImpactSource(sourceFile, coveredSources);
+    const coveredByDirectSpecUpdate =
+      coveredSources.length === 0 && changedSpecFiles.length > 0;
+
+    if (coveredByImpactMap || coveredByDirectSpecUpdate) {
+      reconciledFiles.push(sourceFile);
+    } else {
+      unreconciledFiles.push(sourceFile);
+    }
+  }
+
+  if (unreconciledFiles.length === 0) {
+    return {
+      ok: true,
+      exitCode: 0,
+      baseRef,
+      headRef,
+      changedSourceFiles,
+      reconciledFiles,
+      unreconciledFiles: [],
+      findings: [],
+    };
+  }
+
+  const logRaw = runGit(options.repoRoot, [
+    'log',
+    '--format=%H%x1f%cI%x1f%B%x1e',
+    range,
+  ]);
+  const commits = parseGitLog(logRaw);
+
+  const findings: DriftFinding[] = [];
+  const accountedFiles = new Set<string>();
+  const unreconciledSet = new Set(unreconciledFiles);
+
+  for (const commit of commits) {
+    if (!GRACE_MARKER_RE.test(commit.body)) {
+      continue;
+    }
+    const touchedInCommit = getCommitFiles(options.repoRoot, commit.hash).filter((f) =>
+      unreconciledSet.has(f),
+    );
+    const affectedFiles = touchedInCommit.length > 0 ? touchedInCommit : [...unreconciledFiles];
+    const commitDate = new Date(commit.committedAtIso);
+    const elapsedMs = now.getTime() - commitDate.getTime();
+    const elapsedHours = Math.max(0, elapsedMs / (1000 * 60 * 60));
+    const remainingHours = Math.max(0, graceWindowHours - elapsedHours);
+
+    for (const file of affectedFiles) {
+      accountedFiles.add(file);
+    }
+
+    if (elapsedHours < graceWindowHours) {
+      findings.push({
+        code: 'hotfix-grace-active',
+        severity: 'warning',
+        commit: commit.hash,
+        committedAt: commit.committedAtIso,
+        elapsedHours: Number(elapsedHours.toFixed(2)),
+        remainingHours: Number(remainingHours.toFixed(2)),
+        files: affectedFiles,
+        message: `Lane 0 hotfix commit ${commit.hash.slice(0, 7)} carries needs-spec-reconcile (${remainingHours.toFixed(1)}h remaining in ${String(graceWindowHours)}h grace window).`,
+      });
+    } else {
+      findings.push({
+        code: 'overdue-hotfix-reconcile',
+        severity: 'error',
+        commit: commit.hash,
+        committedAt: commit.committedAtIso,
+        elapsedHours: Number(elapsedHours.toFixed(2)),
+        remainingHours: 0,
+        files: affectedFiles,
+        message: `Lane 0 hotfix commit ${commit.hash.slice(0, 7)} exceeded the ${String(graceWindowHours)}h grace window (${elapsedHours.toFixed(1)}h elapsed) without a reconciling delta.`,
+      });
+    }
+  }
+
+  const remainingUnreconciled = unreconciledFiles.filter((f) => !accountedFiles.has(f));
+  if (remainingUnreconciled.length > 0) {
+    findings.push({
+      code: 'unreconciled-source-drift',
+      severity: 'error',
+      files: remainingUnreconciled,
+      message: `${String(remainingUnreconciled.length)} source file(s) changed without a living spec update, archived delta.yaml, or Lane 0 needs-spec-reconcile marker.`,
+    });
+  }
+
+  const hasErrors = findings.some((f) => f.severity === 'error');
+  return {
+    ok: !hasErrors,
+    exitCode: hasErrors ? 1 : 0,
+    baseRef,
+    headRef,
+    changedSourceFiles,
+    reconciledFiles,
+    unreconciledFiles,
+    findings,
+  };
+}

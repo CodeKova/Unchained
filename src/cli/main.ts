@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   analyzeCorpus,
+  archiveChange,
   ConfigError,
+  detectDrift,
+  DriftCheckError,
   findUnusedSteps,
   inspectWorkspace,
   lintFeatureFile,
@@ -65,17 +68,60 @@ function collectFeatureFiles(targetPath: string): string[] {
   return results;
 }
 
-function parseFlags(args: readonly string[]): {
+interface ParsedFlags {
   positional: string[];
   format: 'text' | 'json';
   corpus: boolean;
   unused: boolean;
+  dryRun: boolean;
+  baseRef?: string;
+  base?: string;
+  head?: string;
+  sourcePrefixes: string[];
   error?: string;
-} {
+}
+
+function readFlagValue(
+  args: readonly string[],
+  index: number,
+  flagName: string,
+): { value?: string; nextIndex: number; error?: string } {
+  const arg = args[index] ?? '';
+  const eqPrefix = `${flagName}=`;
+  if (arg.startsWith(eqPrefix)) {
+    const val = arg.slice(eqPrefix.length);
+    if (val.length === 0) {
+      return { nextIndex: index, error: `Missing value for ${flagName}` };
+    }
+    return { value: val, nextIndex: index };
+  }
+  const next = args[index + 1];
+  if (next === undefined || next.startsWith('-')) {
+    return { nextIndex: index, error: `Missing value for ${flagName}` };
+  }
+  return { value: next, nextIndex: index + 1 };
+}
+
+function parseFlags(args: readonly string[]): ParsedFlags {
   const positional: string[] = [];
   let format: 'text' | 'json' = 'text';
   let corpus = false;
   let unused = false;
+  let dryRun = false;
+  let baseRef: string | undefined;
+  let base: string | undefined;
+  let head: string | undefined;
+  const sourcePrefixes: string[] = [];
+
+  const fail = (error: string): ParsedFlags => ({
+    positional,
+    format,
+    corpus,
+    unused,
+    dryRun,
+    sourcePrefixes,
+    error,
+  });
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -84,45 +130,68 @@ function parseFlags(args: readonly string[]): {
       corpus = true;
     } else if (arg === '--unused') {
       unused = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--base-ref' || arg.startsWith('--base-ref=')) {
+      const parsed = readFlagValue(args, i, '--base-ref');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --base-ref');
+      }
+      baseRef = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--base' || arg.startsWith('--base=')) {
+      const parsed = readFlagValue(args, i, '--base');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --base');
+      }
+      base = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--head' || arg.startsWith('--head=')) {
+      const parsed = readFlagValue(args, i, '--head');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --head');
+      }
+      head = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--source-prefix' || arg.startsWith('--source-prefix=')) {
+      const parsed = readFlagValue(args, i, '--source-prefix');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --source-prefix');
+      }
+      sourcePrefixes.push(parsed.value);
+      i = parsed.nextIndex;
     } else if (arg === '--format') {
       const next = args[i + 1];
       if (next !== 'json' && next !== 'text') {
-        return {
-          positional,
-          format,
-          corpus,
-          unused,
-          error: `Invalid --format value "${next ?? ''}". Expected "json" or "text".`,
-        };
+        return fail(`Invalid --format value "${next ?? ''}". Expected "json" or "text".`);
       }
       format = next;
       i += 1;
     } else if (arg.startsWith('--format=')) {
       const val = arg.slice('--format='.length);
       if (val !== 'json' && val !== 'text') {
-        return {
-          positional,
-          format,
-          corpus,
-          unused,
-          error: `Invalid --format value "${val}". Expected "json" or "text".`,
-        };
+        return fail(`Invalid --format value "${val}". Expected "json" or "text".`);
       }
       format = val;
     } else if (arg.startsWith('-')) {
-      return {
-        positional,
-        format,
-        corpus,
-        unused,
-        error: `Unknown flag: ${arg}`,
-      };
+      return fail(`Unknown flag: ${arg}`);
     } else {
       positional.push(arg);
     }
   }
 
-  return { positional, format, corpus, unused };
+  const result: ParsedFlags = {
+    positional,
+    format,
+    corpus,
+    unused,
+    dryRun,
+    sourcePrefixes,
+  };
+  if (baseRef !== undefined) result.baseRef = baseRef;
+  if (base !== undefined) result.base = base;
+  if (head !== undefined) result.head = head;
+  return result;
 }
 
 function printHelp(): void {
@@ -133,6 +202,8 @@ function printHelp(): void {
     '  unchained init [--format json]',
     '  unchained lint [path] [--corpus] [--format json]',
     '  unchained steps [path] [--unused] [--format json]',
+    '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
+    '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -356,6 +427,128 @@ function handleStatus(format: 'text' | 'json'): number {
   return 0;
 }
 
+function handleArchive(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  const changeId = parsed.positional[0];
+  if (changeId === undefined || changeId.trim().length === 0) {
+    const msg = 'Missing required argument: <change-id>. Usage: unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]';
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
+    } else {
+      process.stderr.write(`${msg}\n`);
+    }
+    return 2;
+  }
+
+  const archiveOptions: {
+    workspaceRoot: string;
+    changeId: string;
+    dryRun: boolean;
+    baseRef?: string;
+  } = {
+    workspaceRoot: info.root,
+    changeId,
+    dryRun: parsed.dryRun,
+  };
+  if (parsed.baseRef !== undefined) {
+    archiveOptions.baseRef = parsed.baseRef;
+  }
+
+  const result = archiveChange(archiveOptions);
+
+  if (parsed.format === 'json') {
+    process.stdout.write(
+      `${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`,
+    );
+  } else if (result.ok) {
+    if (result.dryRun) {
+      process.stdout.write(
+        `Dry-run succeeded for "${result.changeId}" (${String(result.targets.length)} target(s) validated).\n`,
+      );
+    } else {
+      process.stdout.write(
+        `Archived "${result.changeId}" (${String(result.targets.length)} target(s) merged) -> ${result.archivedDir ?? ''}\n`,
+      );
+    }
+  } else {
+    if (result.errorMessage) {
+      process.stderr.write(`${result.errorMessage}\n`);
+    }
+    for (const conflict of result.conflicts) {
+      process.stderr.write(`  [${conflict.code}] ${conflict.file}: ${conflict.message}\n`);
+    }
+    for (const v of result.lintViolations.filter((item) => item.severity === 'error')) {
+      process.stderr.write(`  [${v.rule}] ${v.file}:${String(v.line)}: ${v.message}\n`);
+    }
+  }
+
+  return result.exitCode;
+}
+
+function handleDrift(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  if (!info.isGitRepo) {
+    const msg = `Workspace is not a git repository: ${info.root}`;
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
+    } else {
+      process.stderr.write(`${msg}\n`);
+    }
+    return 2;
+  }
+
+  const driftOptions: {
+    repoRoot: string;
+    baseRef?: string;
+    headRef?: string;
+    sourcePrefixes?: string[];
+  } = {
+    repoRoot: info.root,
+  };
+  if (parsed.base !== undefined) {
+    driftOptions.baseRef = parsed.base;
+  }
+  if (parsed.head !== undefined) {
+    driftOptions.headRef = parsed.head;
+  }
+  if (parsed.sourcePrefixes.length > 0) {
+    driftOptions.sourcePrefixes = parsed.sourcePrefixes;
+  }
+
+  try {
+    const result = detectDrift(driftOptions);
+    if (parsed.format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`,
+      );
+    } else {
+      for (const finding of result.findings) {
+        process.stdout.write(
+          `[${finding.severity}] (${finding.code}) ${finding.message} [${finding.files.join(', ')}]\n`,
+        );
+      }
+      if (result.findings.length === 0) {
+        process.stdout.write(
+          `No specification drift detected between ${result.baseRef} and ${result.headRef}.\n`,
+        );
+      }
+    }
+    return result.exitCode;
+  } catch (err) {
+    if (err instanceof DriftCheckError) {
+      if (parsed.format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify({ ok: false, exitCode: 2, errorMessage: err.message }, null, 2)}\n`,
+        );
+      } else {
+        process.stderr.write(`Drift check error: ${err.message}\n`);
+      }
+      return 2;
+    }
+    throw err;
+  }
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -381,6 +574,10 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleLint(parsed.positional, parsed.corpus, parsed.format);
       case 'steps':
         return handleSteps(parsed.positional, parsed.unused, parsed.format);
+      case 'archive':
+        return handleArchive(parsed);
+      case 'drift':
+        return handleDrift(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:

@@ -4,42 +4,42 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
 
 ---
 
-## Fase 0 — Higiene de Arranque, Seguridad Base y Entorno Worktree (Días 1–3)
+## Fase 0 — Higiene de Arranque, Seguridad Base y Entorno Worktree (Días 1–3) ✅
 
 **Objetivo:** Establecer un repositorio TypeScript estricto, rápido y protegido con cero deuda de contexto.
 
-* [ ] Inicializar repositorio con `pnpm`, Node.js >=22 LTS, TypeScript estricto (`strict: true`), `vitest`, `eslint` y `dependency-cruiser` (`pnpm check:arch`).
-* [ ] Inicializar OpenSpec v2.3+ temporalmente (`openspec init --tools antigravity --scope project`) solo para gestionar los Cambios 1 al 6.
-* [ ] Redactar `AGENTS.md` raíz (`<150` líneas): comandos exactos (`pnpm build`, `pnpm test`, `pnpm lint`, `pnpm check:arch`), glosario mínimo de `specbdd` y puntero breve al flujo.
-* [ ] Configurar `.github/CODEOWNERS` protegiendo `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.specbdd/invariants.yaml` y `.agents/skills-lock.json`.
-* [ ] Inicializar `.agents/skills-lock.json` con pinning SHA-256.
-* [ ] **Criterio de salida:** CI ejecutando `build + lint + test + check:arch` en verde en `<30` segundos, verificado tanto en el árbol principal como dentro de un `git worktree` secundario.
+* [x] Inicializar repositorio con `pnpm`, Node.js >=22 LTS, TypeScript estricto (`strict: true`), `vitest`, `eslint` y `dependency-cruiser` (`pnpm check:arch`).
+* [x] Inicializar OpenSpec v2.3+ temporalmente (`openspec init --tools antigravity --scope project`) solo para gestionar los Cambios 1 al 6.
+* [x] Redactar `AGENTS.md` raíz (`<150` líneas): comandos exactos (`pnpm build`, `pnpm test`, `pnpm lint`, `pnpm check:arch`), glosario mínimo de `specbdd` y puntero breve al flujo.
+* [x] Configurar `.github/CODEOWNERS` protegiendo `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.specbdd/invariants.yaml` y `.agents/skills-lock.json`.
+* [x] Inicializar `.agents/skills-lock.json` con pinning SHA-256.
+* [x] **Criterio de salida:** CI ejecutando `build + lint + test + check:arch` en verde en `<30` segundos, verificado tanto en el árbol principal como dentro de un `git worktree` secundario.
 
 ---
 
-## Fase 1 — Núcleo CLI, Linter AST/Corpus, Merge Quirúrgico y Detección de Deriva (Semanas 1–3)
+## Fase 1 — Núcleo CLI, Linter AST/Corpus, Merge Quirúrgico y Detección de Deriva (Semanas 1–3) ✅
 
 **Objetivo:** Construir los componentes deterministas de 0 tokens que eliminan las Brechas 1, 2, 3, 7, 10, 12 y 13.
 
-* **Cambio 1 (`core-cli-gherkin-linter-and-step-catalog`):**
+* [x] **Cambio 1 (`core-cli-gherkin-linter-and-step-catalog`)** *(archivado 2026-12-09)*:
   * Comandos: `specbdd init`, `specbdd lint [--corpus]`, `specbdd steps [--unused]`, `specbdd status` (todos con `--format json`).
   * Resolución de raíz *worktree-aware* (`git rev-parse --show-toplevel`).
   * Parser sobre `@cucumber/gherkin` + `@cucumber/messages` reteniendo *spans* de líneas y comentarios.
   * Reglas Capa 1A (incluyendo `no-feature-background-with-rules` y keywords `"en"` por defecto configurables) y Capa 1B (duplicados BLAKE2b, paráfrasis Levenshtein, conjunciones compuestas y anti-*code-mixing*).
-* **Cambio 2 (`surgical-span-merge-and-drift-detection`):**
+* [x] **Cambio 2 (`surgical-span-merge-and-drift-detection`)** *(archivado 2026-12-09)*:
   * Comandos: `specbdd archive`, `specbdd drift`.
   * Esquema Zod de `delta.yaml` v2 (`base_sha256`, anclas de `Rule`/`Scenario`, horizonte, `must_be_true`, mapa de impacto).
   * Motor de **empalme quirúrgico por *spans*** sin re-serializar bloques intactos: fusión automática solo en cambios disjuntos, aborto *fail-closed* ante cualquier solapamiento, pre-chequeo `git merge-tree` y reconciliación aritmética de conteo de escenarios.
   * Detección de deriva tras *hotfixes* (Carril 0) y sincronización automática de `roadmap.md`.
-* **Criterio de salida:** 100% de cobertura en reglas AST/corpus, preservación bit a bit de comentarios en bloques no editados, aborto garantizado ante colisiones concurrentes y detección de deriva tras simular un *hotfix*.
+* [x] **Criterio de salida:** 100% de cobertura en reglas AST/corpus, preservación bit a bit de comentarios en bloques no editados, aborto garantizado ante colisiones concurrentes y detección de deriva tras simular un *hotfix*.
 
 ---
 
-## Fase 2 — Gobernanza Dual, Compilador de Skills, Hooks Estáticos y Tamper Gate (Semanas 4–5)
+## Fase 2 — Gobernanza Dual, Compilador de Skills, Hooks Estáticos y Tamper Gate (Semanas 4–5) *(Siguiente)*
 
 **Objetivo:** Separar el núcleo actualizable de `.specbdd/`, introducir invariantes duros ejecutables y materializar la Defensa en 3 Capas multi-agente (Brechas 5, 8 y 11).
 
-* **Cambio 3 (`dual-governance-skill-compiler-and-static-hooks`):**
+* [ ] **Cambio 3 (`dual-governance-skill-compiler-and-static-hooks`)** *(próximo)*:
   * Comandos: `specbdd sync`, `specbdd check-invariants`.
   * Esquemas Zod/YAML de `project-profile.yaml`, `invariants.yaml` (con *baseline-then-ratchet*), `skills-registry.yaml` y `hooks.yaml`.
   * Compilador idempotente hacia `.agents/skills/` validando SHA-256 en `skills-lock.json` (`disable-model-invocation: true`, cero *hooks* en *frontmatter*).

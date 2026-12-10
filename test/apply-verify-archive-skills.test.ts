@@ -1,0 +1,263 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import {
+  compileSkills,
+  computeSha256,
+  loadSkillsLock,
+  loadSkillsRegistry,
+} from '../src/core/index.js';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+
+const EXPECTED_SKILLS: ReadonlyArray<{
+  name: string;
+  source: string;
+  disableModelInvocation: boolean;
+}> = [
+  { name: 'spec-apply', source: 'skills/spec-apply/SKILL.md', disableModelInvocation: true },
+  { name: 'spec-verify', source: 'skills/spec-verify/SKILL.md', disableModelInvocation: true },
+  { name: 'spec-archive', source: 'skills/spec-archive/SKILL.md', disableModelInvocation: true },
+];
+
+const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n([\s\S]*))?$/;
+
+const tempDirs: string[] = [];
+
+function createTempFixtureFromRepo(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-apply-verify-archive-skills-'));
+  tempDirs.push(dir);
+  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO_ROOT, '.unchained', 'project-profile.yaml'),
+    path.join(dir, '.unchained', 'project-profile.yaml'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, '.unchained', 'skills-registry.yaml'),
+    path.join(dir, '.unchained', 'skills-registry.yaml'),
+  );
+  const loadedRegistry = loadSkillsRegistry(REPO_ROOT);
+  for (const skill of loadedRegistry.data.skills) {
+    const src = path.join(REPO_ROOT, skill.source);
+    const dst = path.join(dir, skill.source);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+  }
+  return dir;
+}
+
+function parseFrontmatter(content: string): Record<string, unknown> {
+  const normalized = content.replace(/\r\n/g, '\n');
+  const match = FRONTMATTER_RE.exec(normalized);
+  expect(match).not.toBeNull();
+  const parsed: unknown = parseYaml(match?.[1] ?? '');
+  expect(typeof parsed).toBe('object');
+  expect(parsed).not.toBeNull();
+  return parsed as Record<string, unknown>;
+}
+
+function extractCliSubcommandsFromMain(): Set<string> {
+  const mainSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'cli', 'main.ts'), 'utf8');
+  const switchStart = mainSource.indexOf('switch (command)');
+  expect(switchStart).toBeGreaterThan(-1);
+  const switchBlock = mainSource.slice(switchStart);
+  const commands = new Set<string>();
+  const caseRe = /case\s+'([a-z0-9-]+)'\s*:/g;
+  let m: RegExpExecArray | null = caseRe.exec(switchBlock);
+  while (m !== null) {
+    const cmd = m[1];
+    if (cmd !== undefined) {
+      commands.add(cmd);
+    }
+    m = caseRe.exec(switchBlock);
+  }
+  return commands;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir && fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('apply-verify-archive-skills', () => {
+  it('declares spec-apply, spec-verify, and spec-archive in the 9-skill registry with disable_model_invocation: true', () => {
+    const loaded = loadSkillsRegistry(REPO_ROOT);
+    expect(loaded.exists).toBe(true);
+    expect(loaded.data.skills).toHaveLength(9);
+
+    for (const expected of EXPECTED_SKILLS) {
+      const entry = loaded.data.skills.find((s) => s.name === expected.name);
+      expect(entry?.name).toBe(expected.name);
+      expect(entry?.source).toBe(expected.source);
+      expect(entry?.disable_model_invocation).toBe(expected.disableModelInvocation);
+    }
+  });
+
+  it('compiles all 9 skills idempotently in repo dry-run and in an isolated temp workspace', () => {
+    const repoDryRun = compileSkills({
+      workspaceRoot: REPO_ROOT,
+      dryRun: true,
+      updateLock: false,
+    });
+    expect(repoDryRun.lockUpdated).toBe(false);
+    expect(repoDryRun.skills).toHaveLength(9);
+    for (const item of repoDryRun.skills) {
+      expect(item.unchanged).toBe(true);
+      expect(item.written).toBe(false);
+    }
+
+    const tmpRoot = createTempFixtureFromRepo();
+    const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
+    expect(first.lockUpdated).toBe(true);
+    expect(first.skills).toHaveLength(9);
+    for (const item of first.skills) {
+      expect(item.written).toBe(true);
+    }
+
+    const firstSnapshots = new Map<string, string>();
+    for (const skill of first.skills) {
+      const outPath = path.join(tmpRoot, '.agents', 'skills', skill.name, 'SKILL.md');
+      firstSnapshots.set(skill.name, fs.readFileSync(outPath, 'utf8'));
+    }
+
+    const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
+    expect(second.lockUpdated).toBe(false);
+    expect(second.skills).toHaveLength(9);
+    for (const item of second.skills) {
+      expect(item.written).toBe(false);
+      expect(item.unchanged).toBe(true);
+      const outPath = path.join(tmpRoot, '.agents', 'skills', item.name, 'SKILL.md');
+      expect(fs.readFileSync(outPath, 'utf8')).toBe(firstSnapshots.get(item.name));
+    }
+  });
+
+  it('pins matching SHA-256 digests in .agents/skills-lock.json for all 3 Change 6 skills', () => {
+    const lock = loadSkillsLock(REPO_ROOT);
+    expect(lock.exists).toBe(true);
+    expect(lock.data.lockfileVersion).toBe(2);
+    expect(Object.keys(lock.data.skills)).toHaveLength(9);
+
+    for (const skill of EXPECTED_SKILLS) {
+      const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md');
+      expect(fs.existsSync(compiledPath)).toBe(true);
+      const content = fs.readFileSync(compiledPath, 'utf8');
+      const actualSha = computeSha256(content);
+      const lockedEntry = lock.data.skills[skill.name];
+      expect(lockedEntry?.sha256).toBe(actualSha);
+      expect(lockedEntry?.source).toBe(skill.source);
+    }
+  });
+
+  it('enforces zero frontmatter hooks: keys and disable-model-invocation: true on all 3 skills', () => {
+    for (const skill of EXPECTED_SKILLS) {
+      const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md');
+      const content = fs.readFileSync(compiledPath, 'utf8');
+      const fm = parseFrontmatter(content);
+
+      expect(Object.prototype.hasOwnProperty.call(fm, 'hooks')).toBe(false);
+      expect(fm['name']).toBe(skill.name);
+      expect(fm['disable-model-invocation']).toBe(true);
+    }
+  });
+
+  it('contains all required behavioral contract clauses from decisions 1A-5A', () => {
+    const readCompiled = (name: string): string =>
+      fs.readFileSync(path.join(REPO_ROOT, '.agents', 'skills', name, 'SKILL.md'), 'utf8');
+
+    const specApply = readCompiled('spec-apply');
+    expect(specApply).toContain('/clear');
+    expect(specApply).toContain('unchained lock --change <id>');
+    expect(specApply).toContain('unchained impact --change <id>');
+    expect(specApply).toContain('Verify:');
+    expect(specApply).toContain('TestGen-LLM');
+    expect(specApply).toContain('locked_paths_during_apply');
+    expect(specApply).toContain('.feature');
+    expect(specApply).toContain('test/steps/**');
+    expect(specApply).toContain('test/fixtures/**');
+    expect(specApply).toContain('unchained tamper-check');
+    expect(specApply).toContain('.skip');
+    expect(specApply).toContain('<=0.5');
+    expect(specApply).toMatch(/fail-closed/i);
+    expect(specApply).toContain('unchained unlock');
+    expect(specApply).toContain('Archivo afectado');
+    expect(specApply).toContain('Opciones concretas');
+    expect(specApply).toMatch(/sin ejecutar `unchained unlock`/i);
+    expect(specApply).toContain('.unchained/.apply-lock.json');
+    expect(specApply).toContain('spec-verify');
+
+    const specVerify = readCompiled('spec-verify');
+    expect(specVerify).toContain('/clear');
+    expect(specVerify).toContain('spec-apply');
+    expect(specVerify).toContain('unchained tamper-check --require-lock --strict');
+    expect(specVerify).toContain('unchained check-invariants');
+    expect(specVerify).toContain('Must-Be-True');
+    expect(specVerify).toContain('git status');
+    expect(specVerify).toContain('git diff');
+    expect(specVerify).toMatch(/Nivel 3|Level 3/i);
+    expect(specVerify).toMatch(/mutation/i);
+    expect(specVerify).toMatch(/property-based/i);
+    expect(specVerify).toContain('.unchained/project-guidelines.md');
+    expect(specVerify).toContain('PASS');
+    expect(specVerify).toContain('WARN');
+    expect(specVerify).toContain('Confidence');
+    expect(specVerify).toContain('high');
+    expect(specVerify).toContain('medium');
+    expect(specVerify).toContain('low');
+    expect(specVerify).toContain('Prefer');
+    expect(specVerify).toContain('Avoid');
+    expect(specVerify).toContain('Context-Dependent');
+    expect(specVerify).toContain('.unchained/invariants.yaml');
+    expect(specVerify).toContain('unchained unlock');
+    expect(specVerify).toMatch(/\*\*NO\*\* ejecutes `unchained unlock`/i);
+    expect(specVerify).toMatch(/\*\*nunca\*\* falla el veredicto/i);
+
+    const specArchive = readCompiled('spec-archive');
+    expect(specArchive).toMatch(/mismo d[ií]a|same-day/i);
+    expect(specArchive).toContain('.unchained/.apply-lock.json');
+    expect(specArchive).toContain('spec-verify');
+    expect(specArchive).toContain('unchained archive <change-id> --dry-run');
+    expect(specArchive).toContain('unchained archive <change-id>');
+    expect(specArchive).toContain('git merge-tree');
+    expect(specArchive).toMatch(/span conflict/i);
+    expect(specArchive).toContain('specs-workspace/specs/');
+    expect(specArchive).toContain('unchained lint --corpus');
+  });
+
+  it('verifies every unchained <subcommand> referenced in all 3 skills exists in the CLI', () => {
+    const validCliCommands = extractCliSubcommandsFromMain();
+    expect(validCliCommands.size).toBeGreaterThanOrEqual(13);
+
+    const cmdRe = /\bunchained\s+([a-z][a-z0-9-]*)\b/g;
+
+    for (const skill of EXPECTED_SKILLS) {
+      const files = [
+        path.join(REPO_ROOT, skill.source),
+        path.join(REPO_ROOT, '.agents', 'skills', skill.name, 'SKILL.md'),
+      ];
+      for (const filePath of files) {
+        const content = fs.readFileSync(filePath, 'utf8');
+        const found: string[] = [];
+        let m: RegExpExecArray | null = cmdRe.exec(content);
+        while (m !== null) {
+          const sub = m[1];
+          if (sub !== undefined) {
+            found.push(sub);
+          }
+          m = cmdRe.exec(content);
+        }
+        cmdRe.lastIndex = 0;
+
+        expect(found.length).toBeGreaterThan(0);
+        for (const sub of found) {
+          expect(validCliCommands.has(sub)).toBe(true);
+        }
+      }
+    }
+  });
+});

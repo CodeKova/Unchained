@@ -1,6 +1,14 @@
 {
   "lockfileVersion": 2,
   "skills": {
+    "spec-apply": {
+      "sha256": "f3142768a08cc3e8a2e5758eefcf483641236e251111e7ea005c84bb22e6a0e0",
+      "source": "skills/spec-apply/SKILL.md"
+    },
+    "spec-archive": {
+      "sha256": "d7917568f92c106de6f0e25383ef2efa9d67c385e136b123dd229d92acf9343a",
+      "source": "skills/spec-archive/SKILL.md"
+    },
     "spec-explore": {
       "sha256": "ea0287929ba0712983b8a3196d6de60d87c22ea8fe7596cd4f508a765dd93342",
       "source": "skills/spec-explore/SKILL.md"
@@ -24,6 +32,10 @@
     "spec-roadmap": {
       "sha256": "8946604a473350c0e6dd20dd9c3cdaca30bcdd1bed6d9ea49810811abfd6a910",
       "source": "skills/spec-roadmap/SKILL.md"
+    },
+    "spec-verify": {
+      "sha256": "29522ee4020945f912e9e706223ca7e826b6583fb5c6b6799282f9938093b46b",
+      "source": "skills/spec-verify/SKILL.md"
     }
   }
 }

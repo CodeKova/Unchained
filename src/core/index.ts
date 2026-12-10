@@ -1,11 +1,24 @@
 export const UNCHAINED_VERSION = '0.0.0';
 export { inspectWorkspace, resolveWorkspaceRoot } from './workspace.js';
 export type { WorkspaceInfo } from './workspace.js';
-export { ConfigError, DEFAULT_PROJECT_PROFILE, loadProjectProfile } from './config.js';
+export {
+  BddProfileSchema,
+  ConfigError,
+  DEFAULT_PROJECT_PROFILE,
+  formatZodIssues,
+  GlossaryEntrySchema,
+  GovernanceProfileSchema,
+  loadProjectProfile,
+  ProjectMetadataSchema,
+  ProjectProfileSchema,
+  TestingProfileSchema,
+} from './config.js';
 export type {
   BddProfileConfig,
   GlossaryEntry,
+  GovernanceProfileConfig,
   LoadedProjectProfile,
+  ProjectMetadataConfig,
   ProjectProfile,
   TestingProfileConfig,
 } from './config.js';
@@ -95,7 +108,10 @@ export type {
   ArchiveChangeResult,
   ArchiveTargetSummary,
 } from './archive.js';
-export { detectDrift, DriftCheckError } from './drift.js';
+export {
+  detectDrift,
+  DriftCheckError,
+} from './drift.js';
 export type {
   DriftCheckOptions,
   DriftCheckResult,
@@ -103,3 +119,61 @@ export type {
   DriftFindingCode,
   DriftSeverity,
 } from './drift.js';
+export {
+  HooksConfigSchema,
+  HookTargetSchema,
+  InvariantDefinitionSchema,
+  InvariantModeSchema,
+  InvariantsBaselineSchema,
+  InvariantsManifestSchema,
+  loadHooksConfig,
+  loadInvariantsBaseline,
+  loadInvariantsManifest,
+  loadSkillsLock,
+  loadSkillsRegistry,
+  SkillLockEntrySchema,
+  SkillRegistryEntrySchema,
+  SkillsLockSchema,
+  SkillsRegistrySchema,
+} from './governance-schemas.js';
+export type {
+  HooksConfig,
+  HookTarget,
+  InvariantDefinition,
+  InvariantMode,
+  InvariantsBaseline,
+  InvariantsManifest,
+  LoadedGovernanceFile,
+  SkillLockEntry,
+  SkillRegistryEntry,
+  SkillsLock,
+  SkillsRegistry,
+} from './governance-schemas.js';
+export { checkInvariants } from './invariants.js';
+export type {
+  CheckInvariantsOptions,
+  CheckInvariantsResult,
+  InvariantRunResult,
+  InvariantStatus,
+} from './invariants.js';
+export { compileSkills, SkillCompileError } from './skill-compiler.js';
+export type {
+  CompiledSkillPlan,
+  CompileSkillsOptions,
+  CompileSkillsResult,
+  SkillCompileErrorCode,
+} from './skill-compiler.js';
+export {
+  generateHookAdapters,
+  HookAdapterError,
+  resolveTargetPlatform,
+} from './hook-adapters.js';
+export type {
+  GenerateHookAdaptersOptions,
+  GenerateHookAdaptersResult,
+  HookAdapterErrorCode,
+  PlannedAdapterFile,
+  TargetPlatform,
+} from './hook-adapters.js';
+export { syncWorkspace } from './sync.js';
+export type { SyncWorkspaceOptions, SyncWorkspaceResult } from './sync.js';

@@ -39,12 +39,12 @@ Este plan organiza la construcción de **`specbdd` v2.0** en 5 fases incremental
 
 **Objetivo:** Separar el núcleo actualizable de `.specbdd/`, introducir invariantes duros ejecutables y materializar la Defensa en 3 Capas multi-agente (Brechas 5, 8 y 11).
 
-* [ ] **Cambio 3 (`dual-governance-skill-compiler-and-static-hooks`)** *(próximo)*:
+* [x] **Cambio 3 (`dual-governance-skill-compiler-and-static-hooks`)** *(archivado 2026-12-09)*:
   * Comandos: `specbdd sync`, `specbdd check-invariants`.
   * Esquemas Zod/YAML de `project-profile.yaml`, `invariants.yaml` (con *baseline-then-ratchet*), `skills-registry.yaml` y `hooks.yaml`.
   * Compilador idempotente hacia `.agents/skills/` validando SHA-256 en `skills-lock.json` (`disable-model-invocation: true`, cero *hooks* en *frontmatter*).
   * Generador estático de adaptadores (`.claude/settings.json` con `onFailure: "block"`, `.cursor/hooks.json` con `failClosed: true` y `cmd /c` en Windows, `.codex/hooks.json` con scripts `exit 2`, `.github/hooks/specbdd.json` y soporte de copias planas Windows).
-* **Cambio 4 (`apply-lock-impact-map-and-tamper-gate`):**
+* [ ] **Cambio 4 (`apply-lock-impact-map-and-tamper-gate`)** *(próximo)*:
   * Comandos: `specbdd lock`, `specbdd unlock`, `specbdd guard-hook`, `specbdd impact`, `specbdd tamper-check`.
   * Gestión de `.specbdd/.apply-lock.json` (hashes SHA-256 de `specs/`, `*.feature`, `step_definitions/`, *fixtures* y directorios de *hooks*) y guardián rápido `<50` ms `guard-hook`.
   * Generador del mapa de impacto código-a-test para inyectar en `apply`.

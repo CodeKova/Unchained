@@ -3,15 +3,19 @@ import path from 'node:path';
 import {
   analyzeCorpus,
   archiveChange,
+  checkInvariants,
   ConfigError,
   detectDrift,
   DriftCheckError,
   findUnusedSteps,
+  HookAdapterError,
   inspectWorkspace,
   lintFeatureFile,
   loadProjectProfile,
   parseFeatureFile,
   resolveStepCatalog,
+  SkillCompileError,
+  syncWorkspace,
   UNCHAINED_VERSION,
 } from '../core/index.js';
 import type { CorpusAnalysisResult, LintViolation, ParsedFeatureFile } from '../core/index.js';
@@ -74,6 +78,9 @@ interface ParsedFlags {
   corpus: boolean;
   unused: boolean;
   dryRun: boolean;
+  ratchet: boolean;
+  updateLock: boolean;
+  platform?: 'win32' | 'linux' | 'darwin';
   baseRef?: string;
   base?: string;
   head?: string;
@@ -108,6 +115,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let corpus = false;
   let unused = false;
   let dryRun = false;
+  let ratchet = false;
+  let updateLock = false;
+  let platform: 'win32' | 'linux' | 'darwin' | undefined;
   let baseRef: string | undefined;
   let base: string | undefined;
   let head: string | undefined;
@@ -119,6 +129,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     corpus,
     unused,
     dryRun,
+    ratchet,
+    updateLock,
     sourcePrefixes,
     error,
   });
@@ -132,6 +144,22 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       unused = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
+    } else if (arg === '--ratchet') {
+      ratchet = true;
+    } else if (arg === '--update-lock') {
+      updateLock = true;
+    } else if (arg === '--platform' || arg.startsWith('--platform=')) {
+      const parsed = readFlagValue(args, i, '--platform');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --platform');
+      }
+      if (parsed.value !== 'win32' && parsed.value !== 'linux' && parsed.value !== 'darwin') {
+        return fail(
+          `Invalid --platform value "${parsed.value}". Expected "win32", "linux", or "darwin".`,
+        );
+      }
+      platform = parsed.value;
+      i = parsed.nextIndex;
     } else if (arg === '--base-ref' || arg.startsWith('--base-ref=')) {
       const parsed = readFlagValue(args, i, '--base-ref');
       if (parsed.error !== undefined || parsed.value === undefined) {
@@ -186,8 +214,11 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     corpus,
     unused,
     dryRun,
+    ratchet,
+    updateLock,
     sourcePrefixes,
   };
+  if (platform !== undefined) result.platform = platform;
   if (baseRef !== undefined) result.baseRef = baseRef;
   if (base !== undefined) result.base = base;
   if (head !== undefined) result.head = head;
@@ -204,6 +235,8 @@ function printHelp(): void {
     '  unchained steps [path] [--unused] [--format json]',
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]',
+    '  unchained check-invariants [--ratchet] [--format text|json]',
+    '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -549,6 +582,88 @@ function handleDrift(parsed: ParsedFlags): number {
   }
 }
 
+function handleCheckInvariants(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  const result = checkInvariants({
+    workspaceRoot: info.root,
+    ratchet: parsed.ratchet,
+  });
+
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+  } else {
+    for (const item of result.results) {
+      const metricPart =
+        item.mode === 'metric' && item.observedCount !== undefined
+          ? ` (observed=${String(item.observedCount)}, baseline=${String(item.baselineCount ?? 'none')})`
+          : '';
+      const reasonPart = item.reason !== undefined ? ` - ${item.reason}` : '';
+      process.stdout.write(
+        `[${item.status.toUpperCase()}] ${item.id} (${item.mode}, ${String(item.durationMs)}ms)${metricPart}${reasonPart}\n`,
+      );
+    }
+    if (result.baselineUpdated) {
+      process.stdout.write(`Updated baseline: ${result.baselinePath}\n`);
+    }
+  }
+
+  return result.exitCode;
+}
+
+function handleSync(parsed: ParsedFlags): number {
+  const info = inspectWorkspace();
+  const syncOptions: {
+    workspaceRoot: string;
+    updateLock: boolean;
+    dryRun: boolean;
+    platform?: 'win32' | 'linux' | 'darwin';
+  } = {
+    workspaceRoot: info.root,
+    updateLock: parsed.updateLock,
+    dryRun: parsed.dryRun,
+  };
+  if (parsed.platform !== undefined) {
+    syncOptions.platform = parsed.platform;
+  }
+
+  try {
+    const result = syncWorkspace(syncOptions);
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+    } else {
+      const modeLabel = result.dryRun ? 'Dry-run sync' : 'Synced';
+      process.stdout.write(
+        `${modeLabel}: ${String(result.skills.skills.length)} skill(s), ${String(result.hooks.files.length)} hook adapter file(s) (platform: ${result.hooks.platform}).\n`,
+      );
+      if (result.skills.lockUpdated) {
+        process.stdout.write(`Updated lockfile: ${result.skills.lockPath}\n`);
+      }
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof SkillCompileError || err instanceof HookAdapterError) {
+      if (parsed.format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: false,
+              exitCode: 1,
+              code: err.code,
+              errorMessage: err.message,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        process.stderr.write(`Sync failed [${err.code}]: ${err.message}\n`);
+      }
+      return 1;
+    }
+    throw err;
+  }
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -578,6 +693,10 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleArchive(parsed);
       case 'drift':
         return handleDrift(parsed);
+      case 'check-invariants':
+        return handleCheckInvariants(parsed);
+      case 'sync':
+        return handleSync(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:

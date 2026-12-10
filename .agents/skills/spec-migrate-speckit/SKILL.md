@@ -44,3 +44,8 @@ Al finalizar (o abortar), emite un **reporte estructurado de migración** con tr
 - **Migrados:** archivos creados en `.unchained/` y `specs-workspace/`, incluyendo invariantes y guías bifurcadas.
 - **No migrables / Diferidos:** axiomas sin comando verificable enviados a `.unchained/project-guidelines.md` o `Open Questions` (`owner` + `trigger`).
 - **Seguimiento manual:** pasos pendientes para el humano y recordatorio de que `.specify/` permanece intacto como respaldo de solo lectura.
+
+## Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Tras emitir el reporte estructurado, presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-roadmap` o `/spec-explore <tema>`) o `## Next Recommended Steps`.
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.

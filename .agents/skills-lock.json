@@ -2,43 +2,43 @@
   "lockfileVersion": 2,
   "skills": {
     "spec-apply": {
-      "sha256": "3f45424d3e8896f4f75d5ced8950bf6c01c06825385bdc2d919da8f9db2d49f1",
+      "sha256": "c4639d97b73734ec1bd3b4aa1843b0153580b59d2537fbab9031dfea609cfd85",
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "cedf0cac3f073dee27cd74f51fa91ad99ea3a458694d8eee548a1b93682e0df8",
+      "sha256": "b3ad9b21c4cc5e3fe0ed26f2327f789aeaf3c331fe12a747306cb7f3494518b3",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-explore": {
-      "sha256": "ea0287929ba0712983b8a3196d6de60d87c22ea8fe7596cd4f508a765dd93342",
+      "sha256": "c54b41cb1d191b5df2ca7f217a86ffd9b013f833705b004f32b78fd3c11905e1",
       "source": "skills/spec-explore/SKILL.md"
     },
     "spec-init": {
-      "sha256": "a8f0ed1efe2b80efdb4e31fd20ae4f2817310cc4262617f61282dd5a5c36629e",
+      "sha256": "4cf1f6bba9c15839f67c0ad40452bec07e665151fea6d736c2b96e1eab2493fa",
       "source": "skills/spec-init/SKILL.md"
     },
     "spec-interview": {
-      "sha256": "fa0ccd060825446fa836f7e61cce80b4dfca03159d50f8777916c001a8284699",
+      "sha256": "8a9c1d6052c5393e8e20fe99b64149833fae2f3bd915eebc7f534c8aacc1bb3c",
       "source": "skills/spec-interview/SKILL.md"
     },
     "spec-migrate-speckit": {
-      "sha256": "71ca6c93dc9ddc8aaf2d13391d823093a66fb2d404ece71d071c97cf71532126",
+      "sha256": "3da69d065e291389f6603ccecd150ff71e675482df897dbdfc3916d4055dcd47",
       "source": "skills/spec-migrate-speckit/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "ee25802a716dd2daec8a98e935fb6dee8820d2aa6b809ef2b4c9483fb38398e0",
+      "sha256": "7e98172eb359ea1bf6f1a2be03cc2ddc1564fd64bee6cbde05c2a8757fbd3867",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {
-      "sha256": "d51e2ce5f5a3fbd07543864f19b58207498e89ac3db1e500e6e9893e87246a70",
+      "sha256": "7b7b65147c72909947fd03747aa2afc0480dd5965bfb243982cff53ea8a91c4e",
       "source": "skills/spec-reconcile/SKILL.md"
     },
     "spec-roadmap": {
-      "sha256": "8946604a473350c0e6dd20dd9c3cdaca30bcdd1bed6d9ea49810811abfd6a910",
+      "sha256": "e1950bef7fce083ec4d0835f9ea2a96041c1db5f468f0d72a6286462ee7f47c0",
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "8a92f7d51413931093d37aa4f09e475c214bd35bc93270c5a32add30e5cca474",
+      "sha256": "d9e14edec6b7646bd83ec1ba8a45bdde557f8695d0f127929f67d71c4f6cf87a",
       "source": "skills/spec-verify/SKILL.md"
     }
   }

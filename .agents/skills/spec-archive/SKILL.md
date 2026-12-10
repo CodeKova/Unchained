@@ -18,13 +18,16 @@ Integrar los deltas verificados en las especificaciones vivas (`specs-workspace/
 2. **Aborto *fail-closed* ante conflictos:** Si `unchained archive <change-id> --dry-run` o `unchained archive <change-id>` detecta cualquier conflicto de `git merge-tree` o conflicto de rangos quirúrgicos (*span conflict*), **aborta inmediatamente** sin mutar `specs-workspace/specs/` ni mover la carpeta del cambio, y reporta el conflicto exacto al humano.
 3. **Ejecución del archivado:** Solo cuando `--dry-run` reporte fusión limpia sin conflictos, ejecuta `unchained archive <change-id>`.
 
-## 3. Validación Post-Archivado de Especificaciones Vivas
+## 3. Validación Post-Archivado y Acciones Terminales Automáticas
 - Inmediatamente después de archivar, valida el corpus completo de especificaciones vivas con:
   - `unchained lint --corpus` (por ejemplo, `unchained lint specs-workspace/specs --corpus`).
-- Reporta el resultado del archivado y de la validación al usuario para proceder con el commit/PR.
+- Si todas las compuertas del repositorio están en verde, ejecuta automáticamente las acciones terminales (merge de la rama del cambio a `main`, `pnpm build` y `unchained sync --update-lock`) y reporta el resultado exacto.
 
-## 4. Cierre con Handoff Factual (`unchained next`)
-- Tras completar el archivado y validar el corpus, ejecuta `unchained next` y presenta su bloque Markdown factual al usuario confirmando la fase resultante del repositorio (`idle` o siguiente cambio activo).
+## 4. Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Inspecciona `specs-workspace/roadmap.md` para recomendar la siguiente capacidad pendiente (o `/spec-roadmap` si el roadmap está vacío).
+- Presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-explore <next-topic>` o `/spec-roadmap`) o `## Next Recommended Steps`.
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
 
 ## Guardrails
 - Nunca archivar mientras `.unchained/.apply-lock.json` siga activo.

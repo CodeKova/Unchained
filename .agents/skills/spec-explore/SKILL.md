@@ -15,6 +15,11 @@ Actuar como compañero de análisis **estrictamente de solo lectura** para inves
 3. **Sintetizar hallazgos:** Presenta un mapa claro de dependencias, riesgos, alternativas y vacíos de especificación encontrados.
 4. **Escalar incógnitas de alto impacto:** Si emergen ambigüedades críticas o decisiones de diseño que bloquean la alineación antes de proponer un cambio, invoca `spec-interview` para resolverlas con el humano.
 
+## Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Al concluir el análisis, presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-interview` o `/spec-propose <change-id>`) o `## Next Recommended Steps` (por ejemplo si el hallazgo corresponde a un ajuste trivial Nivel 1).
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+
 ## Guardrails
 - **Estrictamente solo lectura (read-only):** Prohibido editar, crear o eliminar archivos de código fuente, tests o especificaciones durante `/spec-explore`.
 - No asumir decisiones no verificadas; citar siempre archivos reales o la salida de `unchained steps --format json`.

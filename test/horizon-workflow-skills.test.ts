@@ -218,6 +218,9 @@ describe('horizon-workflow-skills', () => {
     expect(specPropose).toMatch(/ABORTAR|abort/i);
     expect(specPropose).toMatch(/Nivel 2|Level 2/i);
     expect(specPropose).toMatch(/Nivel 3|Level 3/i);
+    expect(specPropose).toMatch(/Nivel 4|Level 4/i);
+    expect(specPropose).toContain('unchained next');
+    expect(specPropose).toContain('```text');
     expect(specPropose).toContain('spec-interview');
     expect(specPropose).toContain('Example Mapping');
     expect(specPropose).toContain('unchained steps --format json');
@@ -242,6 +245,20 @@ describe('horizon-workflow-skills', () => {
     expect(specReconcile).toContain('delta.yaml');
     expect(specReconcile).toContain('base_sha256: null');
     expect(specReconcile).toContain('unchained lint --corpus');
+
+    for (const nonFactualSkill of [
+      specInit,
+      specInterview,
+      specRoadmap,
+      specExplore,
+      specReconcile,
+    ]) {
+      expect(nonFactualSkill).not.toContain('unchained next');
+      expect(nonFactualSkill).toContain('```text');
+      expect(nonFactualSkill).toContain('Progress');
+      expect(nonFactualSkill).toContain('Key Artifacts/Decisions');
+      expect(nonFactualSkill).toContain('Next Goal');
+    }
   });
 
   it('verifies every unchained <subcommand> referenced in all 6 skills exists in the CLI', () => {

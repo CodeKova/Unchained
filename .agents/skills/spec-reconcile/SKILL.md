@@ -20,6 +20,11 @@ Reconciliar hotfixes de producción aplicados bajo **Carril 0** (ventana de grac
    - **Caso sin especificación viva previa:** Si el hotfix modificó código fuente que no tiene ningún archivo `.feature` previo en `specs-workspace/specs/`, crea un nuevo archivo objetivo `.feature` y registra explícitamente `base_sha256: null` en `delta.yaml` v2.
 4. **Validar calidad Gherkin:** Ejecuta `unchained lint --corpus specs-workspace/changes/<change-id>` sobre los `.feature` generados hasta obtener cero errores antes de continuar con verificación y archivado.
 
+## Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Al finalizar la reconciliación, presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-verify <change-id>` o `/spec-archive <change-id>`) o `## Next Recommended Steps`.
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+
 ## Guardrails
 - No saltar la ventana `<24h` ni eliminar el marcador `needs-spec-reconcile` sin haber generado y validado `.feature` + `delta.yaml` v2.
 - Nunca inventar un `base_sha256` inexistente para especificaciones nuevas; usar estrictamente `base_sha256: null`.

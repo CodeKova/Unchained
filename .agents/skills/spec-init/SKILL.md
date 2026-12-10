@@ -22,6 +22,11 @@ Inicializar o normalizar un repositorio **greenfield** o **brownfield** para ope
 4. **Resolver incógnitas materiales:** Si existen incógnitas de alto impacto sobre arquitectura, dominio, idioma BDD o invariantes del repositorio, invoca `spec-interview` antes de finalizar los archivos de configuración.
 5. **Compilar y fijar gobernanza:** Ejecuta `unchained sync --update-lock` (o `unchained sync --dry-run` para validar) para compilar skills y verificar la sincronización del workspace.
 
+## Cierre con Handoff Recomendado (LLM en Bloque `text`)
+- Al finalizar la inicialización, presenta un único bloque `text` copiable (` ```text `) que incluya:
+  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-roadmap` o `/spec-explore <tema>`) o `## Next Recommended Steps`.
+  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+
 ## Guardrails
 - No sobrescribir configuraciones existentes sin confirmar cambios con el usuario.
 - Mantener `.unchained/invariants.yaml` y `.unchained/project-profile.yaml` válidos según sus esquemas Zod estrictos.

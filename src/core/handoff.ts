@@ -512,15 +512,18 @@ export function formatHandoffText(handoff: HandoffResult): string {
     : handoff.lock.active
       ? 'active'
       : 'inactive';
-  const lines: string[] = [
+  const lines: string[] = [];
+  if (handoff.next_skill !== null) {
+    lines.push(handoff.next_skill, '');
+  }
+  lines.push(
     `## Handoff: ${title}`,
     '',
     `- **Phase:** \`${handoff.phase}\``,
     `- **Branch:** \`${handoff.branch ?? 'detached/none'}\` (worktree: \`${String(handoff.is_worktree)}\`)`,
     `- **Lock:** \`${lockState}\` (\`${handoff.lock.path}\`, files: \`${String(handoff.lock.file_count)}\`)`,
     `- **Tasks:** \`${String(handoff.tasks.completed)}/${String(handoff.tasks.total)}\` completed (\`${String(handoff.tasks.pending)}\` pending)`,
-    `- **Next:** \`${handoff.next_skill ?? 'none'}\``,
-  ];
+  );
 
   const artifactPaths: string[] = [];
   if (handoff.artifacts.proposal !== null) artifactPaths.push(handoff.artifacts.proposal);

@@ -98,8 +98,10 @@ describe('unchained next CLI E2E', () => {
       // text format output
       const textRes = runBin(['next', '--format', 'text'], repo);
       expect(textRes.status).toBe(0);
+      expect(textRes.stdout.split(/\r?\n/)[0]).toBe('/spec-apply e2e-flow');
       expect(textRes.stdout).toContain('## Handoff: e2e-flow');
       expect(textRes.stdout).toContain('- **Phase:** `proposed`');
+      expect(textRes.stdout).not.toContain('- **Next:**');
 
       // applying (after lock)
       const lockRes = runBin(['lock', '--change', 'e2e-flow'], repo);

@@ -16,6 +16,20 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then las compuertas duras bloquean cualquier violación determinista
       And las guías de ".unchained/project-guidelines.md" emiten veredicto consultivo
 
+    @sc-wf-03
+    Scenario: Acotación de handoff factual a propuesta y ejecución con handoff recomendado en el resto
+      Given el catálogo de diez skills compiladas en ".agents/skills/"
+      When se auditan las secciones de cierre de cada skill
+      Then únicamente las fases "spec-propose" junto con "spec-apply" invocan "unchained next"
+      And las otras ocho skills prescriben un handoff recomendado copiable según progreso
+
+    @sc-wf-04
+    Scenario: Archivado automático en verificación aprobada para cambios de nivel dos o inferior
+      Given un cambio de nivel dos verificado con compuertas duras en verde
+      When finaliza la auditoría de "spec-verify" tras aplicar ajustes seguros sugeridos
+      Then se revalidan las compuertas duras antes de liberar el bloqueo
+      And el cambio se archiva automáticamente recomendando la siguiente capacidad del roadmap
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

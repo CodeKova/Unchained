@@ -133,6 +133,7 @@ Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()
 | `unchained guard-hook` | `[--mode apply-lock]` | Lee payload por `stdin` en `<50` ms; bloquea escrituras y comandos shell sobre rutas bloqueadas; *fail-closed* ante lockfile corrupto o stdin inválido (`guard-hook.ts`) |
 | `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Construye grafo inverso de imports TS/JS y fusiona `delta.yaml` `impact_map` + tags `@sc-...` (`impact.ts`) |
 | `unchained tamper-check` | `[--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text\|json]` | Verifica integridad contra `.apply-lock.json` y `git diff`, bloquea borrado/relajación de aserciones y analiza AST TS/JS (`tamper-check.ts`) |
+| `unchained next` | `[--change <id>] [--base <ref>] [--format text\|json]` | Emite *handoff* factual copiable (`next_skill` sin comillas en línea 1 en `--format text`, esquema `HandoffSchema` v1.0 en JSON); acotado a `spec-propose` y `spec-apply` (`handoff.ts`) |
 
 ### 4.2 Calidad Gherkin en 3 Capas
 * **Capa 1A — Formato y Estructura Local (`unchained lint`, 0 tokens):**
@@ -292,9 +293,10 @@ git checkout -b feat/<slug-del-cambio>
      pnpm build && pnpm lint && pnpm test && pnpm check:arch
      ```
    * Ejecutar `node .\bin\unchained.js tamper-check --strict`, `node .\bin\unchained.js check-invariants`, `node .\bin\unchained.js lint specs-workspace/specs --corpus` y `node .\bin\unchained.js drift --base main --head HEAD`.
-3. Liberar el lock tras aprobar: `node .\bin\unchained.js unlock`.
+3. Si hubo ajustes sugeridos seguros fuera de `locked_paths_during_apply`, aplicarlos bajo lock y revalidar todas las compuertas duras antes de liberar el lock: `node .\bin\unchained.js unlock`.
+4. **Auto-archivado en Nivel ≤ 2:** tras `unchained unlock`, `/spec-verify` ejecuta `unchained archive <change-id> --dry-run` -> `unchained archive <change-id>` -> `unchained lint specs-workspace/specs --corpus` y las acciones terminales (merge a `main`, `pnpm build`, `unchained sync --update-lock`); ante conflicto en `--dry-run`, aborta *fail-closed* y entrega *handoff* manual `/spec-archive <change-id>`. En Nivel ≥ 3 siempre entrega *handoff* manual `/spec-archive <change-id>`.
 
-### Paso 5 — Archivado el Mismo Día y Merge
+### Paso 5 — Archivado el Mismo Día y Merge (Manual en Nivel ≥ 3 o Fallback)
 1. Archivar el cambio inmediatamente tras aprobar (`/spec-archive <change-id>`): ejecutar `node .\bin\unchained.js archive <change-id> --dry-run` y luego `node .\bin\unchained.js archive <change-id>`.
 2. Validar especificaciones vivas: `node .\bin\unchained.js lint specs-workspace/specs --corpus`.
-3. Inspeccionar el *diff* sobre especificaciones vivas (`git diff specs-workspace/specs/`), hacer commit y abrir PR hacia `main`.
+3. Ejecutar acciones terminales (merge a `main`, `pnpm build`, `node .\bin\unchained.js sync --update-lock`) y emitir *handoff* LLM en bloque `text` recomendando la siguiente capacidad de `specs-workspace/roadmap.md` (o `/spec-roadmap`).

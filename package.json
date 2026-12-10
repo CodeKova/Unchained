@@ -29,6 +29,7 @@
   "dependencies": {
     "@cucumber/gherkin": "^43.1.0",
     "@cucumber/messages": "^35.0.0",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   }
 }

@@ -44,3 +44,62 @@ export type {
   UnusedStepEntry,
   UnusedStepsResult,
 } from './steps.js';
+export {
+  AddAnchorSchema,
+  AddOperationSchema,
+  computeFileSha256,
+  computeSha256,
+  DeltaManifestSchema,
+  DeltaOperationSchema,
+  DeltaTargetSchema,
+  DeltaValidationError,
+  ImpactMapEntrySchema,
+  loadDeltaFile,
+  ModifyOperationSchema,
+  ModifyRemoveAnchorSchema,
+  parseDeltaYaml,
+  RemoveOperationSchema,
+  validateDeltaManifest,
+} from './delta.js';
+export type {
+  AddAnchor,
+  AddOperation,
+  DeltaManifest,
+  DeltaOperation,
+  DeltaTarget,
+  ImpactMapEntry,
+  ModifyOperation,
+  ModifyRemoveAnchor,
+  RemoveOperation,
+  SchemaValidationIssue,
+} from './delta.js';
+export { applyTargetSpanMerge } from './span-merge.js';
+export type {
+  AppliedSpanEdit,
+  SpanMergeConflict,
+  SpanMergeConflictCode,
+  SpanMergeFailure,
+  SpanMergeResult,
+  SpanMergeSuccess,
+} from './span-merge.js';
+export { checkGitMergeTreeConflicts, GitMergeCheckError } from './git-merge-check.js';
+export type {
+  GitMergeTreeCheckOptions,
+  GitMergeTreeCheckResult,
+} from './git-merge-check.js';
+export { formatArchiveDate, syncRoadmapContent, syncRoadmapFile } from './roadmap.js';
+export type { RoadmapSyncResult } from './roadmap.js';
+export { archiveChange } from './archive.js';
+export type {
+  ArchiveChangeOptions,
+  ArchiveChangeResult,
+  ArchiveTargetSummary,
+} from './archive.js';
+export { detectDrift, DriftCheckError } from './drift.js';
+export type {
+  DriftCheckOptions,
+  DriftCheckResult,
+  DriftFinding,
+  DriftFindingCode,
+  DriftSeverity,
+} from './drift.js';

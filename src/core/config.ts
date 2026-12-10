@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -14,7 +15,14 @@ export interface GlossaryEntry {
   definition?: string;
 }
 
+export interface ProjectMetadataConfig {
+  name?: string;
+  repo_type?: 'greenfield' | 'brownfield';
+  worktree_isolation?: boolean;
+}
+
 export interface BddProfileConfig {
+  mode?: 'hybrid' | 'bdd' | 'spec';
   gherkin_keywords_language: string;
   domain_language?: string;
   allowed_technical_loanwords: string[];
@@ -28,9 +36,20 @@ export interface TestingProfileConfig {
   step_definitions_globs: string[];
 }
 
+export interface GovernanceProfileConfig {
+  invariants_path?: string;
+  invariants_baseline_path?: string;
+  skills_registry_path?: string;
+  skills_lock_path?: string;
+  hooks_path?: string;
+}
+
 export interface ProjectProfile {
+  schema_version?: string;
+  project?: ProjectMetadataConfig;
   bdd: BddProfileConfig;
   testing: TestingProfileConfig;
+  governance?: GovernanceProfileConfig;
 }
 
 export interface LoadedProjectProfile {
@@ -38,6 +57,64 @@ export interface LoadedProjectProfile {
   profilePath: string;
   exists: boolean;
 }
+
+export const GlossaryEntrySchema = z
+  .object({
+    term: z.string().min(1, 'glossary entry "term" must be a non-empty string'),
+    definition: z.string().optional(),
+  })
+  .strict();
+
+export const ProjectMetadataSchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    repo_type: z.enum(['greenfield', 'brownfield']).optional(),
+    worktree_isolation: z.boolean().optional(),
+  })
+  .strict();
+
+export const BddProfileSchema = z
+  .object({
+    mode: z.enum(['hybrid', 'bdd', 'spec']).optional(),
+    gherkin_keywords_language: z.string().min(1).default('en'),
+    domain_language: z.string().min(1).optional(),
+    allowed_technical_loanwords: z.array(z.string()).default([]),
+    near_duplicate_step_threshold: z
+      .number()
+      .gt(0, 'near_duplicate_step_threshold must be > 0')
+      .lte(1, 'near_duplicate_step_threshold must be <= 1')
+      .default(0.85),
+    ubiquitous_glossary: z.array(GlossaryEntrySchema).default([]),
+  })
+  .strict();
+
+export const TestingProfileSchema = z
+  .object({
+    step_catalog_command: z.string().min(1).optional(),
+    unused_steps_command: z.string().min(1).optional(),
+    step_definitions_globs: z.array(z.string()).default([]),
+  })
+  .strict();
+
+export const GovernanceProfileSchema = z
+  .object({
+    invariants_path: z.string().min(1).optional(),
+    invariants_baseline_path: z.string().min(1).optional(),
+    skills_registry_path: z.string().min(1).optional(),
+    skills_lock_path: z.string().min(1).optional(),
+    hooks_path: z.string().min(1).optional(),
+  })
+  .strict();
+
+export const ProjectProfileSchema = z
+  .object({
+    schema_version: z.string().min(1).optional(),
+    project: ProjectMetadataSchema.optional(),
+    bdd: BddProfileSchema.optional(),
+    testing: TestingProfileSchema.optional(),
+    governance: GovernanceProfileSchema.optional(),
+  })
+  .strict();
 
 export const DEFAULT_PROJECT_PROFILE: ProjectProfile = {
   bdd: {
@@ -51,39 +128,49 @@ export const DEFAULT_PROJECT_PROFILE: ProjectProfile = {
   },
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+export function formatZodIssues(issues: readonly z.core.$ZodIssue[]): string {
+  return issues
+    .map((issue) => {
+      const loc = issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)';
+      return `${loc}: ${issue.message}`;
+    })
+    .join('; ');
 }
 
-function asStringArray(value: unknown, fieldName: string): string[] {
-  if (value === undefined) {
-    return [];
-  }
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw new ConfigError(`Invalid "${fieldName}" in project-profile.yaml: expected string[]`);
-  }
-  return value;
-}
-
-function parseGlossary(value: unknown): GlossaryEntry[] {
-  if (value === undefined) {
-    return [];
-  }
-  if (!Array.isArray(value)) {
-    throw new ConfigError('Invalid "bdd.ubiquitous_glossary" in project-profile.yaml: expected array');
-  }
-  return value.map((item, idx) => {
-    if (!isRecord(item) || typeof item['term'] !== 'string') {
-      throw new ConfigError(
-        `Invalid "bdd.ubiquitous_glossary[${String(idx)}]" in project-profile.yaml: expected object with string "term"`,
-      );
+function normalizeGlossary(
+  entries: ReadonlyArray<z.infer<typeof GlossaryEntrySchema>>,
+): GlossaryEntry[] {
+  return entries.map((entry) => {
+    const out: GlossaryEntry = { term: entry.term };
+    if (entry.definition !== undefined) {
+      out.definition = entry.definition;
     }
-    const entry: GlossaryEntry = { term: item['term'] };
-    if (typeof item['definition'] === 'string') {
-      entry.definition = item['definition'];
-    }
-    return entry;
+    return out;
   });
+}
+
+function normalizeProjectMetadata(
+  raw: z.infer<typeof ProjectMetadataSchema>,
+): ProjectMetadataConfig {
+  const out: ProjectMetadataConfig = {};
+  if (raw.name !== undefined) out.name = raw.name;
+  if (raw.repo_type !== undefined) out.repo_type = raw.repo_type;
+  if (raw.worktree_isolation !== undefined) out.worktree_isolation = raw.worktree_isolation;
+  return out;
+}
+
+function normalizeGovernance(
+  raw: z.infer<typeof GovernanceProfileSchema>,
+): GovernanceProfileConfig {
+  const out: GovernanceProfileConfig = {};
+  if (raw.invariants_path !== undefined) out.invariants_path = raw.invariants_path;
+  if (raw.invariants_baseline_path !== undefined) {
+    out.invariants_baseline_path = raw.invariants_baseline_path;
+  }
+  if (raw.skills_registry_path !== undefined) out.skills_registry_path = raw.skills_registry_path;
+  if (raw.skills_lock_path !== undefined) out.skills_lock_path = raw.skills_lock_path;
+  if (raw.hooks_path !== undefined) out.hooks_path = raw.hooks_path;
+  return out;
 }
 
 export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile {
@@ -119,73 +206,43 @@ export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile 
     };
   }
 
-  if (!isRecord(raw)) {
-    throw new ConfigError(`Invalid YAML root in ${profilePath}: expected mapping`);
+  const parsed = ProjectProfileSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ConfigError(
+      `Invalid configuration in ${profilePath}: ${formatZodIssues(parsed.error.issues)}`,
+    );
   }
 
-  const bddRaw = raw['bdd'];
-  if (bddRaw !== undefined && !isRecord(bddRaw)) {
-    throw new ConfigError(`Invalid "bdd" section in ${profilePath}: expected mapping`);
-  }
-
-  const testingRaw = raw['testing'];
-  if (testingRaw !== undefined && !isRecord(testingRaw)) {
-    throw new ConfigError(`Invalid "testing" section in ${profilePath}: expected mapping`);
-  }
-
-  const keywordsLang = bddRaw?.['gherkin_keywords_language'];
-  if (keywordsLang !== undefined && typeof keywordsLang !== 'string') {
-    throw new ConfigError('Invalid "bdd.gherkin_keywords_language": expected string');
-  }
-
-  const domainLang = bddRaw?.['domain_language'];
-  if (domainLang !== undefined && typeof domainLang !== 'string') {
-    throw new ConfigError('Invalid "bdd.domain_language": expected string');
-  }
-
-  const threshold = bddRaw?.['near_duplicate_step_threshold'];
-  if (threshold !== undefined && (typeof threshold !== 'number' || threshold <= 0 || threshold > 1)) {
-    throw new ConfigError('Invalid "bdd.near_duplicate_step_threshold": expected number in (0, 1]');
-  }
-
-  const stepCatalogCmd = testingRaw?.['step_catalog_command'];
-  if (stepCatalogCmd !== undefined && typeof stepCatalogCmd !== 'string') {
-    throw new ConfigError('Invalid "testing.step_catalog_command": expected string');
-  }
-
-  const unusedStepsCmd = testingRaw?.['unused_steps_command'];
-  if (unusedStepsCmd !== undefined && typeof unusedStepsCmd !== 'string') {
-    throw new ConfigError('Invalid "testing.unused_steps_command": expected string');
-  }
+  const data = parsed.data;
+  const bddData = data.bdd ?? BddProfileSchema.parse({});
+  const testingData = data.testing ?? TestingProfileSchema.parse({});
 
   const bdd: BddProfileConfig = {
-    gherkin_keywords_language: keywordsLang ?? 'en',
-    allowed_technical_loanwords: asStringArray(
-      bddRaw?.['allowed_technical_loanwords'],
-      'bdd.allowed_technical_loanwords',
-    ),
-    near_duplicate_step_threshold: threshold ?? 0.85,
-    ubiquitous_glossary: parseGlossary(bddRaw?.['ubiquitous_glossary']),
+    gherkin_keywords_language: bddData.gherkin_keywords_language,
+    allowed_technical_loanwords: [...bddData.allowed_technical_loanwords],
+    near_duplicate_step_threshold: bddData.near_duplicate_step_threshold,
+    ubiquitous_glossary: normalizeGlossary(bddData.ubiquitous_glossary),
   };
-  if (domainLang !== undefined) {
-    bdd.domain_language = domainLang;
-  }
+  if (bddData.mode !== undefined) bdd.mode = bddData.mode;
+  if (bddData.domain_language !== undefined) bdd.domain_language = bddData.domain_language;
 
   const testing: TestingProfileConfig = {
-    step_definitions_globs: asStringArray(
-      testingRaw?.['step_definitions_globs'],
-      'testing.step_definitions_globs',
-    ),
+    step_definitions_globs: [...testingData.step_definitions_globs],
   };
-  if (stepCatalogCmd !== undefined) {
-    testing.step_catalog_command = stepCatalogCmd;
+  if (testingData.step_catalog_command !== undefined) {
+    testing.step_catalog_command = testingData.step_catalog_command;
   }
-  if (unusedStepsCmd !== undefined) {
-    testing.unused_steps_command = unusedStepsCmd;
+  if (testingData.unused_steps_command !== undefined) {
+    testing.unused_steps_command = testingData.unused_steps_command;
   }
 
+  const profile: ProjectProfile = { bdd, testing };
+  if (data.schema_version !== undefined) profile.schema_version = data.schema_version;
+  if (data.project !== undefined) profile.project = normalizeProjectMetadata(data.project);
+  if (data.governance !== undefined) profile.governance = normalizeGovernance(data.governance);
+
   return {
-    profile: { bdd, testing },
+    profile,
     profilePath,
     exists: true,
   };

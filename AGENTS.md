@@ -14,7 +14,7 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
 
 ## Flujo de Trabajo Permanente (*Self-Hosting* con `unchained`)
 - Especificaciones vivas en `specs-workspace/specs/` y hoja de ruta en `specs-workspace/roadmap.md`.
-- Fuente de verdad: `SOURCE_OF_TRUTH.md` (referencia histórica de solo lectura en `docs/specbdd-v2/`).
+- Fuente de verdad: `SOURCE_OF_TRUTH.md` (documentación histórica de solo lectura en `archive/`).
 - Bucle Dual: `pnpm test` es 100% determinista en PR CI; evaluaciones agénticas bajo demanda en `evals/`.
 - Skills de flujo compiladas en `.agents/skills/`: `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate-speckit`.
 - Reglas obligatorias por cambio:

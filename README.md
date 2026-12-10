@@ -29,18 +29,6 @@ Los estudios empíricos de ingeniería agéntica (2025–2026) documentan cuatro
 
 ---
 
-## Estado Actual del Proyecto
-
-* **Fase 0 — Higiene, TypeScript estricto, CI y `worktree`:** ✅ Completada
-* **Fase 1 — CLI base, Linter AST/Corpus, Empalme Quirúrgico y `drift` (Cambios 1–2):** ✅ Completada y archivada
-* **Fase 2 — Gobernanza Dual, Compilador de Skills, Hooks Estáticos, Lock, Impact y Tamper Gate (Cambios 3–4):** ✅ Completada y archivada
-* **Fase 3 — 9 *Skills* de Flujo por Horizontes, *Grilling* y Verificador Limpio (Cambios 5–6):** ✅ Completada y archivada
-* **Fase 4 — Migración Spec Kit 0.x/1.x, *Self-Hosting*, Retiro de OpenSpec y Bucle Dual de Evals Lean (Cambio 7):** ✅ Completada
-
-Actualmente el repositorio opera en ***self-hosting* completo con `unchained`** (OpenSpec retirado) y cuenta con **13 comandos CLI operativos**, **25 suites de tests en Vitest (129 tests)**, **10 *skills* compiladas** en `.agents/skills/` (con pinning SHA-256 en `.agents/skills-lock.json`), **5 especificaciones vivas canónicas** en `specs-workspace/specs/` y **Bucle Dual de Evals** en `evals/` (`T1`–`T6`).
-
----
-
 ## Requisitos e Inicio Rápido
 
 * **Node.js:** `>= 22.0.0` (LTS)
@@ -116,17 +104,30 @@ src/
 └── cli/    # Adaptador de línea de comandos (bin/unchained.js)
 ```
 
+* **`.unchained/`:** Capa adaptativa versionada (perfil del proyecto, `invariants.yaml`, `project-guidelines.md`, `hooks.yaml`, `skills-registry.yaml`).
+* **`skills/` y `.agents/skills/`:** 10 *skills* de flujo compiladas de forma idempotente con pinning SHA-256 en `.agents/skills-lock.json`.
+* **`specs-workspace/`:** Especificaciones vivas canónicas (`specs/*.feature`), hoja de ruta por horizontes (`roadmap.md`) y cambios archivados (`changes/archive/`).
+
 > **Invariantes verificados en CI (`pnpm check:arch`):** `src/core/` jamás importa módulos de `src/cli/` (`no-core-to-cli`) y no se permiten dependencias circulares (`no-circular`).
 
 ---
 
-## Documentación y Flujo de Contribución
+## Bucle Dual de Evaluaciones
 
-* **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md):** Guía de usuario completa en inglés (resumen ejecutivo del flujo y cuándo usar cada carril/skill + referencia extensiva paso a paso).
-* **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md):** Fuente de verdad única para cualquier paso del desarrollo (13 brechas auditadas `B1–B13` cerradas, contratos CLI y Zod estrictos, defensa en 3 capas, roadmap real y protocolo operativo).
+`unchained` separa dos bucles de evaluación para mantener CI determinista y de **0 tokens**:
+
+* **Loop 1 — Software Tests (bloqueante en PR CI):** `pnpm test`, `pnpm lint`, `pnpm check:arch`, `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict` y `unchained drift`.
+* **Loop 2 — Agent Evals (bajo demanda, no bloqueante):** `evals/agent-evals.yaml` define 6 tareas reproducibles (`T1`–`T6`) con presupuestos de tokens/pasos y `pass@k`, junto con métricas DORA/Lean y poda mensual en [`evals/README.md`](evals/README.md).
+
+---
+
+## Documentación y Contribución
+
+* **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md):** Guía de usuario completa en inglés (resumen ejecutivo del flujo, cuándo usar cada carril/skill y referencia extensiva paso a paso).
+* **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md):** Fuente de verdad viva de arquitectura, principios Lean, contratos CLI y Zod estrictos, defensa en 3 capas y protocolo operativo.
 * **[`AGENTS.md`](AGENTS.md):** Índice operativo raíz (`<150` líneas) con comandos exactos y reglas base para agentes.
-* **[`evals/README.md`](evals/README.md):** Bucle Dual de evaluaciones (Software Tests 100% deterministas en PR CI vs Agent Evals `T1`–`T6` bajo demanda), métricas DORA/Lean y poda mensual.
-* **[`specs-workspace/roadmap.md`](specs-workspace/roadmap.md):** Hoja de ruta activa por horizontes (`now` / `next` / `future`).
+* **[`evals/README.md`](evals/README.md):** Protocolo de Bucle Dual, métricas DORA/Lean y checklist mensual de poda Lean.
+* **[`specs-workspace/roadmap.md`](specs-workspace/roadmap.md):** Hoja de ruta activa por horizontes (`now` / `next` / `future`) y `Open Questions` vigentes.
 * **[`.agents/rules/gherkin-semantics.md`](.agents/rules/gherkin-semantics.md):** Reglas semánticas BDD Capa 2 (`<80` líneas) cargadas por divulgación progresiva.
 * **[`.agents/rules/git-branch-workflow.md`](.agents/rules/git-branch-workflow.md):** Política obligatoria de ramas dedicadas (`feat/<slug>`, `fix/<slug>`, `hotfix/<slug>`, `chore/<slug>`).
 

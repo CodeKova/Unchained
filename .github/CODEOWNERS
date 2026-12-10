@@ -1,7 +1,7 @@
 # Proteger configuraciones de hooks, invariantes y pinning de skills
-/.claude/ @tu-usuario-github
-/.cursor/ @tu-usuario-github
-/.codex/ @tu-usuario-github
-/.github/hooks/ @tu-usuario-github
-/.agents/skills-lock.json @tu-usuario-github
-/.unchained/invariants.yaml @tu-usuario-github
+/.claude/ @CodeKova
+/.cursor/ @CodeKova
+/.codex/ @CodeKova
+/.github/hooks/ @CodeKova
+/.agents/skills-lock.json @CodeKova
+/.unchained/invariants.yaml @CodeKova

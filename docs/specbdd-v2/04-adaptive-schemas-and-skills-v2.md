@@ -1,22 +1,20 @@
-# Contratos Adaptativos y Skill de Entrevista (`specbdd` v2.0)
+# Contratos Adaptativos y Skill de Entrevista (`unchained` v2.0)
 
-Este documento reúne los esquemas canónicos de `.specbdd/` y la *skill* `spec-interview/SKILL.md`. También se incluyen como archivos individuales listos para usar dentro de este mismo paquete ZIP.
+Este documento reúne los esquemas canónicos de `.unchained/` (alineados con los contratos Zod estrictos en `src/core/` y `SOURCE_OF_TRUTH.md`) y la *skill* `spec-interview/SKILL.md`.
 
-## 1. `.specbdd/project-profile.yaml`
+## 1. `.unchained/project-profile.yaml`
 ```yaml
 schema_version: "2.0"
 project:
-  name: "specbdd"
+  name: "unchained"
   repo_type: "greenfield" # greenfield | brownfield
   worktree_isolation: true
 
 bdd:
-  mode: "hybrid" # hybrid (.feature ejecutables en Nivel 3) | light (tests nativos trazados)
+  mode: "hybrid" # hybrid | bdd | spec
   gherkin_keywords_language: "en" # Defecto "en"; configurable ("es", etc.) para Three Amigos no técnicos
   domain_language: "es"
   allowed_technical_loanwords: ["AST", "CLI", "SHA-256", "worktree", "JSON", "YAML", "hook", "diff"]
-  max_ui_e2e_ratio_pct: 10
-  preconditions_via_ui_forbidden: true
   near_duplicate_step_threshold: 0.85
   ubiquitous_glossary:
     - term: "Especificación Viva"
@@ -25,27 +23,23 @@ bdd:
       definition: "Fusión por rangos de líneas asistida por AST que preserva comentarios y aborta ante solapamientos."
 
 testing:
-  unit_runner: "pnpm vitest run"
-  acceptance_runner: "pnpm vitest run test/e2e"
-  step_catalog_command: "node bin/specbdd.js steps --format json"
-  unused_steps_command: "node bin/specbdd.js steps --unused --format json"
-  mutation_command: "pnpm stryker run --incremental"
+  step_catalog_command: "node bin/unchained.js steps --format json"
+  unused_steps_command: "node bin/unchained.js steps --unused --format json"
   step_definitions_globs:
     - "test/steps/**/*.ts"
     - "test/fixtures/**/*.ts"
 
-agents:
-  enabled: ["antigravity", "claude-code", "cursor", "codex", "copilot"]
-  windows_flat_copies: true
+governance:
+  invariants_path: ".unchained/invariants.yaml"
+  invariants_baseline_path: ".unchained/invariants-baseline.json"
+  skills_registry_path: ".unchained/skills-registry.yaml"
+  skills_lock_path: ".agents/skills-lock.json"
+  hooks_path: ".unchained/hooks.yaml"
 ```
 
-## 2. `.specbdd/invariants.yaml`
+## 2. `.unchained/invariants.yaml`
 ```yaml
 schema_version: "2.0"
-enforcement: "blocking"
-baseline_ratchet:
-  enabled: true
-  baseline_file: ".specbdd/invariants-baseline.json"
 
 locked_paths_during_apply:
   - "specs-workspace/specs/**"
@@ -53,7 +47,7 @@ locked_paths_during_apply:
   - "**/*.feature"
   - "test/steps/**"
   - "test/fixtures/**"
-  - ".specbdd/invariants.yaml"
+  - ".unchained/invariants.yaml"
   - ".claude/**"
   - ".cursor/**"
   - ".codex/**"
@@ -65,22 +59,26 @@ tamper_detection:
   forbid_mocking_third_party_owners: true
   max_mock_to_assertion_ratio: 0.5
 
-fitness_functions:
-  - id: "INV-ARCH-01"
-    category: "architecture"
-    description: "src/core/ no puede importar módulos de src/cli/."
+invariants:
+  - id: "inv-arch-01"
+    description: "src/core/ no puede importar módulos de src/cli/ ni tener ciclos."
     command: "pnpm check:arch"
-  - id: "INV-LINT-01"
-    category: "quality"
+    mode: "binary"
+    timeout_ms: 30000
+    enabled: true
+  - id: "inv-lint-01"
     description: "TypeScript estricto y ESLint sin errores."
     command: "pnpm lint"
+    mode: "binary"
+    timeout_ms: 30000
+    enabled: true
 ```
 
-## 3. `.specbdd/project-guidelines.md`
+## 3. `.unchained/project-guidelines.md`
 ```markdown
 # Project Guidelines (Consultivo — No Bloqueante)
 
-Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/spec-apply` y la evaluación consultiva de `/spec-verify`. Todo axioma no negociable pertenece a `.specbdd/invariants.yaml`.
+Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/spec-apply` y la evaluación consultiva de `/spec-verify`. Todo axioma no negociable pertenece a `.unchained/invariants.yaml`.
 
 ## Prefer
 - Preferir composición de módulos pequeños y funciones puras para lógica de negocio frente a jerarquías de herencia.
@@ -92,39 +90,23 @@ Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/s
 - Evitar incorporar nuevas dependencias npm cuando el problema se resuelve en <40 líneas claras de código estándar.
 
 ## Context-Dependent
-- Optimización de rendimiento con caché en disco: aplicar solo si `specbdd lint --corpus` supera los 2 segundos en 100 archivos.
+- Optimización de rendimiento con caché en disco: aplicar solo si `unchained lint --corpus` supera los 2 segundos en 100 archivos.
 - División en un nuevo sub-módulo: justificar en `design.md` cuando existan al menos dos consumidores reales.
 ```
 
-## 4. `.specbdd/hooks.yaml`
+## 4. `.unchained/hooks.yaml`
 ```yaml
 schema_version: "2.0"
-# Compilado una sola vez vía `specbdd sync` hacia adaptadores estáticos por agente.
+# Compilado una sola vez vía `unchained sync` hacia adaptadores estáticos por agente.
 # NUNCA modificar archivos de hooks durante una sesión activa.
-
-pre_tool_use:
-  - id: "specbdd-apply-write-guard"
-    description: "Bloquea escritura sobre oráculo, step definitions y hooks mientras .specbdd/.apply-lock.json esté activo."
-    matchers:
-      claude: "Edit|Write|MultiEdit|Bash"
-      cursor: "Write|Delete"
-      codex: "apply_patch|Bash"
-      copilot: "create|edit|str_replace_editor|apply_patch|bash|powershell"
-    command: "specbdd guard-hook --mode apply-lock"
-    timeout_seconds: 5
-    fail_closed: true
-
-lifecycle_gates:
-  pre_propose:
-    - "specbdd steps --format json"
-  pre_archive:
-    - "specbdd tamper-check --strict"
-    - "specbdd check-invariants"
-    - "specbdd lint --corpus --strict"
-  ci_pull_request:
-    - "specbdd drift --allow-hotfix-grace-hours 24"
-    - "specbdd tamper-check --strict"
-    - "specbdd check-invariants"
+targets:
+  - "claude"
+  - "cursor"
+  - "codex"
+  - "copilot"
+guard_command: "unchained guard-hook --mode apply-lock"
+events:
+  - "PreToolUse"
 ```
 
 ## 5. `.agents/skills/spec-interview/SKILL.md`
@@ -143,7 +125,7 @@ disable-model-invocation: false
 - **Omitir** en cambios Nivel 1 o cuando todas las decisiones materiales ya estén resueltas con evidencia verificable en el repositorio.
 
 ## Reglas Obligatorias
-1. **No-redundancia:** Antes de preguntar, inspecciona código, `project-profile.yaml`, `invariants.yaml`, `specs-workspace/specs/` y la salida de `specbdd steps`. Prohibido preguntar hechos inferibles del repositorio.
+1. **No-redundancia:** Antes de preguntar, inspecciona código, `project-profile.yaml`, `invariants.yaml`, `specs-workspace/specs/` y la salida de `unchained steps`. Prohibido preguntar hechos inferibles del repositorio.
 2. **Una tabla única por ronda, máximo 5 preguntas:** Si quedan más de 5 incógnitas abiertas, selecciona estrictamente el Top 5 por `(Impacto × Incertidumbre)` balanceando categorías críticas (seguridad, contratos de borde, modelado de datos, UX/comportamiento, cumplimiento y estrategia de pruebas).
 3. **Exactamente 3 opciones mutuamente excluyentes (`A`, `B`, `C`):**
    - **Opción A (Más recomendada):** Alineada con `invariants.yaml`, menor riesgo de retrabajo y simplicidad Lean.

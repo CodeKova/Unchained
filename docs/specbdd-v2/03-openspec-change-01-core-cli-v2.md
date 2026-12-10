@@ -5,21 +5,21 @@
 # Proposal: `core-cli-gherkin-linter-and-step-catalog`
 
 ## Why
-Validar reglas sintácticas de Gherkin mediante *prompts* largos degrada el desempeño de los agentes (*context rot*), y limitar el análisis a archivos individuales permite la proliferación de pasos duplicados o parafraseados (80.2% en suites BDD públicas) que deriva en *step definitions* inconsistentes. Se requiere un CLI propio en TypeScript (`specbdd`) con un linter AST determinista de 0 tokens (`@cucumber/gherkin`) que valide sintaxis local, higiene de corpus y exporte el catálogo de pasos existente antes de formular nuevos escenarios.
+Validar reglas sintácticas de Gherkin mediante *prompts* largos degrada el desempeño de los agentes (*context rot*), y limitar el análisis a archivos individuales permite la proliferación de pasos duplicados o parafraseados (80.2% en suites BDD públicas) que deriva en *step definitions* inconsistentes. Se requiere un CLI propio en TypeScript (`unchained`) con un linter AST determinista de 0 tokens (`@cucumber/gherkin`) que valide sintaxis local, higiene de corpus y exporte el catálogo de pasos existente antes de formular nuevos escenarios.
 
 ## What Changes
-1. Inicializar el paquete CLI `specbdd` (Node.js >=22, TypeScript estricto) con resolución de raíz consciente de `git worktree` y los comandos `init`, `lint` (local y `--corpus`), `steps` (`--unused`) y `status` (con salida estándar y `--format json`).
+1. Inicializar el paquete CLI `unchained` (Node.js >=22, TypeScript estricto) con resolución de raíz consciente de `git worktree` y los comandos `init`, `lint` (local y `--corpus`), `steps` (`--unused`) y `status` (con salida estándar y `--format json`).
 2. Implementar el motor de parseo sobre `@cucumber/gherkin` + `@cucumber/messages` reteniendo ubicaciones exactas de líneas (*spans*) y bloques de comentarios adjuntos y desacoplados para habilitar el empalme quirúrgico del Cambio 2.
 3. Implementar reglas deterministas Capa 1A (incluyendo `no-feature-background-with-rules` y política de idioma de keywords `"en"` por defecto configurable en `project-profile.yaml`) y Capa 1B de corpus (duplicados exactos BLAKE2b, casi-duplicados Levenshtein, prohibición de conjunciones dobles y alerta anti-*code-mixing* intra-paso).
 
 ## Non-goals (Exclusiones Explícitas)
-* No se implementa aún el motor de archivado/empalme quirúrgico ni `specbdd drift` (Cambio 2).
-* No se implementa aún `specbdd sync`, `check-invariants`, *hooks* estáticos ni `tamper-check` (Cambios 3 y 4).
+* No se implementa aún el motor de archivado/empalme quirúrgico ni `unchained drift` (Cambio 2).
+* No se implementa aún `unchained sync`, `check-invariants`, *hooks* estáticos ni `tamper-check` (Cambios 3 y 4).
 * No se ejecuta evaluación semántica por LLM (abstracción de dominio o revisión consultiva de *guidelines*); este cambio cubre únicamente reglas deterministas de 0 tokens.
 
 ## Falsified by (Criterios de Invalidación)
 * El parser falla sobre archivos Gherkin 6 válidos con `Rule`, `Scenario Outline`, `DataTable`, `DocString`, comentarios adjuntos/sueltos o cabecera `# language: es` cuando el perfil la autoriza.
-* `specbdd lint --corpus` supera 2 segundos al validar y detectar duplicados sobre 100 archivos `.feature` (~1.000 pasos).
+* `unchained lint --corpus` supera 2 segundos al validar y detectar duplicados sobre 100 archivos `.feature` (~1.000 pasos).
 * El CLI resuelve rutas hacia el árbol principal en lugar del `git worktree` activo.
 * El CLI tiene cualquier dependencia en tiempo de ejecución sobre OpenSpec.
 
@@ -53,28 +53,28 @@ Validar reglas sintácticas de Gherkin mediante *prompts* largos degrada el dese
 | **1B — Corpus** | `no-conjunction-step-overload` | Señala pasos con conjunción compuesta que bloquean la reutilización. |
 | **1B — Corpus** | `domain-language-consistency` | Alerta mezcla de idiomas intra-paso fuera de `allowed_technical_loanwords` y el glosario en `project-profile.yaml`. |
 
-## Exportador `specbdd steps`
+## Exportador `unchained steps`
 Extrae los pasos canónicos presentes en `specs-workspace/specs/**/*.feature` ordenados por frecuencia y puede encadenar el comando nativo configurado en `project-profile.yaml` (`step_catalog_command` / `unused_steps_command`, ej. `bddgen export --unused-steps`) cuando se invoca con `--unused`.
 
 ---
 
 # Tasks: `core-cli-gherkin-linter-and-step-catalog`
 
-* [ ] **1.1** Configurar proyecto TypeScript estricto (`package.json` con `engines.node >= 22`, `tsconfig.json`, `vitest.config.ts`, `.dependency-cruiser.cjs`, binario `bin/specbdd.js`) y utilidad `resolveWorkspaceRoot()` compatible con `git worktree`.
-  * `Verify: pnpm build && node bin/specbdd.js --version && pnpm vitest run test/workspace-root.test.ts`
+* [ ] **1.1** Configurar proyecto TypeScript estricto (`package.json` con `engines.node >= 22`, `tsconfig.json`, `vitest.config.ts`, `.dependency-cruiser.cjs`, binario `bin/unchained.js`) y utilidad `resolveWorkspaceRoot()` compatible con `git worktree`.
+  * `Verify: pnpm build && node bin/unchained.js --version && pnpm vitest run test/workspace-root.test.ts`
 * [ ] **1.2** Implementar parser wrapper sobre `@cucumber/gherkin` + `@cucumber/messages` devolviendo AST, líneas crudas, *spans* de nodos y comentarios adjuntos/desacoplados.
   * `Verify: pnpm vitest run test/parser.test.ts`
 * [ ] **1.3** Implementar reglas Capa 1A de formato e idioma configurable (`single-feature-per-file`, `kebab-case-filename`, `configured-keywords-language` con `"en"` por defecto, `indentation-2-spaces`, `max-line-length`, `no-blank-lines-between-steps`).
   * `Verify: pnpm vitest run test/lint-format.test.ts`
 * [ ] **1.4** Implementar reglas Capa 1A estructurales de comportamiento (`strict-gwt-order`, `max-steps-per-scenario`, prohibición de `Or`, `no-feature-background-with-rules`).
   * `Verify: pnpm vitest run test/lint-structure.test.ts`
-* [ ] **1.5** Implementar analizador Capa 1B de corpus (`duplicate-and-near-duplicate-steps` con BLAKE2b + Levenshtein, `no-conjunction-step-overload`, `domain-language-consistency`) y el exportador `specbdd steps [--unused]`.
+* [ ] **1.5** Implementar analizador Capa 1B de corpus (`duplicate-and-near-duplicate-steps` con BLAKE2b + Levenshtein, `no-conjunction-step-overload`, `domain-language-consistency`) y el exportador `unchained steps [--unused]`.
   * `Verify: pnpm vitest run test/lint-corpus-and-steps.test.ts`
-* [ ] **1.6** Ensamblar comandos CLI (`specbdd init`, `specbdd lint <path> [--corpus] [--format json]`, `specbdd steps [--unused] [--format json]`, `specbdd status [--format json]`) y prueba de rendimiento sobre 100 archivos `.feature`.
+* [ ] **1.6** Ensamblar comandos CLI (`unchained init`, `unchained lint <path> [--corpus] [--format json]`, `unchained steps [--unused] [--format json]`, `unchained status [--format json]`) y prueba de rendimiento sobre 100 archivos `.feature`.
   * `Verify: pnpm vitest run test/cli.e2e.test.ts && pnpm check:arch`
 
 ## Must-Be-True (Verificación hacia atrás anti-finalizaciones fantasma)
-1. Existe el binario compilado `bin/specbdd.js` ejecutable fuera del entorno de desarrollo sin depender de OpenSpec ni de `ts-node`.
-2. Una prueba E2E dentro de un `git worktree` temporal real confirma que `specbdd status` y `specbdd lint` operan exclusivamente sobre el *worktree* activo y no sobre el árbol principal.
-3. Un archivo `.feature` con `Feature Background` + `Rule` retorna código de salida `1` y regla `no-feature-background-with-rules` en JSON; dos pasos parafraseados en archivos distintos aparecen agrupados en `specbdd lint --corpus --format json`.
+1. Existe el binario compilado `bin/unchained.js` ejecutable fuera del entorno de desarrollo sin depender de OpenSpec ni de `ts-node`.
+2. Una prueba E2E dentro de un `git worktree` temporal real confirma que `unchained status` y `unchained lint` operan exclusivamente sobre el *worktree* activo y no sobre el árbol principal.
+3. Un archivo `.feature` con `Feature Background` + `Rule` retorna código de salida `1` y regla `no-feature-background-with-rules` en JSON; dos pasos parafraseados en archivos distintos aparecen agrupados en `unchained lint --corpus --format json`.
 4. Ningún archivo bajo `src/core/` importa módulos de `src/cli/` (validado por `dependency-cruiser`).

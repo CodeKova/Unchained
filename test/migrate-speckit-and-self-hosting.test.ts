@@ -20,6 +20,7 @@ const CANONICAL_FEATURES = [
   'dual-governance-and-sync.feature',
   'anti-tamper-defense.feature',
   'workflow-skills-and-migration.feature',
+  'contextual-skill-resolver.feature',
 ] as const;
 
 const tempDirs: string[] = [];
@@ -188,7 +189,7 @@ describe('migrate-speckit-and-self-hosting', () => {
     }
   });
 
-  it('hosts 5 consolidated canonical living specs passing corpus lint alongside roadmap.md', () => {
+  it('hosts 6 consolidated canonical living specs passing corpus lint alongside roadmap.md', () => {
     const specsDir = path.join(REPO_ROOT, 'specs-workspace', 'specs');
     expect(fs.existsSync(specsDir)).toBe(true);
     expect(fs.existsSync(path.join(REPO_ROOT, 'specs-workspace', 'roadmap.md'))).toBe(true);

@@ -39,7 +39,7 @@ Unchained/
 │   ├── cli/
 │   │   ├── bin.ts                       # Wrapper de ejecución CLI
 │   │   ├── index.ts                     # Re-exportación de runCli
-│   │   └── main.ts                      # Parser de flags + despacho de 13 subcomandos
+│   │   └── main.ts                      # Parser de flags + despacho de 14 subcomandos
 │   └── core/                            # Lógica pura — PROHIBIDO importar src/cli/ (INV-ARCH-01)
 │       ├── index.ts                     # Barrel público + UNCHAINED_VERSION
 │       ├── workspace.ts                 # Resolución worktree-aware (git rev-parse --show-toplevel)
@@ -60,6 +60,7 @@ Unchained/
 │       ├── governance-schemas.ts        # Schemas estrictos: invariants, baseline, skills, lock, hooks
 │       ├── invariants.ts                # Ejecutor binary/metric con baseline-then-ratchet monotónico
 │       ├── skill-compiler.ts            # Compilador idempotente + verificación SHA-256 + anti-frontmatter hooks
+│       ├── skill-resolver.ts            # Resolución contextual determinista de skills por fase (opt-in inject_in)
 │       ├── hook-adapters.ts             # Generador estático Claude/Cursor/Codex/Copilot + Windows cmd /c
 │       ├── sync.ts                      # Orquestador de unchained sync
 │       ├── apply-lock.ts                # Snapshot SHA-256 en .unchained/.apply-lock.json
@@ -134,6 +135,7 @@ Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()
 | `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Construye grafo inverso de imports TS/JS y fusiona `delta.yaml` `impact_map` + tags `@sc-...` (`impact.ts`) |
 | `unchained tamper-check` | `[--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text\|json]` | Verifica integridad contra `.apply-lock.json` y `git diff`, bloquea borrado/relajación de aserciones y analiza AST TS/JS (`tamper-check.ts`) |
 | `unchained next` | `[--change <id>] [--base <ref>] [--format text\|json]` | Emite *handoff* factual copiable (`next_skill` sin comillas en línea 1 en `--format text`, esquema `HandoffSchema` v1.0 en JSON); acotado a `spec-propose` y `spec-apply` (`handoff.ts`) |
+| `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resuelve *skills* contextuales por fase con compuerta *opt-in* `inject_in`, precedencia `paths > tags > keywords > inject_in`, divulgación progresiva y fallo cerrado `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
 
 ### 4.2 Calidad Gherkin en 3 Capas
 * **Capa 1A — Formato y Estructura Local (`unchained lint`, 0 tokens):**
@@ -224,7 +226,7 @@ events: ["PreToolUse"]
 ```
 
 **4. `.unchained/skills-registry.yaml` (`SkillsRegistrySchema`) y `.agents/skills-lock.json` (`SkillsLockSchema`):**
-* `skills-registry.yaml`: `schema_version?`, `skills[]` con `{ name, source, disable_model_invocation, tags?, paths?, keywords? }`.
+* `skills-registry.yaml`: `schema_version?`, `max_skills_per_phase?` (entero positivo, defecto `5`), `skills[]` con `{ name, source, disable_model_invocation, tags?, paths?, keywords?, inject_in? }` donde `inject_in` acepta las 8 fases (`spec-explore`, `spec-propose`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-reconcile`, `spec-interview`, `spec-roadmap`) y `"*"`.
 * `skills-lock.json`: `{ "lockfileVersion": 2, "skills": { "<name>": { "sha256": "<64-hex>", "source?": "..." } } }`.
 
 **5. `specs-workspace/changes/<change-id>/delta.yaml` (`DeltaManifestSchema` en `src/core/delta.ts`):**

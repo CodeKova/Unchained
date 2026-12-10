@@ -19,11 +19,13 @@ import {
   loadProjectProfile,
   parseFeatureFile,
   removeApplyLock,
+  resolveContextualSkills,
   resolveProtectedGlobs,
   resolveStepCatalog,
   runGuardHookFromStdin,
   runTamperCheck,
   SkillCompileError,
+  SkillResolveError,
   syncWorkspace,
   UNCHAINED_VERSION,
 } from '../core/index.js';
@@ -97,7 +99,11 @@ interface ParsedFlags {
   head?: string;
   changeId?: string;
   mode?: string;
+  phase?: string;
+  limit?: string;
   files: string[];
+  tags: string[];
+  keywords: string[];
   sourcePrefixes: string[];
   error?: string;
 }
@@ -139,7 +145,11 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let head: string | undefined;
   let changeId: string | undefined;
   let mode: string | undefined;
+  let phase: string | undefined;
+  let limit: string | undefined;
   const files: string[] = [];
+  const tags: string[] = [];
+  const keywords: string[] = [];
   const sourcePrefixes: string[] = [];
 
   const fail = (error: string): ParsedFlags => ({
@@ -153,6 +163,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     requireLock,
     strict,
     files,
+    tags,
+    keywords,
     sourcePrefixes,
     error,
   });
@@ -188,6 +200,78 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       }
       mode = parsed.value;
       i = parsed.nextIndex;
+    } else if (arg === '--phase' || arg.startsWith('--phase=')) {
+      const parsed = readFlagValue(args, i, '--phase');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --phase');
+      }
+      phase = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--limit' || arg.startsWith('--limit=')) {
+      const parsed = readFlagValue(args, i, '--limit');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --limit');
+      }
+      limit = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--tags') {
+      let consumed = 0;
+      while (i + 1 < args.length) {
+        const next = args[i + 1];
+        if (next === undefined || next.startsWith('-')) {
+          break;
+        }
+        for (const part of next.split(',')) {
+          const trimmed = part.trim();
+          if (trimmed.length > 0) {
+            tags.push(trimmed);
+          }
+        }
+        i += 1;
+        consumed += 1;
+      }
+      if (consumed === 0) {
+        return fail('Missing value for --tags');
+      }
+    } else if (arg.startsWith('--tags=')) {
+      const raw = arg.slice('--tags='.length);
+      const parts = raw
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0);
+      if (parts.length === 0) {
+        return fail('Missing value for --tags');
+      }
+      tags.push(...parts);
+    } else if (arg === '--keywords') {
+      let consumed = 0;
+      while (i + 1 < args.length) {
+        const next = args[i + 1];
+        if (next === undefined || next.startsWith('-')) {
+          break;
+        }
+        for (const part of next.split(',')) {
+          const trimmed = part.trim();
+          if (trimmed.length > 0) {
+            keywords.push(trimmed);
+          }
+        }
+        i += 1;
+        consumed += 1;
+      }
+      if (consumed === 0) {
+        return fail('Missing value for --keywords');
+      }
+    } else if (arg.startsWith('--keywords=')) {
+      const raw = arg.slice('--keywords='.length);
+      const parts = raw
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0);
+      if (parts.length === 0) {
+        return fail('Missing value for --keywords');
+      }
+      keywords.push(...parts);
     } else if (arg === '--files') {
       let consumed = 0;
       while (i + 1 < args.length) {
@@ -288,6 +372,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     requireLock,
     strict,
     files,
+    tags,
+    keywords,
     sourcePrefixes,
   };
   if (platform !== undefined) result.platform = platform;
@@ -296,6 +382,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   if (head !== undefined) result.head = head;
   if (changeId !== undefined) result.changeId = changeId;
   if (mode !== undefined) result.mode = mode;
+  if (phase !== undefined) result.phase = phase;
+  if (limit !== undefined) result.limit = limit;
   return result;
 }
 
@@ -317,6 +405,7 @@ function printHelp(): void {
     '  unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]',
     '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
     '  unchained next [--change <id>] [--base <ref>] [--format text|json]',
+    '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -921,6 +1010,111 @@ function handleNext(parsed: ParsedFlags): number {
   return result.phase === 'blocked' ? 1 : 0;
 }
 
+function emitResolveSkillsError(
+  format: 'text' | 'json',
+  exitCode: 1 | 2,
+  code: string,
+  message: string,
+  details?: string[],
+): number {
+  if (format === 'json') {
+    const payload: Record<string, unknown> = {
+      ok: false,
+      exitCode,
+      code,
+      errorMessage: message,
+    };
+    if (details !== undefined) {
+      payload.details = details;
+    }
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else {
+    process.stderr.write(`[${code}] ${message}\n`);
+  }
+  return exitCode;
+}
+
+function handleResolveSkills(parsed: ParsedFlags): number {
+  if (parsed.positional.length > 0) {
+    return emitResolveSkillsError(
+      parsed.format,
+      2,
+      'INVALID_ARGS',
+      `Unexpected positional arguments for "resolve-skills": ${parsed.positional.join(', ')}`,
+    );
+  }
+  if (parsed.phase === undefined) {
+    return emitResolveSkillsError(
+      parsed.format,
+      2,
+      'MISSING_PHASE',
+      'Missing required --phase flag for "resolve-skills".',
+    );
+  }
+
+  let parsedLimit: number | undefined;
+  if (parsed.limit !== undefined) {
+    const num = Number(parsed.limit);
+    if (!Number.isInteger(num) || num <= 0) {
+      return emitResolveSkillsError(
+        parsed.format,
+        2,
+        'INVALID_LIMIT',
+        `Invalid --limit value "${parsed.limit}". Expected a positive integer.`,
+      );
+    }
+    parsedLimit = num;
+  }
+
+  const info = inspectWorkspace();
+  const options: {
+    workspaceRoot: string;
+    phase: string;
+    changeId?: string;
+    files?: string[];
+    tags?: string[];
+    keywords?: string[];
+    baseRef?: string;
+    limit?: number;
+  } = {
+    workspaceRoot: info.root,
+    phase: parsed.phase,
+  };
+  if (parsed.changeId !== undefined) options.changeId = parsed.changeId;
+  if (parsed.files.length > 0) options.files = parsed.files;
+  if (parsed.tags.length > 0) options.tags = parsed.tags;
+  if (parsed.keywords.length > 0) options.keywords = parsed.keywords;
+  if (parsed.base !== undefined) options.baseRef = parsed.base;
+  if (parsedLimit !== undefined) options.limit = parsedLimit;
+
+  try {
+    const result = resolveContextualSkills(options);
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    } else {
+      process.stdout.write(`Phase: ${result.phase} (limit ${String(result.limit)})\n`);
+      if (result.skills.length === 0) {
+        process.stdout.write(`No contextual skills matched phase "${result.phase}".\n`);
+      } else {
+        for (const skill of result.skills) {
+          process.stdout.write(
+            `  - ${skill.name} [score ${String(skill.score)}] -> ${skill.compiled_path} (reasons: ${skill.reasons.join(', ')})\n`,
+          );
+        }
+      }
+      if (result.truncated) {
+        process.stdout.write(`Truncated: omitted ${result.omitted.join(', ')}\n`);
+      }
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof SkillResolveError) {
+      return emitResolveSkillsError(parsed.format, err.exitCode, err.code, err.message, err.details);
+    }
+    throw err;
+  }
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -971,6 +1165,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return await handleTamperCheck(parsed);
       case 'next':
         return handleNext(parsed);
+      case 'resolve-skills':
+        return handleResolveSkills(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:

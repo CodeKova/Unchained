@@ -172,6 +172,7 @@ node ./bin/unchained.js tamper-check --strict && node ./bin/unchained.js check-i
 node ./bin/unchained.js archive <change-id> [--dry-run]
 node ./bin/unchained.js drift [--format json]
 node ./bin/unchained.js sync [--dry-run]
+node ./bin/unchained.js resolve-skills --phase <phase> [--change <id>] [--format json]
 ```
 
 Full 14-command reference and flags: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).

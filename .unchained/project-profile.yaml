@@ -1,6 +1,6 @@
 schema_version: "2.0"
 project:
-  name: "specbdd"
+  name: "unchained"
   repo_type: "greenfield" # greenfield | brownfield
   worktree_isolation: true
 
@@ -21,8 +21,8 @@ bdd:
 testing:
   unit_runner: "pnpm vitest run"
   acceptance_runner: "pnpm vitest run test/e2e"
-  step_catalog_command: "node bin/specbdd.js steps --format json"
-  unused_steps_command: "node bin/specbdd.js steps --unused --format json"
+  step_catalog_command: "node bin/unchained.js steps --format json"
+  unused_steps_command: "node bin/unchained.js steps --unused --format json"
   mutation_command: "pnpm stryker run --incremental"
   step_definitions_globs:
     - "test/steps/**/*.ts"

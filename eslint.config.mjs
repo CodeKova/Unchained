@@ -8,7 +8,7 @@ export default tseslint.config(
       'node_modules/**',
       'coverage/**',
       '.agents/**',
-      '.specbdd/**',
+      '.unchained/**',
       'openspec/**',
       'docs/**',
     ],

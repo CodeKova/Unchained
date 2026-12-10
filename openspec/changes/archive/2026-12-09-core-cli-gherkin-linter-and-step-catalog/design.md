@@ -23,5 +23,5 @@
 | **1B — Corpus** | `no-conjunction-step-overload` | Señala pasos con conjunción compuesta que bloquean la reutilización. |
 | **1B — Corpus** | `domain-language-consistency` | Alerta mezcla de idiomas intra-paso fuera de `allowed_technical_loanwords` y el glosario en `project-profile.yaml`. |
 
-## Exportador `specbdd steps`
+## Exportador `unchained steps`
 Extrae los pasos canónicos presentes en `specs-workspace/specs/**/*.feature` ordenados por frecuencia y puede encadenar el comando nativo configurado en `project-profile.yaml` (`step_catalog_command` / `unused_steps_command`, ej. `bddgen export --unused-steps`) cuando se invoca con `--unused`.

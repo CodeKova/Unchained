@@ -2,7 +2,7 @@ schema_version: "2.0"
 enforcement: "blocking"
 baseline_ratchet:
   enabled: true
-  baseline_file: ".specbdd/invariants-baseline.json"
+  baseline_file: ".unchained/invariants-baseline.json"
 
 locked_paths_during_apply:
   - "specs-workspace/specs/**"
@@ -10,7 +10,7 @@ locked_paths_during_apply:
   - "**/*.feature"
   - "test/steps/**"
   - "test/fixtures/**"
-  - ".specbdd/invariants.yaml"
+  - ".unchained/invariants.yaml"
   - ".claude/**"
   - ".cursor/**"
   - ".codex/**"

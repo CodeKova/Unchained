@@ -12,7 +12,7 @@ disable-model-invocation: false
 - **Omitir** en cambios Nivel 1 o cuando todas las decisiones materiales ya estén resueltas con evidencia verificable en el repositorio.
 
 ## Reglas Obligatorias
-1. **No-redundancia:** Antes de preguntar, inspecciona código, `project-profile.yaml`, `invariants.yaml`, `specs-workspace/specs/` y la salida de `specbdd steps`. Prohibido preguntar hechos inferibles del repositorio.
+1. **No-redundancia:** Antes de preguntar, inspecciona código, `project-profile.yaml`, `invariants.yaml`, `specs-workspace/specs/` y la salida de `unchained steps`. Prohibido preguntar hechos inferibles del repositorio.
 2. **Una tabla única por ronda, máximo 5 preguntas:** Si quedan más de 5 incógnitas abiertas, selecciona estrictamente el Top 5 por `(Impacto × Incertidumbre)` balanceando categorías críticas (seguridad, contratos de borde, modelado de datos, UX/comportamiento, cumplimiento y estrategia de pruebas).
 3. **Exactamente 3 opciones mutuamente excluyentes (`A`, `B`, `C`):**
    - **Opción A (Más recomendada):** Alineada con `invariants.yaml`, menor riesgo de retrabajo y simplicidad Lean.

@@ -1,0 +1,234 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
+
+function runBin(args: string[], cwd: string): { status: number | null; stdout: string; stderr: string } {
+  const res = spawnSync(process.execPath, [BIN_PATH, ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+  return {
+    status: res.status,
+    stdout: res.stdout,
+    stderr: res.stderr,
+  };
+}
+
+function git(args: string[], cwd: string): void {
+  execFileSync('git', args, { cwd, stdio: 'ignore' });
+}
+
+describe('unchained CLI E2E', () => {
+  it('initializes workspace with init --format json and reports status', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-init-'));
+    try {
+      const initRes = runBin(['init', '--format', 'json'], tmpDir);
+      expect(initRes.status).toBe(0);
+      const initJson = JSON.parse(initRes.stdout) as { root: string; created: string[] };
+      expect(initJson.root).toBe(fs.realpathSync.native(tmpDir));
+      expect(initJson.created).toContain(path.join('.unchained', 'project-profile.yaml'));
+
+      const statusRes = runBin(['status', '--format', 'json'], tmpDir);
+      expect(statusRes.status).toBe(0);
+      const statusJson = JSON.parse(statusRes.stdout) as {
+        root: string;
+        hasProfile: boolean;
+        featureFileCount: number;
+      };
+      expect(statusJson.root).toBe(fs.realpathSync.native(tmpDir));
+      expect(statusJson.hasProfile).toBe(true);
+      expect(statusJson.featureFileCount).toBe(0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 and reports no-feature-background-with-rules in JSON', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-bg-rule-'));
+    try {
+      const featureFile = path.join(tmpDir, 'billing-rules.feature');
+      fs.writeFileSync(
+        featureFile,
+        [
+          'Feature: Billing rules',
+          '  Background:',
+          '    Given an active tenant',
+          '  Rule: Monthly billing',
+          '    Scenario: Generate invoice',
+          '      When billing runs',
+          '      Then an invoice is created',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const res = runBin(['lint', featureFile, '--format', 'json'], tmpDir);
+      expect(res.status).toBe(1);
+      const json = JSON.parse(res.stdout) as {
+        errorCount: number;
+        violations: Array<{ rule: string }>;
+      };
+      expect(json.errorCount).toBeGreaterThanOrEqual(1);
+      expect(json.violations.some((v) => v.rule === 'no-feature-background-with-rules')).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('groups near-duplicate steps across files in corpus mode and exports steps catalog', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-corpus-'));
+    try {
+      const areaA = path.join(tmpDir, 'specs-workspace', 'specs', 'orders');
+      const areaB = path.join(tmpDir, 'specs-workspace', 'specs', 'billing');
+      fs.mkdirSync(areaA, { recursive: true });
+      fs.mkdirSync(areaB, { recursive: true });
+
+      fs.writeFileSync(
+        path.join(areaA, 'create-order.feature'),
+        [
+          'Feature: Create order',
+          '  Scenario: Submit order',
+          '    Given an authenticated customer',
+          '    When the customer submits the order',
+          '    Then the order is confirmed',
+        ].join('\n'),
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(areaB, 'create-invoice.feature'),
+        [
+          'Feature: Create invoice',
+          '  Scenario: Generate invoice',
+          '    Given an authenticated customer',
+          '    When the customer submits an order',
+          '    Then the invoice is issued',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const lintRes = runBin(['lint', '--corpus', '--format', 'json'], tmpDir);
+      expect(lintRes.status).toBe(0);
+      const lintJson = JSON.parse(lintRes.stdout) as {
+        corpus: {
+          nearDuplicateGroups: Array<{ steps: Array<{ text: string }> }>;
+        };
+      };
+      expect(lintJson.corpus.nearDuplicateGroups).toHaveLength(1);
+      const groupedTexts = lintJson.corpus.nearDuplicateGroups[0]?.steps.map((s) => s.text) ?? [];
+      expect(groupedTexts).toContain('the customer submits the order');
+      expect(groupedTexts).toContain('the customer submits an order');
+
+      const stepsRes = runBin(['steps', '--unused', '--format', 'json'], tmpDir);
+      expect(stepsRes.status).toBe(0);
+      const stepsJson = JSON.parse(stepsRes.stdout) as {
+        steps: Array<{ text: string; count: number }>;
+        unused: unknown[];
+      };
+      expect(stepsJson.steps[0]).toMatchObject({ text: 'an authenticated customer', count: 2 });
+      expect(Array.isArray(stepsJson.unused)).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('operates against active git worktree root in status and lint', () => {
+    const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-wt-'));
+    const mainRepo = path.join(baseDir, 'main');
+    const worktreeDir = path.join(baseDir, 'worktree');
+    try {
+      fs.mkdirSync(mainRepo, { recursive: true });
+      git(['init'], mainRepo);
+      git(['config', 'user.email', 'test@example.com'], mainRepo);
+      git(['config', 'user.name', 'Test User'], mainRepo);
+      fs.writeFileSync(path.join(mainRepo, 'README.md'), '# main\n', 'utf8');
+      git(['add', 'README.md'], mainRepo);
+      git(['commit', '-m', 'init'], mainRepo);
+      git(['worktree', 'add', '-b', 'feat-wt', worktreeDir], mainRepo);
+
+      const realWorktree = fs.realpathSync.native(worktreeDir);
+      const realMain = fs.realpathSync.native(mainRepo);
+
+      const statusRes = runBin(['status', '--format', 'json'], worktreeDir);
+      expect(statusRes.status).toBe(0);
+      const statusJson = JSON.parse(statusRes.stdout) as { root: string; isGitWorktree: boolean };
+      expect(statusJson.root).toBe(realWorktree);
+      expect(statusJson.root).not.toBe(realMain);
+      expect(statusJson.isGitWorktree).toBe(true);
+
+      const lintRes = runBin(['lint', '--format', 'json'], worktreeDir);
+      expect(lintRes.status).toBe(0);
+      const lintJson = JSON.parse(lintRes.stdout) as { root: string };
+      expect(lintJson.root).toBe(realWorktree);
+    } finally {
+      try {
+        git(['worktree', 'remove', '--force', worktreeDir], mainRepo);
+      } catch {
+        // ignore cleanup errors
+      }
+      fs.rmSync(baseDir, { recursive: true, force: true });
+    }
+  });
+
+  it('returns exit code 2 on unknown command, missing path, or invalid YAML config', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-err-'));
+    try {
+      expect(runBin(['unknown-cmd'], tmpDir).status).toBe(2);
+      expect(runBin(['lint', 'does-not-exist.feature'], tmpDir).status).toBe(2);
+
+      fs.mkdirSync(path.join(tmpDir, '.unchained'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, '.unchained', 'project-profile.yaml'), 'bdd: [unclosed', 'utf8');
+      expect(runBin(['lint', '--format', 'json'], tmpDir).status).toBe(2);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('lints 100 .feature files (~1,000 steps) in --corpus mode within 2000ms', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-perf-'));
+    try {
+      for (let i = 0; i < 100; i += 1) {
+        const idx = String(i).padStart(3, '0');
+        const variantStep =
+          i === 50
+            ? '    When the customer submits an invoice request for batch 000'
+            : `    When the customer submits the invoice request for batch ${idx}`;
+        const content = [
+          `Feature: Batch module ${idx}`,
+          `  Scenario: Process item ${idx} alpha`,
+          `    Given an active account number ${idx}`,
+          `    And a verified balance for ledger ${idx}`,
+          variantStep,
+          `    Then the ledger ${idx} records a pending entry`,
+          `    And an audit event ${idx} is emitted`,
+          `  Scenario: Process item ${idx} beta`,
+          `    Given an archived record ${idx}`,
+          `    And a retention policy ${idx}`,
+          `    When the operator requests restoration for ${idx}`,
+          `    Then the record ${idx} becomes readable`,
+          `    And notification ${idx} is queued`,
+        ].join('\n');
+        fs.writeFileSync(path.join(tmpDir, `batch-module-${idx}.feature`), content, 'utf8');
+      }
+
+      const start = performance.now();
+      const res = runBin(['lint', tmpDir, '--corpus', '--format', 'json'], tmpDir);
+      const elapsedMs = performance.now() - start;
+
+      expect(res.status).toBe(0);
+      expect(elapsedMs).toBeLessThan(2000);
+
+      const json = JSON.parse(res.stdout) as {
+        filesChecked: number;
+        corpus: { totalSteps: number; nearDuplicateGroups: unknown[] };
+      };
+      expect(json.filesChecked).toBe(100);
+      expect(json.corpus.totalSteps).toBe(1000);
+      expect(json.corpus.nearDuplicateGroups.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -1,5 +1,7 @@
-import { SPECBDD_VERSION } from '../core/index.js';
+import { UNCHAINED_VERSION } from '../core/index.js';
 
 export function getCliVersion(): string {
-  return SPECBDD_VERSION;
+  return UNCHAINED_VERSION;
 }
+
+export { runCli } from './main.js';

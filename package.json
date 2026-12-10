@@ -1,8 +1,11 @@
 {
-  "name": "specbdd",
+  "name": "unchained",
   "version": "0.0.0",
   "description": "Spec-Driven Development brownfield + executable BDD CLI",
   "type": "module",
+  "bin": {
+    "unchained": "./bin/unchained.js"
+  },
   "private": true,
   "engines": {
     "node": ">=22"
@@ -22,5 +25,10 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@cucumber/gherkin": "^43.1.0",
+    "@cucumber/messages": "^35.0.0",
+    "yaml": "^2.9.1"
   }
 }

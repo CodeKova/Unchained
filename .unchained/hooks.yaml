@@ -1,0 +1,27 @@
+schema_version: "2.0"
+# Compilado una sola vez vía `unchained sync` hacia adaptadores estáticos por agente.
+# NUNCA modificar archivos de hooks durante una sesión activa.
+
+pre_tool_use:
+  - id: "unchained-apply-write-guard"
+    description: "Bloquea escritura sobre oráculo, step definitions y hooks mientras .unchained/.apply-lock.json esté activo."
+    matchers:
+      claude: "Edit|Write|MultiEdit|Bash"
+      cursor: "Write|Delete"
+      codex: "apply_patch|Bash"
+      copilot: "create|edit|str_replace_editor|apply_patch|bash|powershell"
+    command: "unchained guard-hook --mode apply-lock"
+    timeout_seconds: 5
+    fail_closed: true
+
+lifecycle_gates:
+  pre_propose:
+    - "unchained steps --format json"
+  pre_archive:
+    - "unchained tamper-check --strict"
+    - "unchained check-invariants"
+    - "unchained lint --corpus --strict"
+  ci_pull_request:
+    - "unchained drift --allow-hotfix-grace-hours 24"
+    - "unchained tamper-check --strict"
+    - "unchained check-invariants"

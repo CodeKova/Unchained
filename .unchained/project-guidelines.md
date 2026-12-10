@@ -1,6 +1,6 @@
 # Project Guidelines (Consultivo — No Bloqueante)
 
-Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/spec-apply` y la evaluación consultiva de `/spec-verify`. Todo axioma no negociable pertenece a `.specbdd/invariants.yaml`.
+Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/spec-apply` y la evaluación consultiva de `/spec-verify`. Todo axioma no negociable pertenece a `.unchained/invariants.yaml`.
 
 ## Prefer
 - Preferir composición de módulos pequeños y funciones puras para lógica de negocio frente a jerarquías de herencia.
@@ -12,5 +12,5 @@ Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/s
 - Evitar incorporar nuevas dependencias npm cuando el problema se resuelve en <40 líneas claras de código estándar.
 
 ## Context-Dependent
-- Optimización de rendimiento con caché en disco: aplicar solo si `specbdd lint --corpus` supera los 2 segundos en 100 archivos.
+- Optimización de rendimiento con caché en disco: aplicar solo si `unchained lint --corpus` supera los 2 segundos en 100 archivos.
 - División en un nuevo sub-módulo: justificar en `design.md` cuando existan al menos dos consumidores reales.

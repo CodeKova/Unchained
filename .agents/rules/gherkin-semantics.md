@@ -10,5 +10,5 @@ description: "Reglas semánticas BDD (Capa 2, <80 líneas) aplicadas al redactar
 - **Precondiciones `Given`:** asume preparación vía API, CLI o *fixtures*, nunca navegando la UI.
 - **Resultados `Then` observables:** toda verificación debe expresar un cambio verificable en salida, estado o código de retorno.
 - **Datos realistas:** evita placeholders vacíos (`foo`, `bar`, `test123`); usa nombres y valores del dominio.
-- **Reutilización de pasos:** antes de inventar un paso nuevo, revisa el vocabulario existente (`specbdd steps`) para evitar paráfrasis duplicadas.
+- **Reutilización de pasos:** antes de inventar un paso nuevo, revisa el vocabulario existente (`unchained steps`) para evitar paráfrasis duplicadas.
 - **Regla segura `Background + Rule`:** jamás coloques `Background` a nivel de `Feature` si el archivo contiene bloques `Rule`.

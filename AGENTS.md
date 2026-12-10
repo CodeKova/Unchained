@@ -1,4 +1,4 @@
-# AGENTS.md — `specbdd`
+# AGENTS.md — `unchained`
 
 ## Qué es este repositorio
 CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD ejecutable sin duplicación + defensa anti-*reward hacking* en 3 capas.
@@ -11,7 +11,7 @@ CLI en TypeScript/Node.js (>=22) para Spec-Driven Development *brownfield* + BDD
 - Regla de arquitectura (`src/core` aislado de `src/cli`): `pnpm check:arch`
 
 ## Flujo de Trabajo Temporal (Bootstrapping con OpenSpec)
-- Usamos **OpenSpec** temporalmente para los Cambios 1 al 6; en el Cambio 7 migramos a `specbdd` (*self-hosting*) y retiramos OpenSpec.
+- Usamos **OpenSpec** temporalmente para los Cambios 1 al 6; en el Cambio 7 migramos a `unchained` (*self-hosting*) y retiramos OpenSpec.
 - Plan maestro: `docs/specbdd-v2/01-architecture-specbdd-v2.md` y `docs/specbdd-v2/02-development-roadmap-v2.md`.
 - Reglas por cambio:
   1. Antes de proponer, correr `/spec-interview` si existen incógnitas de alto impacto.

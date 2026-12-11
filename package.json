@@ -15,7 +15,8 @@
     "build": "tsc -p tsconfig.build.json",
     "lint": "tsc --noEmit && eslint .",
     "test": "vitest run",
-    "check:arch": "depcruise src --config .dependency-cruiser.cjs"
+    "check:arch": "depcruise src --config .dependency-cruiser.cjs",
+    "eval:agent": "node dist/evals/cli.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

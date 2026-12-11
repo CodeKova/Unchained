@@ -3,18 +3,23 @@ project:
   name: "unchained"
   repo_type: "greenfield" # greenfield | brownfield
   worktree_isolation: true
+  agents:
+    - antigravity
+  script_type: ps
 
 bdd:
   mode: "hybrid" # hybrid | bdd | spec
   gherkin_keywords_language: "en" # Defecto "en"; configurable ("es", etc.) para Three Amigos no técnicos
   domain_language: "es"
-  allowed_technical_loanwords: ["AST", "CLI", "SHA-256", "worktree", "JSON", "YAML", "hook", "diff"]
+  allowed_technical_loanwords: [ "AST", "CLI", "SHA-256", "worktree", "JSON", "YAML", "hook", "diff" ]
   near_duplicate_step_threshold: 0.85
   ubiquitous_glossary:
     - term: "Especificación Viva"
-      definition: "Archivo .feature canónico en specs-workspace/specs/ con exactamente un bloque Feature."
+      definition: "Archivo .feature canónico en specs-workspace/specs/ con exactamente
+        un bloque Feature."
     - term: "Empalme Quirúrgico"
-      definition: "Fusión por rangos de líneas asistida por AST que preserva comentarios y aborta ante solapamientos."
+      definition: "Fusión por rangos de líneas asistida por AST que preserva
+        comentarios y aborta ante solapamientos."
 
 testing:
   step_catalog_command: "node bin/unchained.js steps --format json"

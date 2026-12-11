@@ -4,11 +4,12 @@ import { parseDocument } from 'yaml';
 import {
   ConfigError,
   formatZodIssues,
+  loadProjectProfile,
   ProjectProfileSchema,
   SUPPORTED_AGENTS,
 } from './config.js';
 import type { AgentId, ScriptType } from './config.js';
-import { HooksConfigSchema } from './governance-schemas.js';
+import { HooksConfigSchema, loadHooksConfig } from './governance-schemas.js';
 import type { HookTarget } from './governance-schemas.js';
 
 export type InitValidationErrorCode = 'INVALID_AGENT' | 'INVALID_SCRIPT_TYPE';
@@ -276,12 +277,39 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
     existing.push(path.relative(root, roadmapPath));
   }
 
+  let effectiveAgents = agents;
+  let effectiveScriptType = scriptType;
+  let effectiveHookTargets = hookTargets;
+
+  if (profileExists && !force) {
+    try {
+      const { profile } = loadProjectProfile(root);
+      if (profile.project?.agents !== undefined) {
+        effectiveAgents = [...profile.project.agents];
+      }
+      if (profile.project?.script_type !== undefined) {
+        effectiveScriptType = profile.project.script_type;
+      }
+    } catch {
+      // Keep default summary values if existing profile cannot be parsed without --force
+    }
+  }
+
+  if (hooksExists && !force) {
+    try {
+      const { data } = loadHooksConfig(root);
+      effectiveHookTargets = [...data.targets];
+    } catch {
+      // Keep default summary values if existing hooks config cannot be parsed without --force
+    }
+  }
+
   return {
     ok: true,
     root,
-    agents,
-    scriptType,
-    hookTargets,
+    agents: effectiveAgents,
+    scriptType: effectiveScriptType,
+    hookTargets: effectiveHookTargets,
     interactive,
     forced: force,
     created,

@@ -128,6 +128,9 @@ describe('core/init initializeWorkspace', () => {
 
     expect(second.alreadyInitialized).toBe(true);
     expect(second.updated).toEqual([]);
+    expect(second.agents).toEqual(['claude']);
+    expect(second.scriptType).toBe('sh');
+    expect(second.hookTargets).toEqual(['claude']);
 
     const { profile } = loadProjectProfile(root);
     expect(profile.project?.agents).toEqual(['claude']);

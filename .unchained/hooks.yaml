@@ -1,11 +1,7 @@
 schema_version: "2.0"
 # Compilado una sola vez vía `unchained sync` hacia adaptadores estáticos por agente.
 # NUNCA modificar archivos de hooks durante una sesión activa.
-targets:
-  - "claude"
-  - "cursor"
-  - "codex"
-  - "copilot"
+targets: []
 guard_command: "unchained guard-hook --mode apply-lock"
 events:
   - "PreToolUse"

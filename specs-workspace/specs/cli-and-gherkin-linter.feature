@@ -46,6 +46,37 @@ Feature: CLI base con linter Gherkin en capas
       And la primera línea del texto inicia con el comando "/spec-apply" sin comillas
       And el cuerpo omite el campo duplicado de siguiente paso
 
+    @sc-init-01
+    Scenario: Inicialización directa con selección de agentes y script en formato JSON
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained init --agent claude,cursor --script sh --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta los agentes seleccionados "claude,cursor" con tipo "sh"
+      And ".unchained/hooks.yaml" registra únicamente los destinos "claude,cursor"
+
+    @sc-init-02
+    Scenario: Selección exclusiva de antigravity sin destinos de hook redundantes
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained init --agent antigravity --script ps --non-interactive"
+      Then el comando retorna código de salida cero
+      And ".unchained/project-profile.yaml" guarda el agente "antigravity" con tipo "ps"
+      And ".unchained/hooks.yaml" declara una lista sin destinos
+
+    @sc-init-03
+    Scenario: Rechazo inmediato ante agente o tipo de script inválido sin escribir archivos
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained init --agent desconocido --format json"
+      Then la ejecución aborta con código de salida 2
+      And el JSON reporta fallo de validación sin crear el directorio ".unchained"
+
+    @sc-init-04
+    Scenario: Actualización quirúrgica de agentes y script mediante force preservando el perfil
+      Given un repositorio inicializado con perfil personalizado junto a ".unchained/hooks.yaml" vigente
+      When el desarrollador ejecuta "unchained init --force --ai codex --script sh --non-interactive"
+      Then el comando retorna código de salida cero
+      And ".unchained/project-profile.yaml" actualiza la selección conservando las demás claves
+      And ".unchained/hooks.yaml" actualiza sus destinos preservando el comando de guarda previo
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

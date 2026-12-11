@@ -231,4 +231,60 @@ describe('unchained CLI E2E', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('supports unchained init with --agent/--ai, --script, --force, --non-interactive, JSON contracts, and status propagation', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-init-e2e-'));
+    try {
+      // Invalid agent fails closed with exit 2 and zero filesystem writes
+      const badRes = runBin(['init', '--agent', 'desconocido', '--format', 'json'], tmpDir);
+      expect(badRes.status).toBe(2);
+      const badJson = JSON.parse(badRes.stdout) as { ok: boolean; code: string; error: string };
+      expect(badJson.ok).toBe(false);
+      expect(badJson.code).toBe('INVALID_AGENT');
+      expect(fs.existsSync(path.join(tmpDir, '.unchained'))).toBe(false);
+
+      // Direct init with agent list and script type in JSON format
+      const okRes = runBin(
+        ['init', '--agent', 'claude,cursor', '--script', 'sh', '--format', 'json'],
+        tmpDir,
+      );
+      expect(okRes.status).toBe(0);
+      const okJson = JSON.parse(okRes.stdout) as {
+        ok: boolean;
+        agents: string[];
+        scriptType: string;
+        hookTargets: string[];
+      };
+      expect(okJson.ok).toBe(true);
+      expect(okJson.agents).toEqual(['claude', 'cursor']);
+      expect(okJson.scriptType).toBe('sh');
+      expect(okJson.hookTargets).toEqual(['claude', 'cursor']);
+
+      // Status reports agents and scriptType
+      const statusRes = runBin(['status', '--format', 'json'], tmpDir);
+      expect(statusRes.status).toBe(0);
+      const statusJson = JSON.parse(statusRes.stdout) as {
+        agents: string[] | null;
+        scriptType: string | null;
+      };
+      expect(statusJson.agents).toEqual(['claude', 'cursor']);
+      expect(statusJson.scriptType).toBe('sh');
+
+      // --force with --ai updates targets and script_type
+      const forceRes = runBin(
+        ['init', '--force', '--ai', 'codex', '--script', 'ps', '--non-interactive'],
+        tmpDir,
+      );
+      expect(forceRes.status).toBe(0);
+      expect(forceRes.stdout).toContain('Next step: unchained sync --update-lock');
+
+      const statusAfter = JSON.parse(
+        runBin(['status', '--format', 'json'], tmpDir).stdout,
+      ) as { agents: string[] | null; scriptType: string | null };
+      expect(statusAfter.agents).toEqual(['codex']);
+      expect(statusAfter.scriptType).toBe('ps');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

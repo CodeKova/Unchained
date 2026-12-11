@@ -15,10 +15,20 @@ export interface GlossaryEntry {
   definition?: string;
 }
 
+export const SUPPORTED_AGENTS = ['antigravity', 'claude', 'cursor', 'codex', 'copilot'] as const;
+export type AgentId = (typeof SUPPORTED_AGENTS)[number];
+export const AgentIdSchema = z.enum(SUPPORTED_AGENTS);
+
+export const SCRIPT_TYPES = ['sh', 'ps'] as const;
+export type ScriptType = (typeof SCRIPT_TYPES)[number];
+export const ScriptTypeSchema = z.enum(SCRIPT_TYPES);
+
 export interface ProjectMetadataConfig {
   name?: string;
   repo_type?: 'greenfield' | 'brownfield';
   worktree_isolation?: boolean;
+  agents?: AgentId[];
+  script_type?: ScriptType;
 }
 
 export interface BddProfileConfig {
@@ -78,6 +88,8 @@ export const ProjectMetadataSchema = z
     name: z.string().min(1).optional(),
     repo_type: z.enum(['greenfield', 'brownfield']).optional(),
     worktree_isolation: z.boolean().optional(),
+    agents: z.array(AgentIdSchema).min(1).optional(),
+    script_type: ScriptTypeSchema.optional(),
   })
   .strict();
 
@@ -174,6 +186,8 @@ function normalizeProjectMetadata(
   if (raw.name !== undefined) out.name = raw.name;
   if (raw.repo_type !== undefined) out.repo_type = raw.repo_type;
   if (raw.worktree_isolation !== undefined) out.worktree_isolation = raw.worktree_isolation;
+  if (raw.agents !== undefined) out.agents = [...raw.agents];
+  if (raw.script_type !== undefined) out.script_type = raw.script_type;
   return out;
 }
 

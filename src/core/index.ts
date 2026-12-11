@@ -9,6 +9,7 @@ export {
 } from './workspace.js';
 export type { GitDiffStatus, WorkspaceInfo } from './workspace.js';
 export {
+  AgentIdSchema,
   BddProfileSchema,
   ConfigError,
   DEFAULT_PROJECT_PROFILE,
@@ -18,19 +19,38 @@ export {
   loadProjectProfile,
   ProjectMetadataSchema,
   ProjectProfileSchema,
+  SCRIPT_TYPES,
+  ScriptTypeSchema,
+  SUPPORTED_AGENTS,
   TestingCommandsSchema,
   TestingProfileSchema,
 } from './config.js';
 export type {
+  AgentId,
   BddProfileConfig,
   GlossaryEntry,
   GovernanceProfileConfig,
   LoadedProjectProfile,
   ProjectMetadataConfig,
   ProjectProfile,
+  ScriptType,
   TestingCommandsConfig,
   TestingProfileConfig,
 } from './config.js';
+export {
+  getDefaultScriptType,
+  initializeWorkspace,
+  InitValidationError,
+  isWorkspaceInitialized,
+  mapAgentsToHookTargets,
+  parseAgentInputs,
+  parseScriptType,
+} from './init.js';
+export type {
+  InitializeWorkspaceOptions,
+  InitValidationErrorCode,
+  InitWorkspaceResult,
+} from './init.js';
 export { parseFeatureContent, parseFeatureFile } from './parser.js';
 export type {
   ClassifiedCommentBlock,

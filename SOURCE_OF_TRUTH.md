@@ -121,7 +121,7 @@ Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()
 
 | Comando | Flags implementados | Propósito y módulo core |
 | :--- | :--- | :--- |
-| `unchained init` | `[--format json]` | Inicializa `.unchained/` y `specs-workspace/` (`main.ts`, `workspace.ts`) |
+| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--non-interactive] [--force] [--format text\|json]` | Inicializa `.unchained/` y `specs-workspace/` con selector TTY interactivo o flags deterministas (`init.ts`, `init-prompt.ts`, `main.ts`) |
 | `unchained status` | `[--format json]` | Reporta raíz/worktree activo y estado de configuración (`workspace.ts`, `config.ts`) |
 | `unchained lint [path]` | `[--corpus] [--format json]` | Linter Capa 1A (archivo/estructura) y Capa 1B (`--corpus`: duplicados, conjunciones, idioma) (`parser.ts`, `linter.ts`, `corpus.ts`) |
 | `unchained steps [path]` | `[--unused] [--format json]` | Extrae catálogo de pasos ordenados por frecuencia y encadena comando de pasos sin uso (`steps.ts`) |
@@ -158,6 +158,8 @@ project:
   name: "unchained"
   repo_type: "greenfield" # greenfield | brownfield
   worktree_isolation: true
+  agents: ["antigravity", "claude", "cursor", "codex", "copilot"] # opcional: antigravity | claude | cursor | codex | copilot
+  script_type: "sh" # opcional: sh | ps
 bdd:
   mode: "hybrid" # hybrid | bdd | spec
   gherkin_keywords_language: "en"

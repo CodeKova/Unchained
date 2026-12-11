@@ -36,3 +36,4 @@
 - [x] wire-resolve-skills-into-workflow (archived 2026-12-10)
 - [x] spec-explore-triage-routing (archived 2026-12-10)
 - [x] spec-hotfix-reconcile (archived 2026-12-11)
+- [x] interactive-init-installer (archived 2026-12-11)

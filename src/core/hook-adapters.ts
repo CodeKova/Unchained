@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadProjectProfile } from './config.js';
+import type { ScriptType } from './config.js';
 import { loadHooksConfig } from './governance-schemas.js';
 import type { HooksConfig, HookTarget } from './governance-schemas.js';
 
@@ -55,10 +56,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function resolveTargetPlatform(explicit?: TargetPlatform): TargetPlatform {
+export function resolveTargetPlatform(
+  explicit?: TargetPlatform,
+  scriptType?: ScriptType,
+): TargetPlatform {
   if (explicit !== undefined) {
     return explicit;
   }
+  if (scriptType === 'ps') return 'win32';
+  if (scriptType === 'sh') return 'linux';
   if (process.platform === 'win32') return 'win32';
   if (process.platform === 'darwin') return 'darwin';
   return 'linux';
@@ -255,9 +261,9 @@ function serializeJson(obj: Record<string, unknown>): string {
 export function generateHookAdapters(
   options: GenerateHookAdaptersOptions,
 ): GenerateHookAdaptersResult {
-  const platform = resolveTargetPlatform(options.platform);
   const dryRun = options.dryRun ?? false;
   const { profile } = loadProjectProfile(options.workspaceRoot);
+  const platform = resolveTargetPlatform(options.platform, profile.project?.script_type);
 
   const hooksConfigRel =
     options.hooksConfigPath ??

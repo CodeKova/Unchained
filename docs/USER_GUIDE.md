@@ -77,7 +77,7 @@ pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { p
 ```
 
 ### Initializing a Workspace
-Run `node ./bin/unchained.js init` (or `unchained init` if installed globally) inside your repository. `unchained` is **worktree-aware**: it resolves the active repository root dynamically via `git rev-parse --show-toplevel`, so parallel `git worktree` checkouts operate safely in isolation.
+Run `node ./bin/unchained.js init` (or `unchained init` if installed globally) inside your repository. In interactive TTYs it prompts for target coding agents (`antigravity`, `claude`, `cursor`, `codex`, `copilot`, or `all`) and shell script preference (`sh` | `ps`); in CI/non-TTY or with `--non-interactive`, `--agent`/`--ai`, `--script`, and `--force` it runs deterministically without blocking. `unchained` is **worktree-aware**: it resolves the active repository root dynamically via `git rev-parse --show-toplevel`, so parallel `git worktree` checkouts operate safely in isolation.
 
 ### Repository Layout
 ```text

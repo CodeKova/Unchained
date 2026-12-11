@@ -12,12 +12,18 @@ import {
   DriftCheckError,
   findUnusedSteps,
   formatHandoffText,
+  getDefaultScriptType,
   HookAdapterError,
+  initializeWorkspace,
+  InitValidationError,
   inspectWorkspace,
+  isWorkspaceInitialized,
   lintFeatureFile,
   loadInvariantsManifest,
   loadProjectProfile,
+  parseAgentInputs,
   parseFeatureFile,
+  parseScriptType,
   removeApplyLock,
   resolveContextualSkills,
   resolveProtectedGlobs,
@@ -26,38 +32,22 @@ import {
   runTamperCheck,
   SkillCompileError,
   SkillResolveError,
+  SUPPORTED_AGENTS,
   syncWorkspace,
   UNCHAINED_VERSION,
 } from '../core/index.js';
-import type { CorpusAnalysisResult, LintViolation, ParsedFeatureFile } from '../core/index.js';
-
-const DEFAULT_PROFILE_YAML = `schema_version: "2.0"
-project:
-  name: "project"
-  repo_type: "greenfield"
-  worktree_isolation: true
-
-bdd:
-  mode: "hybrid"
-  gherkin_keywords_language: "en"
-  domain_language: "en"
-  allowed_technical_loanwords: []
-  near_duplicate_step_threshold: 0.85
-  ubiquitous_glossary: []
-
-testing:
-  step_definitions_globs:
-    - "test/steps/**/*.ts"
-`;
-
-const DEFAULT_ROADMAP_MD = `# Roadmap
-
-## Active Increment
-
-## Next Increment
-
-## Future Possibilities
-`;
+import type {
+  AgentId,
+  CorpusAnalysisResult,
+  LintViolation,
+  ParsedFeatureFile,
+  ScriptType,
+} from '../core/index.js';
+import {
+  InitCancelledError,
+  isInteractiveTerminal,
+  runInitPrompts,
+} from './init-prompt.js';
 
 function collectFeatureFiles(targetPath: string): string[] {
   const stat = fs.statSync(targetPath);
@@ -93,6 +83,10 @@ interface ParsedFlags {
   updateLock: boolean;
   requireLock: boolean;
   strict: boolean;
+  nonInteractive: boolean;
+  force: boolean;
+  agents: string[];
+  script?: string;
   platform?: 'win32' | 'linux' | 'darwin';
   baseRef?: string;
   base?: string;
@@ -139,6 +133,10 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let updateLock = false;
   let requireLock = false;
   let strict = false;
+  let nonInteractive = false;
+  let force = false;
+  const agents: string[] = [];
+  let script: string | undefined;
   let platform: 'win32' | 'linux' | 'darwin' | undefined;
   let baseRef: string | undefined;
   let base: string | undefined;
@@ -162,6 +160,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     updateLock,
     requireLock,
     strict,
+    nonInteractive,
+    force,
+    agents,
     files,
     tags,
     keywords,
@@ -186,6 +187,25 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       requireLock = true;
     } else if (arg === '--strict') {
       strict = true;
+    } else if (arg === '--non-interactive') {
+      nonInteractive = true;
+    } else if (arg === '--force') {
+      force = true;
+    } else if (arg === '--agent' || arg.startsWith('--agent=') || arg === '--ai' || arg.startsWith('--ai=')) {
+      const flagName = arg.startsWith('--ai') ? '--ai' : '--agent';
+      const parsed = readFlagValue(args, i, flagName);
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? `Missing value for ${flagName}`);
+      }
+      agents.push(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg === '--script' || arg.startsWith('--script=')) {
+      const parsed = readFlagValue(args, i, '--script');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --script');
+      }
+      script = parsed.value;
+      i = parsed.nextIndex;
     } else if (arg === '--change' || arg.startsWith('--change=')) {
       const parsed = readFlagValue(args, i, '--change');
       if (parsed.error !== undefined || parsed.value === undefined) {
@@ -371,11 +391,15 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     updateLock,
     requireLock,
     strict,
+    nonInteractive,
+    force,
+    agents,
     files,
     tags,
     keywords,
     sourcePrefixes,
   };
+  if (script !== undefined) result.script = script;
   if (platform !== undefined) result.platform = platform;
   if (baseRef !== undefined) result.baseRef = baseRef;
   if (base !== undefined) result.base = base;
@@ -392,7 +416,7 @@ function printHelp(): void {
     `unchained v${UNCHAINED_VERSION}`,
     '',
     'Usage:',
-    '  unchained init [--format json]',
+    '  unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--format text|json]',
     '  unchained lint [path] [--corpus] [--format json]',
     '  unchained steps [path] [--unused] [--format json]',
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
@@ -412,50 +436,93 @@ function printHelp(): void {
   process.stdout.write(`${help}\n`);
 }
 
-function handleInit(format: 'text' | 'json'): number {
+async function handleInit(parsed: ParsedFlags): Promise<number> {
+  let selectedAgents: AgentId[] | undefined;
+  let selectedScript: ScriptType | undefined;
+
+  try {
+    if (parsed.agents.length > 0) {
+      selectedAgents = parseAgentInputs(parsed.agents);
+    }
+    if (parsed.script !== undefined) {
+      selectedScript = parseScriptType(parsed.script);
+    }
+  } catch (err) {
+    if (err instanceof InitValidationError) {
+      if (parsed.format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify({ ok: false, code: err.code, error: err.message }, null, 2)}\n`,
+        );
+      } else {
+        process.stderr.write(`Validation error: ${err.message}\n`);
+      }
+      return 2;
+    }
+    throw err;
+  }
+
   const info = inspectWorkspace();
   const root = info.root;
-  const created: string[] = [];
-  const existing: string[] = [];
+  const alreadyInit = isWorkspaceInitialized(root);
+  const defaultScript = getDefaultScriptType();
+  const missingAgents = selectedAgents === undefined;
+  const missingScript = selectedScript === undefined;
+  const shouldPrompt =
+    (!alreadyInit || parsed.force) &&
+    (missingAgents || missingScript) &&
+    isInteractiveTerminal({
+      nonInteractive: parsed.nonInteractive,
+      format: parsed.format,
+    });
 
-  const dirs = [
-    path.join(root, '.unchained'),
-    path.join(root, 'specs-workspace', 'specs'),
-    path.join(root, 'specs-workspace', 'changes'),
-    path.join(root, 'specs-workspace', 'changes', 'archive'),
-  ];
-  for (const dir of dirs) {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-      created.push(path.relative(root, dir));
-    } else {
-      existing.push(path.relative(root, dir));
+  let interactive = false;
+  if (shouldPrompt) {
+    interactive = true;
+    try {
+      const prompted = await runInitPrompts({
+        missingAgents,
+        missingScript,
+        defaultScript,
+      });
+      if (prompted.agents !== undefined) {
+        selectedAgents = prompted.agents;
+      }
+      if (prompted.scriptType !== undefined) {
+        selectedScript = prompted.scriptType;
+      }
+    } catch (err) {
+      if (err instanceof InitCancelledError) {
+        process.stderr.write(`${err.message}\n`);
+        return 1;
+      }
+      throw err;
     }
   }
 
-  const profilePath = path.join(root, '.unchained', 'project-profile.yaml');
-  if (!fs.existsSync(profilePath)) {
-    fs.writeFileSync(profilePath, DEFAULT_PROFILE_YAML, 'utf8');
-    created.push(path.relative(root, profilePath));
-  } else {
-    existing.push(path.relative(root, profilePath));
-  }
+  const result = initializeWorkspace({
+    workspaceRoot: root,
+    agents: selectedAgents ?? [...SUPPORTED_AGENTS],
+    scriptType: selectedScript ?? defaultScript,
+    force: parsed.force,
+    interactive,
+  });
 
-  const roadmapPath = path.join(root, 'specs-workspace', 'roadmap.md');
-  if (!fs.existsSync(roadmapPath)) {
-    fs.writeFileSync(roadmapPath, DEFAULT_ROADMAP_MD, 'utf8');
-    created.push(path.relative(root, roadmapPath));
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    existing.push(path.relative(root, roadmapPath));
-  }
-
-  if (format === 'json') {
-    process.stdout.write(`${JSON.stringify({ root, created, existing }, null, 2)}\n`);
-  } else {
-    process.stdout.write(`Initialized unchained workspace at ${root}\n`);
-    if (created.length > 0) {
-      process.stdout.write(`Created: ${created.join(', ')}\n`);
+    process.stdout.write(`Initialized unchained workspace at ${result.root}\n`);
+    process.stdout.write(`Agents: ${result.agents.join(', ')}\n`);
+    process.stdout.write(`Script type: ${result.scriptType}\n`);
+    process.stdout.write(
+      `Hook targets: ${result.hookTargets.length > 0 ? result.hookTargets.join(', ') : '(none)'}\n`,
+    );
+    if (result.created.length > 0) {
+      process.stdout.write(`Created: ${result.created.join(', ')}\n`);
     }
+    if (result.updated.length > 0) {
+      process.stdout.write(`Updated: ${result.updated.join(', ')}\n`);
+    }
+    process.stdout.write('Next step: unchained sync --update-lock\n');
   }
   return 0;
 }
@@ -591,7 +658,7 @@ function handleSteps(
 
 function handleStatus(format: 'text' | 'json'): number {
   const info = inspectWorkspace();
-  const { exists: hasProfile, profilePath } = loadProjectProfile(info.root);
+  const { exists: hasProfile, profilePath, profile } = loadProjectProfile(info.root);
   const specsDir = path.join(info.root, 'specs-workspace', 'specs');
   const changesDir = path.join(info.root, 'specs-workspace', 'changes');
 
@@ -610,6 +677,8 @@ function handleStatus(format: 'text' | 'json'): number {
     isGitWorktree: info.isGitWorktree,
     hasProfile,
     profilePath,
+    agents: profile.project?.agents ?? null,
+    scriptType: profile.project?.script_type ?? null,
     specsDir,
     featureFileCount,
     activeChangesCount,
@@ -1135,7 +1204,7 @@ export async function runCli(argv: string[]): Promise<number> {
   try {
     switch (command) {
       case 'init':
-        return handleInit(parsed.format);
+        return await handleInit(parsed);
       case 'lint':
         return handleLint(parsed.positional, parsed.corpus, parsed.format);
       case 'steps':

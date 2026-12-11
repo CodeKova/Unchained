@@ -55,3 +55,10 @@ Feature: Gobernanza dual con compilación segura de skills
       Given una skill fuente con el marcador desconocido "{{profile.inexistente}}"
       When se ejecuta "unchained sync --update-lock"
       Then la compilación aborta con "UNKNOWN_TEMPLATE_VAR" sin escribir archivos
+
+    @sc-init-05
+    Scenario: Resolución de adaptadores de hooks según el tipo de script del perfil
+      Given un perfil ".unchained/project-profile.yaml" con tipo de script "sh"
+      And una configuración ".unchained/hooks.yaml" con destino "cursor"
+      When se ejecuta "unchained sync --update-lock" sin indicar plataforma explícita
+      Then el adaptador de "cursor" conserva el comando directo sin envoltura de Windows

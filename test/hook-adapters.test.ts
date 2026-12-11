@@ -191,4 +191,54 @@ guard_command: "unchained guard-hook"
       expect(stat.isFile()).toBe(true);
     }
   });
+
+  it('uses project.script_type from profile when explicit platform is omitted, and honors explicit override', () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'hooks.yaml'),
+      `targets:
+  - cursor
+guard_command: "unchained guard-hook"
+`,
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+project:
+  script_type: "sh"
+`,
+      'utf8',
+    );
+
+    const shRes = generateHookAdapters({ workspaceRoot: root });
+    expect(shRes.platform).toBe('linux');
+    const cursorSh = JSON.parse(
+      fs.readFileSync(path.join(root, '.cursor', 'hooks.json'), 'utf8'),
+    ) as { hooks: { PreToolUse: Array<{ command: string }> } };
+    expect(cursorSh.hooks.PreToolUse[0]?.command).toBe('unchained guard-hook');
+
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+project:
+  script_type: "ps"
+`,
+      'utf8',
+    );
+
+    const psRes = generateHookAdapters({ workspaceRoot: root });
+    expect(psRes.platform).toBe('win32');
+    const cursorPs = JSON.parse(
+      fs.readFileSync(path.join(root, '.cursor', 'hooks.json'), 'utf8'),
+    ) as { hooks: { PreToolUse: Array<{ command: string }> } };
+    expect(cursorPs.hooks.PreToolUse[0]?.command).toBe('cmd /c unchained guard-hook');
+
+    const overrideRes = generateHookAdapters({ workspaceRoot: root, platform: 'linux' });
+    expect(overrideRes.platform).toBe('linux');
+    const cursorOverride = JSON.parse(
+      fs.readFileSync(path.join(root, '.cursor', 'hooks.json'), 'utf8'),
+    ) as { hooks: { PreToolUse: Array<{ command: string }> } };
+    expect(cursorOverride.hooks.PreToolUse[0]?.command).toBe('unchained guard-hook');
+  });
 });

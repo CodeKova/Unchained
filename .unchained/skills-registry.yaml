@@ -60,3 +60,8 @@ skills:
     disable_model_invocation: true
     tags: ["carril-0", "hotfix", "emergency"]
     keywords: ["hotfix", "carril-0", "needs-spec-reconcile", "invariants", "reconcile"]
+  - name: codemode-graphify
+    source: .agents/skills/codemode-graphify/SKILL.md
+    disable_model_invocation: false
+    tags: ["codemode", "graphify", "knowledge-graph"]
+    keywords: ["graphify", "codemode", "execute_code", "graph_stats", "god_nodes", "query_graph", "architecture"]

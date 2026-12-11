@@ -1,3 +1,7 @@
+---
+trigger: always_on
+description: "Exige revisar y sincronizar la documentación del repositorio (README.md, AGENTS.md, docs/USER_GUIDE.md, SOURCE_OF_TRUTH.md) tras aprobar /spec-verify."
+---
 # Regla de Sincronización de Documentación Post-Verificación
 
 - **Cuándo aplica:** Al aprobar `/spec-verify` (antes de `unchained unlock` o como parte del cierre verificado), revisa si el cambio alteró comandos CLI, contratos de *skills*, niveles de riesgo, flujo operativo o reglas del repositorio.

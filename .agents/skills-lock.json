@@ -1,6 +1,10 @@
 {
   "lockfileVersion": 2,
   "skills": {
+    "codemode-graphify": {
+      "sha256": "f6fce5d910f20cc5a7d62cfce2e2a47af43751dcd07f2da806f3fa7e95b51319",
+      "source": ".agents/skills/codemode-graphify/SKILL.md"
+    },
     "spec-apply": {
       "sha256": "32b4a0d51f00ae93780b4c0f54ae87416a05393fe6e980fdfae67f797e6d272f",
       "source": "skills/spec-apply/SKILL.md"

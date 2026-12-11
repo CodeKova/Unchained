@@ -6,3 +6,7 @@ coverage/
 .unchained/.apply-lock.json
 .DS_Store
 Thumbs.db
+graphify-out/
+.venv-graphify/
+.mcp.json
+.agents/rules/codemode-graphify.md

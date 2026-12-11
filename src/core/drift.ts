@@ -24,6 +24,7 @@ export interface DriftFinding {
   message: string;
   commit?: string;
   committedAt?: string;
+  expiresAt?: string;
   elapsedHours?: number;
   remainingHours?: number;
 }
@@ -236,6 +237,7 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
     );
     const affectedFiles = touchedInCommit.length > 0 ? touchedInCommit : [...unreconciledFiles];
     const commitDate = new Date(commit.committedAtIso);
+    const expiresAt = new Date(commitDate.getTime() + graceWindowHours * 3600_000).toISOString();
     const elapsedMs = now.getTime() - commitDate.getTime();
     const elapsedHours = Math.max(0, elapsedMs / (1000 * 60 * 60));
     const remainingHours = Math.max(0, graceWindowHours - elapsedHours);
@@ -250,6 +252,7 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
         severity: 'warning',
         commit: commit.hash,
         committedAt: commit.committedAtIso,
+        expiresAt,
         elapsedHours: Number(elapsedHours.toFixed(2)),
         remainingHours: Number(remainingHours.toFixed(2)),
         files: affectedFiles,
@@ -261,6 +264,7 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
         severity: 'error',
         commit: commit.hash,
         committedAt: commit.committedAtIso,
+        expiresAt,
         elapsedHours: Number(elapsedHours.toFixed(2)),
         remainingHours: 0,
         files: affectedFiles,

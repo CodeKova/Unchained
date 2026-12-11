@@ -10,8 +10,12 @@
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-explore": {
-      "sha256": "47db3a2d4da058eb23582285187da172503c1d131b9f4865a827793648a70bb8",
+      "sha256": "d152f2de2f8aece0c9f555b2e58c53da3a66716da1b74273967a5613a67a31b9",
       "source": "skills/spec-explore/SKILL.md"
+    },
+    "spec-hotfix": {
+      "sha256": "1c39d78247bb05a7d9c115552e23bfca3448cdc10645aafc3246a84997b2c6c6",
+      "source": "skills/spec-hotfix/SKILL.md"
     },
     "spec-init": {
       "sha256": "4cf1f6bba9c15839f67c0ad40452bec07e665151fea6d736c2b96e1eab2493fa",

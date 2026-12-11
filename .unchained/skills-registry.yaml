@@ -55,3 +55,8 @@ skills:
     disable_model_invocation: true
     tags: ["wiring", "skills", "governance"]
     keywords: ["wire", "unwire", "resolve-skills", "wires"]
+  - name: spec-hotfix
+    source: skills/spec-hotfix/SKILL.md
+    disable_model_invocation: true
+    tags: ["carril-0", "hotfix", "emergency"]
+    keywords: ["hotfix", "carril-0", "needs-spec-reconcile", "invariants", "reconcile"]

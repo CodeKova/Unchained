@@ -23,3 +23,10 @@ Feature: Empalme quirúrgico por spans con detección de deriva
       Given un commit que modifica archivos bajo "src/" sin delta correspondiente
       When la canalización inspecciona deriva con "unchained drift --format json"
       Then el reporte señala los archivos con deriva pendiente de reconciliación
+
+    @sc-drift-02
+    Scenario: Exposición de fecha límite en ventana de gracia de Carril 0
+      Given un commit en "src/" con el marcador "needs-spec-reconcile" dentro de veinticuatro horas
+      When se ejecuta "unchained drift --format json" sobre ese rango
+      Then el hallazgo incluye la marca temporal "expiresAt" en formato ISO
+      And el proceso finaliza con código de salida cero mientras la ventana siga vigente

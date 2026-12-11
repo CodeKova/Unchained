@@ -53,6 +53,13 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       And enruta Carril 0 junto con Nivel 1 mediante handoff recomendado copiable sin invocar "unchained next"
       And escala con fallo cerrado cualquier cambio ambiguo o superior a Nivel 1 hacia "spec-interview" o "spec-propose"
 
+    @sc-wf-08
+    Scenario: Mitigación urgente de Carril 0 mediante la skill spec-hotfix
+      Given la skill "spec-hotfix" registrada con invocación manual exclusiva
+      When el humano atiende un incidente urgente de Carril 0 en una rama dedicada
+      Then exige prueba de regresión con "unchained check-invariants" antes de confirmar con "needs-spec-reconcile"
+      And aborta con fallo cerrado ante bloqueo activo emitiendo handoff hacia "spec-reconcile"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

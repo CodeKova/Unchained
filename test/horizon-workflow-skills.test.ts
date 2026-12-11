@@ -217,6 +217,8 @@ describe('horizon-workflow-skills', () => {
     expect(specExplore).toContain('.unchained/invariants.yaml');
     expect(specExplore).toContain('spec-interview');
     expect(specExplore).toContain('Carril 0');
+    expect(specExplore).toContain('/spec-hotfix');
+    expect(specExplore).not.toContain('aún no está implementado');
     expect(specExplore).toContain('needs-spec-reconcile');
     expect(specExplore).toContain('/spec-reconcile');
     expect(specExplore).toContain('<24h');
@@ -299,6 +301,32 @@ describe('horizon-workflow-skills', () => {
     expect(specWire).toContain('unchained resolve-skills');
     expect(specWire).not.toContain('unchained next');
     expect(specWire).toContain('```text');
+
+    const loadedRegistry = loadSkillsRegistry(REPO_ROOT);
+    const hotfixEntry = loadedRegistry.data.skills.find((s) => s.name === 'spec-hotfix');
+    expect(hotfixEntry?.name).toBe('spec-hotfix');
+    expect(hotfixEntry?.source).toBe('skills/spec-hotfix/SKILL.md');
+    expect(hotfixEntry?.disable_model_invocation).toBe(true);
+    expect(hotfixEntry?.inject_in).toBeUndefined();
+
+    const specHotfix = readCompiled('spec-hotfix');
+    const specHotfixFm = parseFrontmatter(specHotfix);
+    expect(Object.prototype.hasOwnProperty.call(specHotfixFm, 'hooks')).toBe(false);
+    expect(specHotfixFm['name']).toBe('spec-hotfix');
+    expect(specHotfixFm['disable-model-invocation']).toBe(true);
+    expect(specHotfix).toContain('.unchained/.apply-lock.json');
+    expect(specHotfix).toContain('hotfix/<slug>');
+    expect(specHotfix).toContain('unchained check-invariants');
+    expect(specHotfix).toContain('needs-spec-reconcile');
+    expect(specHotfix).toContain('unchained drift --format json');
+    expect(specHotfix).toContain('<24h');
+    expect(specHotfix).toContain('/spec-reconcile');
+    expect(specHotfix).toMatch(/fail-closed/i);
+    expect(specHotfix).not.toContain('unchained next');
+    expect(specHotfix).toContain('```text');
+    expect(specHotfix).toContain('Progress');
+    expect(specHotfix).toContain('Key Artifacts/Decisions');
+    expect(specHotfix).toContain('Next Goal');
   });
 
   it('verifies every unchained <subcommand> referenced in all 6 skills exists in the CLI', () => {

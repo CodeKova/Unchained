@@ -145,6 +145,7 @@ targets:
     expect(result.findings[0]?.code).toBe('hotfix-grace-active');
     expect(result.findings[0]?.severity).toBe('warning');
     expect(result.findings[0]?.remainingHours).toBe(18);
+    expect(result.findings[0]?.expiresAt).toBe('2026-12-10T06:00:00.000Z');
   });
 
   it('fails with exit 1 when Lane 0 hotfix with needs-spec-reconcile exceeds 24h grace window', () => {
@@ -172,5 +173,6 @@ targets:
     expect(result.findings[0]?.code).toBe('overdue-hotfix-reconcile');
     expect(result.findings[0]?.severity).toBe('error');
     expect(result.findings[0]?.files).toEqual(['src/billing.ts']);
+    expect(result.findings[0]?.expiresAt).toBe('2026-12-09T08:00:00.000Z');
   });
 });

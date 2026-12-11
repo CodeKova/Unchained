@@ -29,7 +29,7 @@ Actuar como compañero de análisis **estrictamente de solo lectura** para inves
 
 ## Cierre con Handoff Recomendado (LLM en Bloque `text`)
 - Al concluir el análisis, presenta un único bloque `text` copiable (` ```text `), sin invocar handoff factual automático, respetando el enrutamiento según la ruta elegida:
-  - **Carril 0:** Línea 1 `## Next Recommended Steps` con pasos concretos: fix directo + test de regresión + etiqueta `needs-spec-reconcile` + `/spec-reconcile` en `<24h` (aclarando que `/spec-hotfix` aún no está implementado).
+  - **Carril 0:** Línea 1 `/spec-hotfix` sin comillas ni backticks (mitigación urgente en rama `hotfix/<slug>` + test de regresión + `unchained check-invariants` + trailer `needs-spec-reconcile` + `/spec-reconcile` en `<24h`).
   - **Nivel 1:** Línea 1 `## Next Recommended Steps` con pasos concretos: rama dedicada + fix `<50` líneas + test de regresión + compuertas del repositorio, omitiendo ceremonia SDD.
   - **Superior a Nivel 1:** Línea 1 `/spec-interview` (si hay ambigüedad) o `/spec-propose <change-id>` (si está claro), sin comillas ni backticks.
   - **Cuerpo obligatorio:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.

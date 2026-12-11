@@ -7,7 +7,6 @@
 ## Next Increment
 
 <!-- Horizon: next -->
-- `spec-hotfix-reconcile`: skill `/spec-hotfix` para Carril 0 que valida `invariants.yaml` + test de regresión, inserta `needs-spec-reconcile`, registra ventana `<24h` y genera *handoff* de reconciliación.
 - `live-llm-eval-runner`: runner automatizado de `evals/agent-evals.yaml` (`pnpm eval:agent` / `unchained eval`) midiendo `pass@k`, tokens y pasos por tarea.
 
 ## Future
@@ -36,3 +35,4 @@
 - [x] contextual-skill-resolver (archived 2026-12-10)
 - [x] wire-resolve-skills-into-workflow (archived 2026-12-10)
 - [x] spec-explore-triage-routing (archived 2026-12-10)
+- [x] spec-hotfix-reconcile (archived 2026-12-11)

@@ -22,16 +22,16 @@
       "source": "skills/spec-hotfix/SKILL.md"
     },
     "spec-init": {
-      "sha256": "b141d8b74e23a386f290a7677126dde6a74208b7bb9f38d0525aa61d5df4bd6f",
+      "sha256": "65906218b02372ee907cd850ff9babc34a5becf31a81e5abb16a0c683b1e5983",
       "source": "skills/spec-init/SKILL.md"
     },
     "spec-interview": {
       "sha256": "3a349c79cda1b875a843f1b38d3f0c1d8fe4011a206c403f753d1d55b6c808c2",
       "source": "skills/spec-interview/SKILL.md"
     },
-    "spec-migrate-speckit": {
-      "sha256": "076a904c71dfd503c49d2d712fd4a003244f1c7c6d293179883d38aa53b8e234",
-      "source": "skills/spec-migrate-speckit/SKILL.md"
+    "spec-migrate": {
+      "sha256": "b0fcf15c69e1e97dc6f2bf15316ee5f4f4b8a634e4a39af7ea72ce4654997c90",
+      "source": "skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
       "sha256": "5776c7779ae97266b65658032250c2dfc2df27cc8eb5d1cf3a3521a9fd33590b",
@@ -50,7 +50,7 @@
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {
-      "sha256": "a9ce31d52160fd8d4f256b4b02dd250679e7600313a72096e889fc2da21fe12c",
+      "sha256": "ee6fb97236aa78d8579338024fcc2b10f9cb4069c60fa90e13e2982624515351",
       "source": "skills/spec-wire/SKILL.md"
     }
   }

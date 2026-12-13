@@ -33,7 +33,7 @@
 | Hacer un ajuste pequeño (`<50` líneas) | **Nivel 1 — Trivial** | Omitir ceremonia SDD → añadir test de regresión + CI en verde |
 | Construir un cambio interno o técnico | **Nivel 2 — Interno** | `/spec-propose` (`<500` palabras, `Non-goals`, `Falsified by`) → `/clear` + `/spec-apply` → `/clear` + `/spec-verify` (auto-archiva en verde) |
 | Cambiar lógica crítica, de negocio o regulada | **Nivel 3–4 — Crítico / Alto Riesgo (BDD)** | `/spec-interview` + `unchained steps` + `.feature` ejecutable → `/spec-apply` protegido en 3 capas → `/spec-verify` en sesión limpia → `/spec-archive` manual |
-| Migrar un repositorio GitHub Spec Kit existente | **Migración** | Ejecutar `/spec-migrate-speckit` para convertir artefactos Spec Kit en `specs-workspace/` y `.unchained/` |
+| Migrar un repositorio Spec Kit u OpenSpec existente | **Migración** | Ejecutar `/spec-migrate` para convertir artefactos Spec Kit u OpenSpec en `specs-workspace/` y `.unchained/` |
 | Cablear skills de dominio en fases del flujo | **Cableado de Skills** | Ejecutar `/spec-wire` para gestionar `.unchained/wires/<phase>.yaml` y resolver skills de dominio en `explore`, `propose`, `apply` y `verify` |
 
 ---

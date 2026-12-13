@@ -190,6 +190,20 @@ describe('horizon-workflow-skills', () => {
     expect(specInit).toContain('bdd.domain_language');
     expect(specInit).toContain('gherkin_keywords_language: "en"');
     expect(specInit).toMatch(/never recommend.*change Gherkin keywords|never recommend changing Gherkin keywords/i);
+    expect(specInit).toContain('detectedMigrations');
+    expect(specInit).toContain('invariants: []');
+    expect(specInit).toContain('user-language.md');
+    expect(specInit).toContain('git-branch-workflow.md');
+    expect(specInit).toContain('gherkin-semantics.md');
+    expect(specInit).toContain('AGENTS.md');
+    expect(specInit).toContain('post-verify-docs-sync.md');
+    expect(specInit).toContain('.unchained/wires/');
+    expect(specInit).toContain('.unchained/overrides/');
+    expect(specInit).toContain('CODEOWNERS');
+    expect(specInit).toContain('spec-migrate');
+    expect(specInit).toContain('unchained check-invariants');
+    expect(specInit).toContain('unchained lint specs-workspace/specs --corpus');
+    expect(specInit).toContain('unchained init --force');
 
     const specInterview = readCompiled('spec-interview');
     expect(specInterview).toContain('now');
@@ -346,7 +360,7 @@ describe('horizon-workflow-skills', () => {
       'spec-apply',
       'spec-verify',
       'spec-archive',
-      'spec-migrate-speckit',
+      'spec-migrate',
       'spec-wire',
       'spec-hotfix',
     ];

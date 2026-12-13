@@ -16,7 +16,7 @@ TypeScript/Node.js (>=22) CLI for *brownfield* Spec-Driven Development + zero-du
 - Living specifications in `specs-workspace/specs/` and roadmap in `specs-workspace/roadmap.md`.
 - Source of truth: `SOURCE_OF_TRUTH.md` (read-only historical docs in `archive/`).
 - Dual Loop: `pnpm test` is 100% deterministic in PR CI; on-demand agentic evals in `evals/`.
-- Compiled workflow skills in `.agents/skills/`: `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate-speckit`, `/spec-wire`, `/spec-hotfix`.
+- Compiled workflow skills in `.agents/skills/`: `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate`, `/spec-wire`, `/spec-hotfix`.
 - Mandatory per-change rules:
   1. **User language policy:** Always respond in the user's language (prose of the latest message; tie-breaker: `project.user_language`, active conversation language, or English). Author `specs-workspace/` in `project.user_language` while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English (see `.agents/rules/user-language.md`).
   2. **Mandatory dedicated branch:** always work each feature/change on a `feat/<slug>` branch created from `main` (see `.agents/rules/git-branch-workflow.md`); never develop features directly on `main`.

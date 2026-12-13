@@ -30,7 +30,6 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
 | **4** | `workflow-triage-and-hotfix-reconcile` | Ninguna | Criterios verificables de Nivel 1 en `/spec-explore` (`spec-explore-triage-routing`) y consolidación del trailer `needs-spec-reconcile` en `/spec-hotfix` y `/spec-reconcile`. |
 | **5** | `release-readiness-1-0` | Todos los anteriores | Publicación npm (`1.0.0`, MIT, SemVer), matriz CI (`ubuntu`/`windows`/`macos`), *smoke test* E2E de `npm pack`, checklist E2E Antigravity y *quickstart* bilingüe. |
 
-- `spec-init-onboarding-and-unified-migrate`: Onboarding conversacional completo (Fase 2) y migración unificada.
   - Expandir `skills/spec-init/SKILL.md`: inspección solo lectura del repo (stack, scripts reales, reglas/configs previas), entrevista acotada (idioma, ramas/PR, agentes/hooks, confirmación de migración), generación de artefactos específicos del repo (`project-profile.yaml`, `invariants.yaml`, `project-guidelines.md`, `AGENTS.md`, `.agents/rules/`, plantillas CI/CODEOWNERS adaptadas al stack), recomendaciones de `.unchained/wires/` y `.unchained/overrides/`, y cierre con `unchained sync --update-lock`, `check-invariants` y `lint --corpus`.
   - Ciclo de vida de `spec-init`: al finalizar `/spec-init`, ofrecer al usuario retirar o archivar `.agents/skills/spec-init/SKILL.md` limpiamente.
   - Unificar en una sola skill `skills/spec-migrate/SKILL.md` (no destructiva, *fail-closed*) la migración desde Spec Kit (`.specify/`) y OpenSpec (`openspec/`), invocable desde `/spec-init` y compatible con un `.unchained/` recién inicializado por `unchained init`.
@@ -77,3 +76,4 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
 ## Completed
 
 - [x] init-skills-bootstrap-and-packaging (archived 2026-12-13)
+- [x] spec-init-onboarding-and-unified-migrate (archived 2026-12-13)

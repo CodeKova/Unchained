@@ -249,6 +249,10 @@ describe('horizon-workflow-skills', () => {
     expect(specExplore).toMatch(/invariants/i);
     expect(specExplore).toMatch(/fail-closed/i);
     expect(specExplore).toMatch(/Above Tier 1|above Level 1/i);
+    expect(specExplore).toContain('.unchained/*.yaml');
+    expect(specExplore).toContain('skills/**/SKILL.md');
+    expect(specExplore).toContain('.agents/rules/**');
+    expect(specExplore).toContain('package.json');
     expect(specExplore).toContain('Tier 2, 3, or 4');
     expect(specExplore).toContain('## Next Recommended Steps');
     expect(specExplore).toContain('spec-propose');
@@ -290,6 +294,11 @@ describe('horizon-workflow-skills', () => {
     expect(specReconcile).toContain('unchained drift --format json');
     expect(specReconcile).toMatch(/selecci[oó]n expl[ií]cita|explicit scope/i);
     expect(specReconcile).toContain('delta.yaml');
+    expect(specReconcile).toContain('tasks.md');
+    expect(specReconcile).toContain('Verify:');
+    expect(specReconcile).toContain('Must-Be-True');
+    expect(specReconcile).toContain('specs-workspace/changes/archive/');
+    expect(specReconcile).toContain('/spec-verify <change-id>');
     expect(specReconcile).toContain('base_sha256: null');
     expect(specReconcile).toContain('unchained lint --corpus');
 

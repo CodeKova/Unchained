@@ -28,8 +28,9 @@ Act as a **strictly read-only** analysis partner to investigate the problem spac
      - `<50` net lines changed.
      - `<= 2` files modified.
      - Zero changes to contracts, Zod schemas, invariants, CLI interface, or `.feature` files.
+     - Zero changes to governance or configuration manifests (`.unchained/*.yaml`, `skills/**/SKILL.md`, `.agents/rules/**`, `package.json`).
      - Zero ambiguity in design or expected behavior.
-   - **Above Tier 1:** any change failing at least one Tier 1 criterion or presenting uncertainty **escalates fail-closed** to **Above Tier 1** (`/spec-interview` if ambiguity exists; `/spec-propose <change-id>` if scope is clear).
+   - **Above Tier 1:** any change failing at least one Tier 1 criterion (including any modification to `.unchained/*.yaml`, `skills/**/SKILL.md`, `.agents/rules/**`, or `package.json`, even if `<50` lines) or presenting uncertainty **escalates fail-closed** to **Above Tier 1** (`/spec-interview` if ambiguity exists; `/spec-propose <change-id>` if scope is clear).
    - **Strict boundary:** **Never** assign Tier 2, 3, or 4 inside `spec-explore`; only `spec-propose` defines risk tier >= 2.
 
 ## Closing Recommended Handoff (LLM in `text` Block)

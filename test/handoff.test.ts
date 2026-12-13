@@ -116,6 +116,22 @@ describe('computeNextStepHandoff', () => {
     }
   });
 
+  it('routes idle hotfix/* branches to /spec-reconcile while keeping phase idle (@sc-wf-10)', () => {
+    const repo = createBaseRepo({ branch: 'hotfix/pago-urgente' });
+    try {
+      const result = computeNextStepHandoff({ workspaceRoot: repo });
+      expect(HandoffSchema.safeParse(result).success).toBe(true);
+      expect(result.phase).toBe('idle');
+      expect(result.change_id).toBeNull();
+      expect(result.branch).toBe('hotfix/pago-urgente');
+      expect(result.next_skill).toBe('/spec-reconcile');
+      expect(result.commands).toEqual(['unchained drift --format json']);
+      expect(result.blockers).toEqual([]);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   it('infers proposed -> applying -> ready-for-verify -> ready-for-archive transitions', () => {
     const repo = createBaseRepo({ branch: 'feat/demo-change' });
     try {

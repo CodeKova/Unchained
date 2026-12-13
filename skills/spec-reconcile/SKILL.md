@@ -22,12 +22,13 @@ Reconcile production hotfixes applied under **Lane 0** (`<24h` grace window tagg
 3. **Generate reconciliation artifacts in `specs-workspace/changes/<change-id>/`:**
    - Create or update `.feature` scenarios reflecting the actual behavior fixed in production.
    - Generate `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon: "now"`, `must_be_true`, `impact_map`, `targets[]`).
+   - Generate a minimal `tasks.md` that includes the hotfix regression test verification (`Verify:`) and `Must-Be-True`.
    - **No prior living spec case:** If the hotfix modified source code with no prior `.feature` file in `specs-workspace/specs/`, create a new target `.feature` file and explicitly record `base_sha256: null` in `delta.yaml` v2.
-4. **Validate Gherkin quality:** Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain before proceeding to verification and archiving.
+4. **Validate Gherkin quality:** Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain before proceeding to verification and archiving. Lane 0 drift remains active until the change is archived in `specs-workspace/changes/archive/`.
 
 ## Closing Recommended Handoff (LLM in `text` Block)
 - Upon completing reconciliation, present a single copyable `text` block (`` ```text ``) containing:
-  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-verify <change-id>` or `/spec-archive <change-id>`) or `## Next Recommended Steps`.
+  - **Line 1:** `/spec-verify <change-id>` without quotes or backticks (to audit and archive under the standard workflow, with auto-archive in Tier <= 2).
   - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
 
 ## Guardrails

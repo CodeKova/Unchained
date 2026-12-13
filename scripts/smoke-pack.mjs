@@ -20,17 +20,19 @@ function quoteForShell(arg) {
   return arg;
 }
 
-function runCommand(command, args, cwd, useShell = false) {
+function runCommand(command, args, cwd, useShell = false, env = process.env) {
   const res = useShell
     ? spawnSync([quoteForShell(command), ...args.map(quoteForShell)].join(' '), {
         cwd,
         encoding: 'utf8',
         shell: true,
+        env,
       })
     : spawnSync(command, args, {
         cwd,
         encoding: 'utf8',
         shell: false,
+        env,
       });
 
   if (res.error) {
@@ -46,7 +48,10 @@ function runCommand(command, args, cwd, useShell = false) {
 
 function runNpm(args, cwd) {
   const isWin = process.platform === 'win32';
-  return runCommand(isWin ? 'npm.cmd' : 'npm', args, cwd, isWin);
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'npm_config_dry_run'),
+  );
+  return runCommand(isWin ? 'npm.cmd' : 'npm', args, cwd, isWin, env);
 }
 
 function runInstalledBin(sandboxDir, args) {

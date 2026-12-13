@@ -197,5 +197,103 @@ targets:
 
     expect(result.sources).toEqual(['src/core/math.ts']);
     expect(result.impactedTests).toEqual(['test/math.test.ts']);
+    expect(result.degraded).toBe(false);
+    expect(result.notices).toEqual([]);
+  });
+
+  it('links non-TS/JS sources via delta.yaml and @sc-... tags in multi-language tests with IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS', () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'pkg/billing.go', 'package pkg\nfunc Bill() int { return 42 }\n');
+    writeFile(
+      root,
+      'pkg/billing_test.go',
+      'package pkg\n// @sc-bill-01\nfunc TestBill() {}\n',
+    );
+    writeFile(
+      root,
+      'specs-workspace/specs/billing.feature',
+      'Feature: Billing\n  @sc-bill-01\n  Scenario: Basic bill\n    Given a bill\n',
+    );
+    writeFile(
+      root,
+      'specs-workspace/changes/bill-chg/delta.yaml',
+      [
+        'schema_version: "2.0"',
+        'change_id: "bill-chg"',
+        'horizon: "now"',
+        'must_be_true:',
+        '  - "Billing works"',
+        'impact_map:',
+        '  - source: "pkg/billing.go"',
+        '    specs:',
+        '      - "specs-workspace/specs/billing.feature"',
+        '    tests:',
+        '      - "pkg/billing_test.go"',
+        'targets:',
+        '  - file: "specs-workspace/specs/billing.feature"',
+        '    base_sha256: null',
+        '    expected_scenario_delta: 1',
+        '    operations:',
+        '      - op: "add"',
+        '        anchor:',
+        '          kind: "feature"',
+        '          position: "end-of-feature"',
+        '        content: "Scenario: Basic bill"',
+      ].join('\n'),
+    );
+
+    const result = buildImpactMap({
+      workspaceRoot: root,
+      changeId: 'bill-chg',
+    });
+
+    expect(result.sources).toEqual(['pkg/billing.go']);
+    expect(result.impactedTests).toEqual(['pkg/billing_test.go']);
+    expect(result.impactedSpecs).toEqual(['specs-workspace/specs/billing.feature']);
+    expect(result.scenarioTags).toEqual(['@sc-bill-01']);
+    expect(result.degraded).toBe(true);
+    expect(result.notices).toHaveLength(1);
+    expect(result.notices[0]?.code).toBe('IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS');
+    expect(result.notices[0]?.files).toEqual(['pkg/billing.go']);
+  });
+
+  it('operates in hybrid mode on mixed TS + Go --base diffs while excluding docs, configs, and binaries', () => {
+    const root = createTempWorkspace();
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: root, stdio: 'ignore' });
+
+    writeFile(root, 'src/core/calc.ts', 'export const calc = () => 1;\n');
+    writeFile(
+      root,
+      'test/calc.test.ts',
+      "import { calc } from '../src/core/calc.js';\nconsole.log(calc());\n",
+    );
+    writeFile(root, 'pkg/worker.go', 'package pkg\nfunc Work() {}\n');
+    writeFile(root, 'README.md', '# Initial\n');
+    writeFile(root, 'config.yaml', 'mode: dev\n');
+    execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'initial'], { cwd: root, stdio: 'ignore' });
+
+    execFileSync('git', ['checkout', '-b', 'feat/mixed-change'], { cwd: root, stdio: 'ignore' });
+    writeFile(root, 'src/core/calc.ts', 'export const calc = () => 2;\n');
+    writeFile(root, 'pkg/worker.go', 'package pkg\nfunc Work() { println(1) }\n');
+    writeFile(root, 'README.md', '# Updated\n');
+    writeFile(root, 'config.yaml', 'mode: prod\n');
+    writeFile(root, 'specs-workspace/specs/ignored.feature', 'Feature: Ignored\n');
+    execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'mixed update'], { cwd: root, stdio: 'ignore' });
+
+    const result = buildImpactMap({
+      workspaceRoot: root,
+      baseRef: 'main',
+    });
+
+    expect(result.sources).toEqual(['pkg/worker.go', 'src/core/calc.ts']);
+    expect(result.impactedTests).toEqual(['test/calc.test.ts']);
+    expect(result.degraded).toBe(true);
+    expect(result.notices).toHaveLength(1);
+    expect(result.notices[0]?.code).toBe('IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS');
+    expect(result.notices[0]?.files).toEqual(['pkg/worker.go']);
   });
 });

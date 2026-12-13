@@ -5,6 +5,7 @@ import { matchesAnyGlob, toPosixPath } from './apply-lock.js';
 import { loadProjectProfile } from './config.js';
 import { loadDeltaFile } from './delta.js';
 import type { DeltaManifest } from './delta.js';
+import type { DegradationNotice } from './tamper-check.js';
 
 export type ImpactReason = 'import-graph' | 'delta-impact-map' | 'scenario-tag';
 
@@ -33,9 +34,35 @@ export interface ImpactMapResult {
   impactedSpecs: string[];
   scenarioTags: string[];
   bySource: SourceImpactEntry[];
+  degraded: boolean;
+  notices: DegradationNotice[];
 }
 
 const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx']);
+const NON_CODE_EXTENSIONS = new Set([
+  '.md',
+  '.txt',
+  '.feature',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.toml',
+  '.lock',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.svg',
+  '.ico',
+  '.pdf',
+  '.wasm',
+  '.exe',
+  '.bin',
+  '.zip',
+  '.tar',
+  '.gz',
+]);
+const EXCLUDED_BASE_PREFIXES = ['.unchained/', 'specs-workspace/', '.agents/', '.github/'];
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'coverage', '.unchained', 'openspec']);
 
 const IMPORT_SPECIFIER_RE =
@@ -82,11 +109,33 @@ function isCodeFile(relPosix: string): boolean {
   return CODE_EXTENSIONS.has(ext);
 }
 
+function isNonCodeFile(relPosix: string): boolean {
+  const ext = path.posix.extname(relPosix).toLowerCase();
+  return NON_CODE_EXTENSIONS.has(ext);
+}
+
+function isExcludedNonCodeForBase(relPosix: string): boolean {
+  if (isNonCodeFile(relPosix)) {
+    return true;
+  }
+  return EXCLUDED_BASE_PREFIXES.some((prefix) => relPosix.startsWith(prefix));
+}
+
 function isTestFile(relPosix: string, stepGlobs: readonly string[]): boolean {
+  if (isNonCodeFile(relPosix)) {
+    return false;
+  }
   if (
     relPosix.startsWith('test/') ||
     relPosix.startsWith('tests/') ||
-    /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relPosix)
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relPosix) ||
+    /(?:^|\/)test_[^/]+\.py$/i.test(relPosix) ||
+    /_test\.py$/i.test(relPosix) ||
+    /_test\.go$/i.test(relPosix) ||
+    /_test\.rs$/i.test(relPosix) ||
+    /Tests?\.java$/.test(relPosix) ||
+    /_(?:spec|test)\.rb$/i.test(relPosix) ||
+    /Tests?\.cs$/.test(relPosix)
   ) {
     return true;
   }
@@ -258,6 +307,36 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
     }
   }
 
+  // 1b. Scan @sc-... tags in non-TS/JS test files
+  const nonTsJsTestFiles = walkWorkspaceFiles(
+    rootAbs,
+    (rel) => !isCodeFile(rel) && isTestFile(rel, stepGlobs),
+  );
+  for (const relPosix of nonTsJsTestFiles) {
+    const absPath = path.join(rootAbs, ...relPosix.split('/'));
+    let content: string;
+    try {
+      content = fs.readFileSync(absPath, 'utf8');
+    } catch {
+      continue;
+    }
+    if (content.includes('\0')) {
+      continue;
+    }
+    const tags = extractScenarioTags(content);
+    if (tags.length > 0) {
+      testFileTags.set(relPosix, tags);
+      for (const tag of tags) {
+        let tests = tagToTests.get(tag);
+        if (tests === undefined) {
+          tests = new Set<string>();
+          tagToTests.set(tag, tests);
+        }
+        tests.add(relPosix);
+      }
+    }
+  }
+
   // 2. Scan .feature files for @sc-... tags
   const featureFiles = walkWorkspaceFiles(rootAbs, (rel) => rel.endsWith('.feature'));
   const featureTags = new Map<string, string[]>();
@@ -312,7 +391,7 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
   }
   if (options.baseRef !== undefined && options.baseRef.trim().length > 0) {
     for (const changed of getGitChangedFiles(rootAbs, options.baseRef.trim())) {
-      if (isCodeFile(changed) && !isTestFile(changed, stepGlobs)) {
+      if (!isExcludedNonCodeForBase(changed) && !isTestFile(changed, stepGlobs)) {
         sourceSet.add(changed);
       }
     }
@@ -338,22 +417,24 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
     const tags = new Set<string>();
     const reasons = new Set<ImpactReason>();
 
-    // Reverse BFS through import graph
-    const visited = new Set<string>([source]);
-    const queue: string[] = [source];
-    while (queue.length > 0) {
-      const current = queue.shift();
-      if (current === undefined) continue;
-      const importers = reverseGraph.get(current);
-      if (importers === undefined) continue;
-      for (const importer of importers) {
-        if (visited.has(importer)) continue;
-        visited.add(importer);
-        if (isTestFile(importer, stepGlobs)) {
-          tests.add(importer);
-          reasons.add('import-graph');
+    // Reverse BFS through import graph (TS/JS sources only)
+    if (isCodeFile(source)) {
+      const visited = new Set<string>([source]);
+      const queue: string[] = [source];
+      while (queue.length > 0) {
+        const current = queue.shift();
+        if (current === undefined) continue;
+        const importers = reverseGraph.get(current);
+        if (importers === undefined) continue;
+        for (const importer of importers) {
+          if (visited.has(importer)) continue;
+          visited.add(importer);
+          if (isTestFile(importer, stepGlobs)) {
+            tests.add(importer);
+            reasons.add('import-graph');
+          }
+          queue.push(importer);
         }
-        queue.push(importer);
       }
     }
 
@@ -422,6 +503,18 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
     });
   }
 
+  const nonTsJsSources = sources.filter((s) => !isCodeFile(s));
+  const degraded = nonTsJsSources.length > 0;
+  const notices: DegradationNotice[] = degraded
+    ? [
+        {
+          code: 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS',
+          message: `Import graph analysis is unavailable for ${String(nonTsJsSources.length)} non-TS/JS source file(s); delta.yaml and @sc-... tag mapping applied.`,
+          files: nonTsJsSources,
+        },
+      ]
+    : [];
+
   const result: ImpactMapResult = {
     ok: true,
     workspaceRoot: rootAbs,
@@ -430,6 +523,8 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
     impactedSpecs: [...globalSpecs].sort((a, b) => a.localeCompare(b)),
     scenarioTags: [...globalTags].sort((a, b) => a.localeCompare(b)),
     bySource,
+    degraded,
+    notices,
   };
   if (options.changeId !== undefined) {
     result.changeId = options.changeId;

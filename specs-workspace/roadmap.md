@@ -33,7 +33,6 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
   - Expandir `skills/spec-init/SKILL.md`: inspección solo lectura del repo (stack, scripts reales, reglas/configs previas), entrevista acotada (idioma, ramas/PR, agentes/hooks, confirmación de migración), generación de artefactos específicos del repo (`project-profile.yaml`, `invariants.yaml`, `project-guidelines.md`, `AGENTS.md`, `.agents/rules/`, plantillas CI/CODEOWNERS adaptadas al stack), recomendaciones de `.unchained/wires/` y `.unchained/overrides/`, y cierre con `unchained sync --update-lock`, `check-invariants` y `lint --corpus`.
   - Ciclo de vida de `spec-init`: al finalizar `/spec-init`, ofrecer al usuario retirar o archivar `.agents/skills/spec-init/SKILL.md` limpiamente.
   - Unificar en una sola skill `skills/spec-migrate/SKILL.md` (no destructiva, *fail-closed*) la migración desde Spec Kit (`.specify/`) y OpenSpec (`openspec/`), invocable desde `/spec-init` y compatible con un `.unchained/` recién inicializado por `unchained init`.
-- `multilang-brownfield-degradation`: Soporte limpio para repositorios *brownfield* fuera de TS/JS (Python, Go, Rust, etc.).
   - En archivos no-TS/JS, `unchained tamper-check` valida SHA-256 + `git diff` sin fallar por análisis AST.
   - `unchained impact` degrada a `delta.yaml` (`impact_map`) + tags `@sc-...`, emitiendo un aviso informativo explícito en salidas `text` y `json`.
 - `workflow-triage-and-hotfix-reconcile`: Cierre de brechas del flujo diario de triaje y *hotfixes*.
@@ -77,3 +76,4 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
 
 - [x] init-skills-bootstrap-and-packaging (archived 2026-12-13)
 - [x] spec-init-onboarding-and-unified-migrate (archived 2026-12-13)
+- [x] multilang-brownfield-degradation (archived 2026-12-13)

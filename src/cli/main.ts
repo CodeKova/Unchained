@@ -1047,6 +1047,13 @@ function handleImpact(parsed: ParsedFlags): number {
     if (result.scenarioTags.length > 0) {
       process.stdout.write(`Scenario Tags: ${result.scenarioTags.join(', ')}\n`);
     }
+    for (const notice of result.notices) {
+      const filesSuffix =
+        notice.files !== undefined && notice.files.length > 0
+          ? ` [${notice.files.join(', ')}]`
+          : '';
+      process.stdout.write(`[INFO] (${notice.code}) ${notice.message}${filesSuffix}\n`);
+    }
   }
   return 0;
 }
@@ -1071,6 +1078,13 @@ async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
   if (parsed.format === 'json') {
     process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
   } else {
+    for (const notice of result.notices) {
+      const filesSuffix =
+        notice.files !== undefined && notice.files.length > 0
+          ? ` [${notice.files.join(', ')}]`
+          : '';
+      process.stdout.write(`[INFO] (${notice.code}) ${notice.message}${filesSuffix}\n`);
+    }
     for (const v of result.violations) {
       const loc = v.line !== undefined ? `${v.file}:${String(v.line)}` : v.file;
       process.stdout.write(`[${v.severity.toUpperCase()}] (${v.code}) ${loc} - ${v.message}\n`);

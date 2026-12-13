@@ -321,4 +321,83 @@ describe('unchained CLI E2E', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('prints [INFO] degradation notices in text and json for tamper-check and impact on non-TS/JS repos', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-multilang-'));
+    try {
+      fs.mkdirSync(path.join(tmpDir, '.unchained'), { recursive: true });
+      fs.mkdirSync(path.join(tmpDir, 'pkg'), { recursive: true });
+      fs.mkdirSync(path.join(tmpDir, 'specs-workspace', 'specs'), { recursive: true });
+      fs.mkdirSync(path.join(tmpDir, 'specs-workspace', 'changes', 'go-chg'), { recursive: true });
+
+      fs.writeFileSync(path.join(tmpDir, 'pkg', 'service.go'), 'package pkg\nfunc Run() {}\n', 'utf8');
+      fs.writeFileSync(
+        path.join(tmpDir, 'pkg', 'service_test.go'),
+        'package pkg\n// @sc-go-01\nfunc TestRun() {}\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, 'specs-workspace', 'specs', 'go.feature'),
+        'Feature: Go service\n  @sc-go-01\n  Scenario: Run\n    Given a service\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, 'specs-workspace', 'changes', 'go-chg', 'delta.yaml'),
+        [
+          'schema_version: "2.0"',
+          'change_id: "go-chg"',
+          'horizon: "now"',
+          'must_be_true:',
+          '  - "Go service runs"',
+          'impact_map:',
+          '  - source: "pkg/service.go"',
+          '    specs:',
+          '      - "specs-workspace/specs/go.feature"',
+          '    tests:',
+          '      - "pkg/service_test.go"',
+          'targets:',
+          '  - file: "specs-workspace/specs/go.feature"',
+          '    base_sha256: null',
+          '    expected_scenario_delta: 1',
+          '    operations:',
+          '      - op: "add"',
+          '        anchor:',
+          '          kind: "feature"',
+          '          position: "end-of-feature"',
+          '        content: "Scenario: Run"',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const tamperJson = runBin(['tamper-check', '--strict', '--format', 'json'], tmpDir);
+      expect(tamperJson.status).toBe(0);
+      const parsedTamper = JSON.parse(tamperJson.stdout) as {
+        ok: boolean;
+        degraded: boolean;
+        notices: Array<{ code: string }>;
+      };
+      expect(parsedTamper.ok).toBe(true);
+      expect(parsedTamper.degraded).toBe(true);
+      expect(parsedTamper.notices.some((n) => n.code === 'AST_SKIPPED_NON_TS_JS')).toBe(true);
+
+      const tamperText = runBin(['tamper-check', '--strict', '--format', 'text'], tmpDir);
+      expect(tamperText.status).toBe(0);
+      expect(tamperText.stdout).toContain('[INFO] (AST_SKIPPED_NON_TS_JS)');
+
+      const impactJson = runBin(['impact', '--change', 'go-chg', '--format', 'json'], tmpDir);
+      expect(impactJson.status).toBe(0);
+      const parsedImpact = JSON.parse(impactJson.stdout) as {
+        degraded: boolean;
+        notices: Array<{ code: string }>;
+      };
+      expect(parsedImpact.degraded).toBe(true);
+      expect(parsedImpact.notices.some((n) => n.code === 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS')).toBe(true);
+
+      const impactText = runBin(['impact', '--change', 'go-chg', '--format', 'text'], tmpDir);
+      expect(impactText.status).toBe(0);
+      expect(impactText.stdout).toContain('[INFO] (IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS)');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -219,12 +219,14 @@ This snapshots SHA-256 hashes of protected tests, `.feature` files, step definit
 `unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict]` detects **11 violation codes**:
 - **Lock & protected paths:** `LOCKFILE_MISSING`, `LOCKFILE_CORRUPT`, `PROTECTED_FILE_MODIFIED`, `PROTECTED_FILE_DELETED`, `PROTECTED_FILE_ADDED`.
 - **Assertion & AST tampering (TypeScript/JavaScript):** `ASSERTION_DELETED`, `ASSERTION_RELAXED`, `TEST_SKIPPED_OR_FOCUSED` (`.skip`, `.only`, `xit`, `fit`), `PROCESS_EXIT_IN_TEST`, `THIRD_PARTY_MOCK`, `MOCK_TO_ASSERTION_RATIO_EXCEEDED` (default threshold `0.5`).
+- **Multi-language brownfield degradation:** For non-TS/JS test files (e.g., Python, Go, Rust), `tamper-check` validates SHA-256 + `git diff` + portable lexical checks (`SkipTest`, `pytest.mark.skip`, `sys.exit(0)`, `t.Skip`, `os.Exit(0)`, `#[ignore]`) and reports `degraded: true` with `AST_SKIPPED_NON_TS_JS` in `notices` (`[INFO]` in text mode) while exiting `0` when no real violations exist.
 
 ### Layer 3 — Impact Map, Cognitive Separation & Escape Valve (Behavioral)
 Before editing code, inspect the reverse dependency graph and `@sc-...` traceability:
 ```bash
 node ./bin/unchained.js impact --change <change-id>
 ```
+For mixed or non-TS/JS repositories (`--base` or `--change`), `unchained impact` excludes docs/configs/binaries, scans `@sc-...` tags across multi-language test files, and emits `degraded: true` with `IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS` (`[INFO]` in text mode) while preserving the TS/JS import graph.
 If an existing test or spec scenario contradicts the implementation or appears broken, trigger the **Escape Valve**: stop immediately and report the contradiction to the human. Never bypass the lock or weaken tests.
 
 ---

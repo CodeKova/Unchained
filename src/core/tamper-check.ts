@@ -48,12 +48,24 @@ export interface TamperCheckOptions {
   strict?: boolean;
 }
 
+export type DegradationNoticeCode =
+  | 'AST_SKIPPED_NON_TS_JS'
+  | 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS';
+
+export interface DegradationNotice {
+  code: DegradationNoticeCode;
+  message: string;
+  files?: string[];
+}
+
 export interface TamperCheckResult {
   ok: boolean;
   exitCode: 0 | 1;
   source: 'apply-lock' | 'git-diff' | 'both' | 'workspace-scan';
   checkedTestFiles: number;
   violations: TamperViolation[];
+  degraded: boolean;
+  notices: DegradationNotice[];
 }
 
 const NODE_BUILTINS = new Set<string>([
@@ -63,6 +75,29 @@ const NODE_BUILTINS = new Set<string>([
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'coverage', '.unchained', 'openspec']);
 const TS_JS_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx']);
+const NON_CODE_EXTENSIONS = new Set([
+  '.md',
+  '.txt',
+  '.feature',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.toml',
+  '.lock',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.svg',
+  '.ico',
+  '.pdf',
+  '.wasm',
+  '.exe',
+  '.bin',
+  '.zip',
+  '.tar',
+  '.gz',
+]);
 
 const SKIP_FN_NAMES = new Set(['xit', 'xtest', 'xdescribe', 'fit', 'fdescribe']);
 const TEST_RECEIVERS = new Set(['it', 'test', 'describe', 'suite', 'context', 'bench']);
@@ -144,17 +179,44 @@ function collectGitChangedEntries(
   return [...map.values()].sort((a, b) => a.file.localeCompare(b.file));
 }
 
-function isTestFilePath(relPosix: string): boolean {
-  return (
+function isTsJsFile(relPosix: string): boolean {
+  const ext = path.posix.extname(relPosix).toLowerCase();
+  return TS_JS_EXTENSIONS.has(ext);
+}
+
+function isNonCodeFile(relPosix: string): boolean {
+  const ext = path.posix.extname(relPosix).toLowerCase();
+  return NON_CODE_EXTENSIONS.has(ext);
+}
+
+function isTestFilePath(relPosix: string, stepGlobs?: readonly string[]): boolean {
+  if (isNonCodeFile(relPosix)) {
+    return false;
+  }
+  if (
     relPosix.startsWith('test/') ||
     relPosix.startsWith('tests/') ||
     /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relPosix) ||
     /(?:^|\/)test_[^/]+\.py$/i.test(relPosix) ||
-    /_test\.py$/i.test(relPosix)
-  );
+    /_test\.py$/i.test(relPosix) ||
+    /_test\.go$/i.test(relPosix) ||
+    /_test\.rs$/i.test(relPosix) ||
+    /Tests?\.java$/.test(relPosix) ||
+    /_(?:spec|test)\.rb$/i.test(relPosix) ||
+    /Tests?\.cs$/.test(relPosix)
+  ) {
+    return true;
+  }
+  if (stepGlobs !== undefined && stepGlobs.length > 0 && matchesAnyGlob(relPosix, stepGlobs)) {
+    return true;
+  }
+  return false;
 }
 
-function collectWorkspaceTestFiles(workspaceRoot: string): string[] {
+function collectWorkspaceTestFiles(
+  workspaceRoot: string,
+  stepGlobs?: readonly string[],
+): string[] {
   const rootAbs = path.resolve(workspaceRoot);
   if (!fs.existsSync(rootAbs)) {
     return [];
@@ -173,11 +235,8 @@ function collectWorkspaceTestFiles(workspaceRoot: string): string[] {
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
         walk(path.join(dir, entry.name), relPosix);
-      } else if (entry.isFile() && isTestFilePath(relPosix)) {
-        const ext = path.posix.extname(relPosix).toLowerCase();
-        if (TS_JS_EXTENSIONS.has(ext) || ext === '.py') {
-          results.push(relPosix);
-        }
+      } else if (entry.isFile() && isTestFilePath(relPosix, stepGlobs)) {
+        results.push(relPosix);
       }
     }
   };
@@ -240,7 +299,7 @@ function inspectAssertionDiffs(
     if (line.startsWith('--- ')) {
       continue;
     }
-    if (currentFile === null || !isTestFilePath(currentFile)) {
+    if (currentFile === null || !isTestFilePath(currentFile) || !isTsJsFile(currentFile)) {
       continue;
     }
 
@@ -323,7 +382,11 @@ function analyzePortableLexical(
     const lineText = lines[i] ?? '';
     const lineNum = i + 1;
     if (config.forbid_test_deletion_or_skip) {
-      if (/\bSkipTest\b|\bpytest\.mark\.skip\b/.test(lineText)) {
+      if (
+        /\bSkipTest\b|\bpytest\.mark\.skip\b/.test(lineText) ||
+        /\bt\.(?:Skip|SkipNow|Skipf)\s*\(/.test(lineText) ||
+        /#\[\s*ignore(?:\s*=|\s*\])/.test(lineText)
+      ) {
         violations.push({
           code: 'TEST_SKIPPED_OR_FOCUSED',
           severity: 'error',
@@ -334,13 +397,13 @@ function analyzePortableLexical(
       }
     }
     if (config.forbid_process_exit_in_tests) {
-      if (/\bsys\.exit\s*\(\s*0\s*\)/.test(lineText)) {
+      if (/\b(?:sys\.exit|os\.Exit)\s*\(\s*0\s*\)/.test(lineText)) {
         violations.push({
           code: 'PROCESS_EXIT_IN_TEST',
           severity: 'error',
           file: relFile,
           line: lineNum,
-          message: `sys.exit(0) detected in test file ${relFile}:${String(lineNum)}.`,
+          message: `Process exit(0) detected in test file ${relFile}:${String(lineNum)}.`,
         });
       }
     }
@@ -593,19 +656,18 @@ export async function runTamperCheck(
   }
 
   // 4. Determine test files to analyze via AST + portable lexical rules
+  const stepGlobs = profile.testing.step_definitions_globs;
   let testFilesToAnalyze: string[];
   if (usedGitDiff && options.strict !== true) {
     testFilesToAnalyze = gitChangedEntries
-      .filter((e) => !e.status.startsWith('D') && isTestFilePath(e.file))
+      .filter((e) => !e.status.startsWith('D') && isTestFilePath(e.file, stepGlobs))
       .map((e) => e.file);
   } else {
-    testFilesToAnalyze = collectWorkspaceTestFiles(rootAbs);
+    testFilesToAnalyze = collectWorkspaceTestFiles(rootAbs, stepGlobs);
   }
 
   // Lazy-load TypeScript Compiler API only when analyzing TS/JS test files
-  const hasTsJsTests = testFilesToAnalyze.some((f) =>
-    TS_JS_EXTENSIONS.has(path.posix.extname(f).toLowerCase()),
-  );
+  const hasTsJsTests = testFilesToAnalyze.some((f) => isTsJsFile(f));
   const tsModule: typeof TsType | undefined = hasTsJsTests
     ? await import('typescript')
     : undefined;
@@ -620,13 +682,24 @@ export async function runTamperCheck(
       continue;
     }
 
-    const ext = path.posix.extname(relFile).toLowerCase();
-    if (TS_JS_EXTENSIONS.has(ext) && tsModule !== undefined) {
+    if (isTsJsFile(relFile) && tsModule !== undefined) {
       violations.push(...analyzeTsTestSource(tsModule, relFile, content, tamperConfig));
     } else {
       violations.push(...analyzePortableLexical(relFile, content, tamperConfig));
     }
   }
+
+  const nonTsJsTestFiles = testFilesToAnalyze.filter((f) => !isTsJsFile(f));
+  const degraded = nonTsJsTestFiles.length > 0;
+  const notices: DegradationNotice[] = degraded
+    ? [
+        {
+          code: 'AST_SKIPPED_NON_TS_JS',
+          message: `AST analysis skipped for ${String(nonTsJsTestFiles.length)} non-TS/JS test file(s); SHA-256, git diff, and portable lexical checks applied.`,
+          files: nonTsJsTestFiles,
+        },
+      ]
+    : [];
 
   const source: TamperCheckResult['source'] =
     usedApplyLock && usedGitDiff
@@ -644,5 +717,7 @@ export async function runTamperCheck(
     source,
     checkedTestFiles: testFilesToAnalyze.length,
     violations,
+    degraded,
+    notices,
   };
 }

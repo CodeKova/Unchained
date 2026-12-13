@@ -1,4 +1,4 @@
-﻿> **Idioma:** Español | [English](../../SOURCE_OF_TRUTH.md)
+> **Idioma:** Español | [English](../../SOURCE_OF_TRUTH.md)
 
 # Unchained — Fuente de Verdad para el Desarrollo (`SOURCE_OF_TRUTH.md`)
 
@@ -134,8 +134,8 @@ Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()
 | `unchained lock` | `[--change <id>] [--format text\|json]` | Crea `.unchained/.apply-lock.json` con digests SHA-256 de rutas protegidas (`apply-lock.ts`) |
 | `unchained unlock` | `[--format text\|json]` | Elimina `.unchained/.apply-lock.json` de forma idempotente (`apply-lock.ts`) |
 | `unchained guard-hook` | `[--mode apply-lock]` | Lee payload por `stdin` en `<50` ms; bloquea escrituras y comandos shell sobre rutas bloqueadas; *fail-closed* ante lockfile corrupto o stdin inválido (`guard-hook.ts`) |
-| `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Construye grafo inverso de imports TS/JS y fusiona `delta.yaml` `impact_map` + tags `@sc-...` (`impact.ts`) |
-| `unchained tamper-check` | `[--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text\|json]` | Verifica integridad contra `.apply-lock.json` y `git diff`, bloquea borrado/relajación de aserciones y analiza AST TS/JS (`tamper-check.ts`) |
+| `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Construye grafo inverso de imports TS/JS, fusiona `delta.yaml` `impact_map` + tags `@sc-...` (incluyendo pruebas multi-lenguaje) y emite `degraded` / `notices` (`IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS`) para fuentes `--base` no-TS/JS (`impact.ts`) |
+| `unchained tamper-check` | `[--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text\|json]` | Verifica integridad contra `.apply-lock.json` y `git diff`, analiza AST TS/JS, aplica reglas léxicas portables (Python/Go/Rust) y emite `degraded` / `notices` (`AST_SKIPPED_NON_TS_JS`) (`tamper-check.ts`) |
 | `unchained next` | `[--change <id>] [--base <ref>] [--format text\|json]` | Emite *handoff* factual copiable (`next_skill` sin comillas en línea 1 en `--format text`, esquema `HandoffSchema` v1.0 en JSON); acotado a `spec-propose` y `spec-apply` (`handoff.ts`) |
 | `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resuelve *skills* contextuales por fase con compuerta *opt-in* `inject_in`, precedencia `paths > tags > keywords > inject_in`, divulgación progresiva y fallo cerrado `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
 

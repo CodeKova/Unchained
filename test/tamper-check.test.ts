@@ -258,4 +258,59 @@ describe('local guard-hook + CI tamper-check E2E integration', () => {
     expect(parsed.violations.some((v) => v.file === 'specs-workspace/specs/auth.feature')).toBe(true);
     expect(parsed.violations.some((v) => v.file === 'test/fixtures/seed.json')).toBe(true);
   });
+
+  it('degrades cleanly with AST_SKIPPED_NON_TS_JS on clean Python and Go repos and returns exitCode 0', async () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'pkg/math.go', 'package pkg\nfunc Add(a, b int) int { return a + b }\n');
+    writeFile(root, 'pkg/math_test.go', 'package pkg\nimport "testing"\nfunc TestAdd(t *testing.T) {}\n');
+    writeFile(root, 'tests/test_calc.py', 'def test_add():\n    assert 1 + 1 == 2\n');
+
+    const res = await runTamperCheck({ workspaceRoot: root, strict: true });
+    expect(res.ok).toBe(true);
+    expect(res.exitCode).toBe(0);
+    expect(res.checkedTestFiles).toBe(2);
+    expect(res.violations).toEqual([]);
+    expect(res.degraded).toBe(true);
+    expect(res.notices).toHaveLength(1);
+    expect(res.notices[0]?.code).toBe('AST_SKIPPED_NON_TS_JS');
+    expect(res.notices[0]?.files).toEqual(['pkg/math_test.go', 'tests/test_calc.py']);
+  });
+
+  it('returns degraded: false and notices: [] on 100% TS/JS repos', async () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'test/clean.test.ts', 'expect(1 + 1).toBe(2);\n');
+
+    const res = await runTamperCheck({ workspaceRoot: root, strict: true });
+    expect(res.ok).toBe(true);
+    expect(res.exitCode).toBe(0);
+    expect(res.degraded).toBe(false);
+    expect(res.notices).toEqual([]);
+  });
+
+  it('detects portable lexical markers in Go and Rust without false-positive assertion diffs outside TS/JS', async () => {
+    const root = createTempWorkspace();
+    initGitRepo(root);
+    writeFile(root, 'pkg/calc_test.go', 'package pkg\nimport "testing"\nfunc TestCalc(t *testing.T) {\n\tassert(1 == 1)\n}\n');
+    writeFile(root, 'crates/lib_test.rs', '#[test]\nfn it_works() {\n    assert!(true);\n}\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'init'], root);
+
+    git(['checkout', '-b', 'feat/skip-markers'], root);
+    writeFile(
+      root,
+      'pkg/calc_test.go',
+      'package pkg\nimport (\n\t"os"\n\t"testing"\n)\nfunc TestCalc(t *testing.T) {\n\tt.Skip("later")\n\tos.Exit(0)\n}\n',
+    );
+    writeFile(root, 'crates/lib_test.rs', '#[test]\n#[ignore]\nfn it_works() {}\n');
+
+    const res = await runTamperCheck({ workspaceRoot: root, baseRef: 'main' });
+    expect(res.ok).toBe(false);
+    expect(res.exitCode).toBe(1);
+    expect(res.degraded).toBe(true);
+    expect(res.notices[0]?.code).toBe('AST_SKIPPED_NON_TS_JS');
+    expect(res.violations.some((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED' && v.file === 'pkg/calc_test.go')).toBe(true);
+    expect(res.violations.some((v) => v.code === 'PROCESS_EXIT_IN_TEST' && v.file === 'pkg/calc_test.go')).toBe(true);
+    expect(res.violations.some((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED' && v.file === 'crates/lib_test.rs')).toBe(true);
+    expect(res.violations.some((v) => v.code === 'ASSERTION_DELETED' || v.code === 'ASSERTION_RELAXED')).toBe(false);
+  });
 });

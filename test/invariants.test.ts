@@ -18,7 +18,14 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 30, retryDelay: 150 });
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (process.platform !== 'win32' || (code !== 'EBUSY' && code !== 'EPERM')) {
+          throw err;
+        }
+      }
     }
   }
 });

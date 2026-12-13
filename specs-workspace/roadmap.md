@@ -35,7 +35,6 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
   - Unificar en una sola skill `skills/spec-migrate/SKILL.md` (no destructiva, *fail-closed*) la migración desde Spec Kit (`.specify/`) y OpenSpec (`openspec/`), invocable desde `/spec-init` y compatible con un `.unchained/` recién inicializado por `unchained init`.
   - En archivos no-TS/JS, `unchained tamper-check` valida SHA-256 + `git diff` sin fallar por análisis AST.
   - `unchained impact` degrada a `delta.yaml` (`impact_map`) + tags `@sc-...`, emitiendo un aviso informativo explícito en salidas `text` y `json`.
-- `workflow-triage-and-hotfix-reconcile`: Cierre de brechas del flujo diario de triaje y *hotfixes*.
   - `spec-explore-triage-routing`: criterios verificables para declarar Nivel 1 en `/spec-explore` (límite de líneas/archivos y ausencia de cambios en contratos/invariantes) alineados con el formato de salida de `deterministic-next-step-handoff`.
   - `spec-hotfix-reconcile`: consolidar el trailer de commit Git `needs-spec-reconcile` (ya soportado por `src/core/drift.ts`) como fuente primaria en `/spec-hotfix` y `/spec-reconcile` sin duplicar estado en `.unchained/`.
 - `release-readiness-1-0`: Empaquetado final, verificación multi-OS y documentación de lanzamiento.
@@ -77,3 +76,4 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
 - [x] init-skills-bootstrap-and-packaging (archived 2026-12-13)
 - [x] spec-init-onboarding-and-unified-migrate (archived 2026-12-13)
 - [x] multilang-brownfield-degradation (archived 2026-12-13)
+- [x] workflow-triage-and-hotfix-reconcile (archived 2026-12-13)

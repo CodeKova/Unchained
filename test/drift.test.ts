@@ -175,4 +175,105 @@ targets:
     expect(result.findings[0]?.files).toEqual(['src/billing.ts']);
     expect(result.findings[0]?.expiresAt).toBe('2026-12-09T08:00:00.000Z');
   });
+
+  it('resolves merge-base automatically against main on multi-commit hotfix branches and falls back to HEAD~1 (@sc-drift-03)', () => {
+    const repo = makeTempDir();
+    const mainBase = initRepoWithBaseline(repo);
+
+    git(repo, ['checkout', '-b', 'hotfix/ajuste-impuesto']);
+    fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.21;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: adjust tax\n\nneeds-spec-reconcile'], {
+      GIT_AUTHOR_DATE: '2026-12-09T06:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T06:00:00Z',
+    });
+
+    fs.writeFileSync(path.join(repo, 'src', 'helper.ts'), 'export const roundTax = true;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: add rounding helper'], {
+      GIT_AUTHOR_DATE: '2026-12-09T07:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T07:00:00Z',
+    });
+
+    const result = detectDrift({
+      repoRoot: repo,
+      now: new Date('2026-12-09T12:00:00Z'),
+    });
+
+    expect(result.baseRef).toBe(mainBase);
+    expect(result.ok).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(result.changedSourceFiles).toEqual(['src/billing.ts', 'src/helper.ts']);
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.code).toBe('hotfix-grace-active');
+    expect(result.findings[0]?.files).toEqual(['src/billing.ts', 'src/helper.ts']);
+    expect(result.findings[0]?.expiresAt).toBe('2026-12-10T06:00:00.000Z');
+
+    // Fallback to HEAD~1 when neither main nor master exists
+    const noMainRepo = makeTempDir();
+    git(noMainRepo, ['init', '-b', 'dev']);
+    git(noMainRepo, ['config', 'user.email', 'test@unchained.local']);
+    git(noMainRepo, ['config', 'user.name', 'Unchained Test']);
+    fs.mkdirSync(path.join(noMainRepo, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(noMainRepo, 'src', 'app.ts'), 'export const v = 1;\n', 'utf8');
+    git(noMainRepo, ['add', '.']);
+    git(noMainRepo, ['commit', '-m', 'chore: init dev']);
+    fs.writeFileSync(path.join(noMainRepo, 'src', 'app.ts'), 'export const v = 2;\n', 'utf8');
+    git(noMainRepo, ['add', '.']);
+    git(noMainRepo, ['commit', '-m', 'fix: bump v']);
+
+    const fallbackResult = detectDrift({ repoRoot: noMainRepo });
+    expect(fallbackResult.baseRef).toBe('HEAD~1');
+    expect(fallbackResult.exitCode).toBe(1);
+    expect(fallbackResult.findings[0]?.code).toBe('unreconciled-source-drift');
+  });
+
+  it('propagates grace to subsequent commits without covering earlier unmarked commits (@sc-drift-04)', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    git(repo, ['checkout', '-b', 'hotfix/multi-commit']);
+
+    // 1. Earlier unmarked commit
+    fs.writeFileSync(path.join(repo, 'src', 'legacy.ts'), 'export const legacy = true;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'feat: unmarked change before hotfix'], {
+      GIT_AUTHOR_DATE: '2026-12-09T04:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T04:00:00Z',
+    });
+
+    // 2. First marked commit (anchors 24h window)
+    fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.25;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: emergency tax\n\nneeds-spec-reconcile'], {
+      GIT_AUTHOR_DATE: '2026-12-09T06:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T06:00:00Z',
+    });
+
+    // 3. Subsequent commit without repeating marker
+    fs.writeFileSync(path.join(repo, 'src', 'followup.ts'), 'export const ok = true;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: followup adjustment'], {
+      GIT_AUTHOR_DATE: '2026-12-09T08:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T08:00:00Z',
+    });
+
+    const result = detectDrift({
+      repoRoot: repo,
+      baseRef: base,
+      headRef: 'HEAD',
+      now: new Date('2026-12-09T12:00:00Z'),
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.exitCode).toBe(1);
+    const graceFinding = result.findings.find((f) => f.code === 'hotfix-grace-active');
+    const driftFinding = result.findings.find((f) => f.code === 'unreconciled-source-drift');
+    expect(graceFinding).toBeDefined();
+    expect(graceFinding?.files).toEqual(['src/billing.ts', 'src/followup.ts']);
+    expect(graceFinding?.expiresAt).toBe('2026-12-10T06:00:00.000Z');
+    expect(driftFinding).toBeDefined();
+    expect(driftFinding?.severity).toBe('error');
+    expect(driftFinding?.files).toEqual(['src/legacy.ts']);
+  });
 });

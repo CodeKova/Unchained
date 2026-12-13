@@ -98,6 +98,20 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then la skill ofrece retirar "spec-init/SKILL.md" en cada directorio de agente seleccionado
       And documenta que "unchained init --force" reinstala la skill ante un futuro re-onboarding
 
+    @sc-wf-09
+    Scenario: Exclusión explícita de gobernanza y configuración en Nivel 1 de spec-explore
+      Given la skill "spec-explore" compilada en ".agents/skills/"
+      When un cambio candidato modifica gobernanza en ".unchained/", "skills/", ".agents/rules/" o "package.json"
+      Then el pre-triaje excluye el cambio de Nivel 1 aunque tenga menos de cincuenta líneas
+      And escala con fallo cerrado hacia "Above Tier 1"
+
+    @sc-wf-10
+    Scenario: Enrutamiento de unchained next en rama hotfix hacia spec-reconcile
+      Given un repositorio en una rama "hotfix/pago-urgente" sin cambios activos en "specs-workspace/changes/"
+      When se ejecuta "unchained next --format json"
+      Then la salida mantiene "phase" en "idle" sin romper el esquema vigente
+      And recomienda "next_skill" como "/spec-reconcile" con el comando "unchained drift --format json"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

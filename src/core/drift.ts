@@ -79,6 +79,38 @@ function runGit(repoRoot: string, args: string[]): string {
   }
 }
 
+function tryRunGit(repoRoot: string, args: string[]): string | null {
+  try {
+    return execFileSync('git', args, {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+const DEFAULT_BASE_CANDIDATES = ['main', 'origin/main', 'master', 'origin/master'] as const;
+
+function resolveDefaultBaseRef(repoRoot: string, headRef: string): string {
+  const headHash = tryRunGit(repoRoot, ['rev-parse', '--verify', '--quiet', headRef]);
+  if (headHash !== null) {
+    for (const candidate of DEFAULT_BASE_CANDIDATES) {
+      const candidateHash = tryRunGit(repoRoot, ['rev-parse', '--verify', '--quiet', candidate]);
+      if (candidateHash === null) {
+        continue;
+      }
+      const mergeBase = tryRunGit(repoRoot, ['merge-base', candidate, headRef]);
+      if (mergeBase !== null && mergeBase.length > 0 && mergeBase !== headHash) {
+        return mergeBase;
+      }
+    }
+  }
+
+  return 'HEAD~1';
+}
+
 function parseGitLog(raw: string): GitCommitRecord[] {
   const records: GitCommitRecord[] = [];
   for (const chunk of raw.split('\x1e')) {
@@ -137,8 +169,8 @@ function getCommitFiles(repoRoot: string, commitHash: string): string[] {
 }
 
 export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
-  const baseRef = options.baseRef ?? 'HEAD~1';
   const headRef = options.headRef ?? 'HEAD';
+  const baseRef = options.baseRef ?? resolveDefaultBaseRef(options.repoRoot, headRef);
   const sourcePrefixes =
     options.sourcePrefixes && options.sourcePrefixes.length > 0
       ? options.sourcePrefixes
@@ -219,24 +251,48 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
 
   const logRaw = runGit(options.repoRoot, [
     'log',
+    '--reverse',
     '--format=%H%x1f%cI%x1f%B%x1e',
     range,
   ]);
   const commits = parseGitLog(logRaw);
 
-  const findings: DriftFinding[] = [];
-  const accountedFiles = new Set<string>();
+  interface HotfixGroup {
+    anchorCommit: GitCommitRecord;
+    files: Set<string>;
+  }
+
+  const groups: HotfixGroup[] = [];
+  let activeGroup: HotfixGroup | null = null;
   const unreconciledSet = new Set(unreconciledFiles);
 
   for (const commit of commits) {
-    if (!GRACE_MARKER_RE.test(commit.body)) {
-      continue;
-    }
     const touchedInCommit = getCommitFiles(options.repoRoot, commit.hash).filter((f) =>
       unreconciledSet.has(f),
     );
-    const affectedFiles = touchedInCommit.length > 0 ? touchedInCommit : [...unreconciledFiles];
-    const commitDate = new Date(commit.committedAtIso);
+    if (GRACE_MARKER_RE.test(commit.body)) {
+      activeGroup = {
+        anchorCommit: commit,
+        files: new Set(touchedInCommit),
+      };
+      groups.push(activeGroup);
+    } else if (activeGroup !== null) {
+      for (const file of touchedInCommit) {
+        activeGroup.files.add(file);
+      }
+    }
+  }
+
+  const findings: DriftFinding[] = [];
+  const accountedFiles = new Set<string>();
+
+  for (const group of groups) {
+    const affectedFiles = [...group.files];
+    if (affectedFiles.length === 0) {
+      continue;
+    }
+    const anchor = group.anchorCommit;
+    const commitDate = new Date(anchor.committedAtIso);
     const expiresAt = new Date(commitDate.getTime() + graceWindowHours * 3600_000).toISOString();
     const elapsedMs = now.getTime() - commitDate.getTime();
     const elapsedHours = Math.max(0, elapsedMs / (1000 * 60 * 60));
@@ -250,25 +306,25 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
       findings.push({
         code: 'hotfix-grace-active',
         severity: 'warning',
-        commit: commit.hash,
-        committedAt: commit.committedAtIso,
+        commit: anchor.hash,
+        committedAt: anchor.committedAtIso,
         expiresAt,
         elapsedHours: Number(elapsedHours.toFixed(2)),
         remainingHours: Number(remainingHours.toFixed(2)),
         files: affectedFiles,
-        message: `Lane 0 hotfix commit ${commit.hash.slice(0, 7)} carries needs-spec-reconcile (${remainingHours.toFixed(1)}h remaining in ${String(graceWindowHours)}h grace window).`,
+        message: `Lane 0 hotfix commit ${anchor.hash.slice(0, 7)} carries needs-spec-reconcile (${remainingHours.toFixed(1)}h remaining in ${String(graceWindowHours)}h grace window).`,
       });
     } else {
       findings.push({
         code: 'overdue-hotfix-reconcile',
         severity: 'error',
-        commit: commit.hash,
-        committedAt: commit.committedAtIso,
+        commit: anchor.hash,
+        committedAt: anchor.committedAtIso,
         expiresAt,
         elapsedHours: Number(elapsedHours.toFixed(2)),
         remainingHours: 0,
         files: affectedFiles,
-        message: `Lane 0 hotfix commit ${commit.hash.slice(0, 7)} exceeded the ${String(graceWindowHours)}h grace window (${elapsedHours.toFixed(1)}h elapsed) without a reconciling delta.`,
+        message: `Lane 0 hotfix commit ${anchor.hash.slice(0, 7)} exceeded the ${String(graceWindowHours)}h grace window (${elapsedHours.toFixed(1)}h elapsed) without a reconciling delta.`,
       });
     }
   }

@@ -30,3 +30,27 @@ Feature: Empalme quirúrgico por spans con detección de deriva
       When se ejecuta "unchained drift --format json" sobre ese rango
       Then el hallazgo incluye la marca temporal "expiresAt" en formato ISO
       And el proceso finaliza con código de salida cero mientras la ventana siga vigente
+
+    @sc-drift-03
+    Scenario: Resolución automática de baseRef mediante merge-base en unchained drift
+      Given una rama "hotfix/ajuste-impuesto" con múltiples commits divergentes desde "main"
+      When se ejecuta "unchained drift --format json" sin especificar "--base"
+      Then la herramienta resuelve el punto de divergencia vía "merge-base" con respaldo "HEAD~1"
+      And evalúa todos los commits de la rama dentro del rango resuelto
+
+    @sc-drift-04
+    Scenario: Propagación multi-commit de needs-spec-reconcile sin cubrir commits previos sin marcador
+      Given un rango con un commit previo sin marcador seguido de otro commit con "needs-spec-reconcile"
+      And un commit posterior adicional sobre "src/" en la misma rama
+      When se ejecuta "unchained drift --format json" sobre ese rango
+      Then el commit posterior queda cubierto bajo la ventana de gracia anclada al primer commit marcado
+      And el commit previo sin marcador falla con "unreconciled-source-drift"
+      And el comando retorna código de salida uno
+
+    @sc-drift-05
+    Scenario: Reconciliación guiada en spec-reconcile con handoff a spec-verify hasta archivar
+      Given múltiples hallazgos pendientes en "unchained drift --format json"
+      When el humano selecciona un hotfix en "spec-reconcile"
+      And valida los artefactos generados con "unchained lint --corpus"
+      Then la skill genera "tasks.md" mínimo junto con ".feature" con "delta.yaml" recomendando "/spec-verify"
+      And la deriva de Carril 0 permanece activa hasta archivar en "specs-workspace/changes/archive/"

@@ -317,6 +317,7 @@ export function computeNextStepHandoff(options: ComputeHandoffOptions = {}): Han
       });
     }
 
+    const isHotfixBranch = branch !== null && branch.startsWith('hotfix/');
     return HandoffSchema.parse({
       schema_version: '1.0',
       phase: 'idle',
@@ -326,8 +327,8 @@ export function computeNextStepHandoff(options: ComputeHandoffOptions = {}): Han
       lock,
       artifacts: { ...EMPTY_ARTIFACTS, features: [] },
       tasks: { ...EMPTY_TASKS },
-      next_skill: '/spec-propose',
-      commands: ['unchained status'],
+      next_skill: isHotfixBranch ? '/spec-reconcile' : '/spec-propose',
+      commands: isHotfixBranch ? ['unchained drift --format json'] : ['unchained status'],
       blockers,
     });
   } else if (activeChanges.length === 1) {

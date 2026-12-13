@@ -31,3 +31,9 @@ invariants:
     mode: "binary"
     timeout_ms: 30000
     enabled: true
+  - id: "inv-proposal-01"
+    description: "Todo proposal.md activo en specs-workspace/changes/ debe declarar Risk Tier."
+    command: "node -e \"const fs=require('fs'),path=require('path');const dir='specs-workspace/changes';if(fs.existsSync(dir)){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(!e.isDirectory()||e.name==='archive')continue;const p=path.join(dir,e.name,'proposal.md');if(fs.existsSync(p)&&!/Risk Tier/i.test(fs.readFileSync(p,'utf8'))){console.error('Missing Risk Tier in '+p);process.exit(1);}}}\""
+    mode: "binary"
+    timeout_ms: 15000
+    enabled: true

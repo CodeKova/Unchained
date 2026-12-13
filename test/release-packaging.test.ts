@@ -9,7 +9,72 @@ import { readPackageVersion } from '../src/core/index.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'unchained.js');
+const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const README_HEADER_URL =
+  'https://raw.githubusercontent.com/CodeKova/Unchained/main/assets/unchained-header.png';
+const BILINGUAL_DOC_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['README.md', 'docs/spanish/README.md'],
+  ['docs/USER_GUIDE.md', 'docs/spanish/USER_GUIDE.md'],
+  ['WHY_UNCHAINED.md', 'docs/spanish/WHY_UNCHAINED.md'],
+  ['SOURCE_OF_TRUTH.md', 'docs/spanish/SOURCE_OF_TRUTH.md'],
+  ['evals/README.md', 'docs/spanish/EVALS_README.md'],
+];
 const tempDirs: string[] = [];
+
+function stripFencedCodeBlocks(markdown: string): string {
+  const lines = markdown.split(/\r?\n/);
+  const kept: string[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  for (const line of lines) {
+    const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch !== null) {
+      const marker = fenceMatch[1]?.[0] ?? '';
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (marker === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
+      continue;
+    }
+    if (!inFence) {
+      kept.push(line);
+    }
+  }
+  return kept.join('\n');
+}
+
+function extractH2Headings(markdown: string): string[] {
+  return stripFencedCodeBlocks(markdown)
+    .split(/\r?\n/)
+    .filter((line) => /^##\s+\S/.test(line));
+}
+
+function extractLinkTargets(markdown: string): string[] {
+  const cleaned = stripFencedCodeBlocks(markdown).replace(/`[^`\n]*`/g, '');
+  const targets: string[] = [];
+
+  const mdLinkRe = /!?\[[^\]]*\]\(([^)\n]+)\)/g;
+  for (const match of cleaned.matchAll(mdLinkRe)) {
+    const rawTarget = (match[1] ?? '').trim().replace(/^<|>$/g, '');
+    const target = rawTarget.split(/\s+/)[0] ?? '';
+    if (target.length > 0) {
+      targets.push(target);
+    }
+  }
+
+  const htmlAttrRe = /\b(?:href|src)\s*=\s*"([^"]+)"/gi;
+  for (const match of cleaned.matchAll(htmlAttrRe)) {
+    const target = (match[1] ?? '').trim();
+    if (target.length > 0) {
+      targets.push(target);
+    }
+  }
+
+  return targets;
+}
 
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -48,6 +113,10 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
       version: string;
     };
+    const semverMatch = SEMVER_RE.exec(pkg.version);
+    expect(semverMatch !== null).toBe(true);
+    expect(Number(semverMatch?.[1] ?? '0')).toBeGreaterThanOrEqual(1);
+
     const versionRes = spawnSync(process.execPath, [BIN_PATH, '--version'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
@@ -152,7 +221,9 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     };
 
     expect(pkg.name).toBe('@codekova/unchained');
-    expect(pkg.version).toBe('1.0.0');
+    const pkgSemverMatch = SEMVER_RE.exec(pkg.version);
+    expect(pkgSemverMatch !== null).toBe(true);
+    expect(Number(pkgSemverMatch?.[1] ?? '0')).toBeGreaterThanOrEqual(1);
     expect(pkg.private).toBe(false);
     expect(pkg.publishConfig?.access).toBe('public');
     expect(pkg.license).toBe('MIT');
@@ -232,5 +303,74 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       expect(doc).toContain('CLI-first');
       expect(doc).toContain('15');
     }
+  });
+
+  // @sc-rel-06
+  it('enforces npmjs.com README portability, valid relative links, 1:1 bilingual H2 parity, and negative doc guards', () => {
+    const readmeRaw = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+    expect(readmeRaw).not.toMatch(/```mermaid\b/i);
+    expect(readmeRaw).toContain(README_HEADER_URL);
+    expect(fs.existsSync(path.join(REPO_ROOT, 'assets', 'unchained-header.png'))).toBe(true);
+
+    const relativeReadmeTargets = extractLinkTargets(readmeRaw).filter(
+      (target) =>
+        !target.startsWith('#') &&
+        !target.startsWith('https://') &&
+        !target.startsWith('http://') &&
+        !target.startsWith('mailto:'),
+    );
+    expect(relativeReadmeTargets).toEqual([]);
+
+    const repoDocs = BILINGUAL_DOC_PAIRS.flatMap(([en, es]) => [en, es]).filter(
+      (relPath) => relPath !== 'README.md',
+    );
+    const brokenRelativeLinks: string[] = [];
+    for (const relDocPath of repoDocs) {
+      const absDocPath = path.join(REPO_ROOT, relDocPath);
+      const docContent = fs.readFileSync(absDocPath, 'utf8');
+      for (const target of extractLinkTargets(docContent)) {
+        if (
+          target.startsWith('#') ||
+          target.startsWith('https://') ||
+          target.startsWith('http://') ||
+          target.startsWith('mailto:')
+        ) {
+          continue;
+        }
+        const pathWithoutAnchor = target.split('#')[0] ?? '';
+        if (pathWithoutAnchor.length === 0) {
+          continue;
+        }
+        const resolved = path.resolve(path.dirname(absDocPath), pathWithoutAnchor);
+        if (!fs.existsSync(resolved)) {
+          brokenRelativeLinks.push(`${relDocPath} -> ${target}`);
+        }
+      }
+    }
+    expect(brokenRelativeLinks).toEqual([]);
+
+    for (const [enPath, esPath] of BILINGUAL_DOC_PAIRS) {
+      const enH2 = extractH2Headings(fs.readFileSync(path.join(REPO_ROOT, enPath), 'utf8'));
+      const esH2 = extractH2Headings(fs.readFileSync(path.join(REPO_ROOT, esPath), 'utf8'));
+      expect(enH2.length).toBeGreaterThan(0);
+      expect(esH2.length).toBe(enH2.length);
+    }
+
+    const forbiddenPatterns: ReadonlyArray<{ label: string; regex: RegExp }> = [
+      { label: '--allow-hotfix-grace-hours', regex: /--allow-hotfix-grace-hours/ },
+      { label: '21 módulos', regex: /\b21\s+módulos\b/i },
+      { label: '10 Skills', regex: /\b10\s+Skills\b/ },
+    ];
+    const allActiveDocs = BILINGUAL_DOC_PAIRS.flatMap(([en, es]) => [en, es]);
+    const forbiddenMatches: string[] = [];
+    for (const relDocPath of allActiveDocs) {
+      const content = fs.readFileSync(path.join(REPO_ROOT, relDocPath), 'utf8');
+      for (const { label, regex } of forbiddenPatterns) {
+        if (regex.test(content)) {
+          forbiddenMatches.push(`${relDocPath}: ${label}`);
+        }
+      }
+    }
+    expect(forbiddenMatches).toEqual([]);
   });
 });

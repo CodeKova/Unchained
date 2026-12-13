@@ -1,4 +1,4 @@
-﻿> **Idioma:** Español | [English](../../evals/README.md)
+> **Idioma:** Español | [English](../../evals/README.md)
 
 # Dual-Loop Lean Evals (`evals/`)
 
@@ -9,11 +9,33 @@
 | Bucle | Comando / Artefacto | Naturaleza | Ejecución | Bloquea PR CI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm test`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% determinista (0 llamadas a LLM) | Automática en cada commit y PR | **Sí (100%)** |
-| **Loop 2 — Agent Evals** | `evals/agent-evals.yaml` (6 tareas reproducibles `T1`–`T6`) | Estocástica (`pass@k`, presupuesto de tokens y pasos) | Bajo demanda (al cambiar prompts/skills o modelos) | **No** |
+| **Loop 2 — Agent Evals** | `evals/agent-evals.yaml` (6 tareas reproducibles `T1`–`T6`) + runner interno (`pnpm build:evals`, `pnpm eval:agent`) | Estocástica (`pass@k`, presupuesto de tokens y pasos) | Bajo demanda (al cambiar prompts/skills o modelos; interno al repo, fuera del CLI público `unchained` en `1.0.x`) | **No** |
 
 ## 2. Ejecución Bajo Demanda de Agent Evals (`T1`–`T6`)
 
-1. Selecciona un modelo/agente candidato y abre una sesión limpia por cada tarea (`T1` a `T6` en `evals/agent-evals.yaml`).
+> **Nota de alcance:** `pnpm build:evals` y `pnpm eval:agent` (`node dist-evals/evals/cli.js`) conforman el **runner interno bajo demanda de Loop 2** compilado en `dist-evals/` (excluido del tarball publicado en npm y fuera de la superficie pública del CLI `unchained` en `1.0.x`).
+
+### Comandos de Compilación y Ejecución
+```bash
+# Compilar el runner interno de evals (src/evals/ -> dist-evals/)
+pnpm build:evals
+
+# Planificar todas las tareas con cero llamadas de red o mutaciones
+pnpm eval:agent --dry-run --format json
+
+# Ejecutar una tarea específica con el driver elegido (mock | cli | http)
+pnpm eval:agent --driver mock --task T1 --format json
+```
+
+Flags CLI soportados (`src/evals/cli.ts`):
+- `--dry-run`: planifica las evaluaciones sin llamadas de red ni mutaciones.
+- `--driver <mock|cli|http>`: selecciona el driver de ejecución.
+- `--task <id>`: ejecuta únicamente el ID de tarea especificado (ej. `T1`–`T6`).
+- `--format <text|json>`: formato de salida (por defecto: `text`).
+- Opcionales: `--agent <id>`, `--max-total-tokens <n>`, `--no-judge`, `--manifest <path>`, `--help`.
+
+### Protocolo de Evaluación
+1. Selecciona un modelo/agente candidato y ejecuta `pnpm build:evals` seguido de `pnpm eval:agent` (o ejecuta las tareas `T1`–`T6` en sesiones limpias desde `evals/agent-evals.yaml`).
 2. Ejecuta `k` intentos independientes (`k = 3` por defecto) registrando:
    - **`pass@k`**: fracción de corridas que satisfacen todas las aserciones de la tarea.
    - **Token budget**: total de tokens consumidos vs `token_budget.max_total_tokens`.

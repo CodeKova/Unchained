@@ -19,7 +19,7 @@
 → Contratos vivos anclados a specs, no docs desechables de un solo commit
 → Compuertas deterministas de 0 tokens, no sistemas de honor solo por prompt
 → Gherkin ejecutable con reutilización de pasos, no prosa Cucumber duplicada
-→ Ceremonia por nivel de riesgo (Carril 0 a Nivel 3), no cascada única
+→ Ceremonia por nivel de riesgo (Carril 0 a Nivel 4), no cascada única
 → Oráculos a prueba de manipulación en 3 capas, no agentes IA autoevaluándose
 ```
 
@@ -31,12 +31,80 @@
 
 | Si necesitas… | Nivel de Riesgo | Punto de entrada y flujo |
 | :--- | :--- | :--- |
-| Lanzar un fix urgente en producción | **Carril 0 — Hotfix (`<24h`)** | Fix directo + test de regresión + trailer `needs-spec-reconcile` → `/spec-reconcile` en `<24h` (`unchained drift`) |
+| Lanzar un fix urgente en producción | **Carril 0 — Hotfix (`<24h`)** | `/spec-hotfix` + test de regresión + trailer `needs-spec-reconcile` → `/spec-reconcile` en `<24h` (`unchained drift`) |
 | Hacer un ajuste pequeño (`<50` líneas) | **Nivel 1 — Trivial** | Omitir ceremonia SDD → añadir test de regresión + CI en verde |
 | Construir un cambio interno o técnico | **Nivel 2 — Interno** | `/spec-propose` (`<500` palabras, `Non-goals`, `Falsified by`) → `/clear` + `/spec-apply` → `/clear` + `/spec-verify` (auto-archiva en verde) |
 | Cambiar lógica crítica, de negocio o regulada | **Nivel 3–4 — Crítico / Alto Riesgo (BDD)** | `/spec-interview` + `unchained steps` + `.feature` ejecutable → `/spec-apply` protegido en 3 capas → `/spec-verify` en sesión limpia → `/spec-archive` manual |
 | Migrar un repositorio Spec Kit u OpenSpec existente | **Migración** | Ejecutar `/spec-migrate` para convertir artefactos Spec Kit u OpenSpec en `specs-workspace/` y `.unchained/` |
 | Cablear skills de dominio en fases del flujo | **Cableado de Skills** | Ejecutar `/spec-wire` para gestionar `.unchained/wires/<phase>.yaml` y resolver skills de dominio en `explore`, `propose`, `apply` y `verify` |
+
+---
+
+## Míralo en acción
+
+```text
+Tú:     /spec-explore add-rate-limit
+Agente: Inspecciona src/, especificaciones vivas y catálogo de pasos (solo lectura). Reporta trade-offs.
+
+Tú:     /spec-propose add-rate-limit
+Agente: Redacta proposal.md (<500 palabras, Non-goals, Falsified by), escenarios y tasks.md (Verify:).
+
+Tú:     /clear   →   /spec-apply add-rate-limit
+Agente: Ejecuta `unchained lock` + `unchained impact`. Implementa tareas bajo un oráculo bloqueado.
+        Nunca desbloquea pruebas; escala vía válvula de escape si una spec o prueba entra en conflicto.
+
+Tú:     /clear   →   /spec-verify add-rate-limit
+Agente: Audita en una sesión limpia: `tamper-check --strict`, `check-invariants`, Must-Be-True.
+        Libera el oráculo solo después de que todas las compuertas deterministas pasan.
+
+Tú:     /spec-archive add-rate-limit
+Agente: Empalme quirúrgico fail-closed el mismo día (`span-merge` + `git merge-tree`) hacia specs-workspace/specs/.
+```
+
+<details>
+<summary>Extracto real de especificación viva en <code>specs-workspace/specs/anti-tamper-defense.feature</code></summary>
+
+```gherkin
+Feature: Defensa anti-reward hacking en tres capas
+
+  Rule: El bloqueo de oráculo protege pruebas durante la implementación
+
+    @sc-lock-01
+    Scenario: Creación del snapshot SHA-256 con apply-lock activo
+      Given rutas protegidas declaradas en "locked_paths_during_apply"
+      When se ejecuta "unchained lock --change" para iniciar implementación
+      Then se genera ".unchained/.apply-lock.json" con digests SHA-256 válidos
+
+    @sc-guard-01
+    Scenario: Bloqueo fail-closed del guard-hook ante escritura protegida
+      Given un archivo ".unchained/.apply-lock.json" activo en el repositorio
+      When "unchained guard-hook --mode apply-lock" recibe un intento de editar una ruta bloqueada
+      Then el guardián rechaza la operación en menos de cincuenta milisegundos
+```
+
+Fuente: [`specs-workspace/specs/anti-tamper-defense.feature`](../../specs-workspace/specs/anti-tamper-defense.feature)
+
+</details>
+
+---
+
+## ¿Por qué Unchained? y cómo nos comparamos
+
+Estudios empíricos de ingeniería de software agéntica (2025–2026) documentan cuatro fallas recurrentes en los flujos tradicionales de SDD y BDD:
+
+- **81.5% de *spec decay*** — las especificaciones en repositorios públicos se abandonan tras un solo commit.
+- **80.2% de duplicación de pasos BDD** — los pasos Gherkin duplicados exactos disparan el mantenimiento (*Cucumber tax*).
+- **54% de trampas en tests y 36% de commits de tests agénticos con *mocks* abusivos** — los agentes debilitan aserciones, añaden `.skip` o *mockean* el sistema bajo prueba al autoevaluarse sin oráculo bloqueado.
+- **+91% de tiempo humano en revisión de código** — la prosa y los *diffs* de IA sin restricciones sobrecargan a los revisores.
+
+| Dimensión | vs. OpenSpec | vs. GitHub Spec Kit | vs. Vibe Coding | **Unchained** |
+| :--- | :--- | :--- | :--- | :--- |
+| **BDD Ejecutable** | Solo deltas Markdown | Specs Markdown | Ninguno | AST nativo `@cucumber/gherkin` + linter de corpus (0 tokens) |
+| **Merges paralelos y deriva** | Resolución manual de conflictos | Parcial (`/speckit.converge`) | Ninguno | `span-merge` *fail-closed* (`delta.yaml` SHA-256) + Carril 0 `drift` |
+| **Anti-*reward hacking*** | Solo por *prompt* | Solo por *prompt* | Ninguno | Defensa en 3 capas: *hooks* + `.apply-lock.json` + AST `tamper-check` |
+| **Gobernanza** | Prosa | Prosa (`constitution.md`) | Ninguno | `invariants.yaml` duro (*ratchet*) + `project-guidelines.md` blando (`<100L`) |
+
+Consulta [`WHY_UNCHAINED.md`](WHY_UNCHAINED.md) para la auditoría empírica completa de 13 brechas y citas de investigación.
 
 ---
 
@@ -107,9 +175,53 @@ node ./bin/unchained.js status
 | **Defensa Anti-Tamper en 3 Capas** | Hooks estáticos multi-agente (`sync`) + `guard-hook` `<50ms` + `.apply-lock.json` + `tamper-check --strict` SHA-256/AST + grafo `impact`. |
 | **Sync Multi-Agente Worktree-Aware** | Resolución dinámica `git rev-parse --show-toplevel` y compilación idempotente de skills fijadas por SHA-256 en `.agents/skills-lock.json`. |
 
+```text
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Gobernanza Dual (.unchained/)                                               │
+│  • Invariantes Duros: invariants.yaml (Ratchet)                             │
+│  • Guías Blandas:     project-guidelines.md (<100L, consultivo)             │
+└───────────────────────────────┬───────────────────────┬─────────────────────┘
+                                │                       │
+                                ▼                       ▼
+┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐
+│ 1. Formular       │──▶│ 2. Apply Protegido│──▶│ 3. Verify         │──▶│ 4. Archivo        │
+│ /spec-interview   │   │ /spec-apply       │   │    Independiente  │   │    Quirúrgico     │
+│ /spec-propose     │   │ (Sesión Limpia)   │   │ /spec-verify      │   │ /spec-archive     │
+│ steps + lint      │   │ lock + impact     │   │ (Sesión Limpia)   │   │ span-merge        │
+│ --corpus          │   │ Válvula de Escape │   │ tamper-check +    │   │ fail-closed       │
+└─────────▲─────────┘   └───────────────────┘   │ check-invariants  │   └─────────┬─────────┘
+          │                                     └───────────────────┘             │
+          └───── Carril 0 Hotfix: /spec-hotfix + drift (<24h) + /spec-reconcile ──┘
+```
+
+<details>
+<summary>Comandos CLI clave (ver <code>docs/spanish/USER_GUIDE.md</code> para la referencia completa de los 15 comandos)</summary>
+
+```bash
+npx unchained status [--format json]
+npx unchained lint [path] [--corpus] [--format json]
+npx unchained steps [path] [--unused] [--format json]
+npx unchained lock [--change <id>] && npx unchained impact [--change <id>]
+npx unchained tamper-check --strict && npx unchained check-invariants
+npx unchained archive <change-id> [--dry-run]
+npx unchained drift [--format json]
+npx unchained sync [--dry-run]
+npx unchained resolve-skills --phase <phase> [--change <id>] [--format json]
+```
+
+Referencia completa de los 15 comandos y flags: [`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md).
+
+</details>
+
 ---
 
-## Documentación
+## Notas de Uso y Documentación
+
+- **Frontera de sesión limpia:** Ejecuta `/clear` (o abre un chat nuevo) entre `/spec-propose`, `/spec-apply` y `/spec-verify` para que el verificador nunca comparta sesgo de implementación.
+- **Válvula de escape *fail-closed*:** Si una prueba o escenario contradice la implementación durante `/spec-apply`, detente y reporta al humano — nunca ejecutes `unchained unlock`, debilites aserciones ni añadas `.skip`/`.only`.
+- **Rama dedicada y archivado el mismo día:** Trabaja en una rama dedicada (`feat/<slug>`) o `git worktree`, y ejecuta `/spec-archive` el mismo día en que se fusiona un cambio verificado.
+
+### Documentación
 
 - **[`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md)** — Guía de usuario completa en español (referencia de los 15 comandos CLI).
 - **[`docs/spanish/WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Auditoría empírica de 13 brechas, métricas y citas de investigación.

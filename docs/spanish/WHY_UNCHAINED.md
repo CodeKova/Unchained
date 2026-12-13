@@ -1,4 +1,4 @@
-﻿> **Idioma:** Español | [English](../../WHY_UNCHAINED.md)
+> **Idioma:** Español | [English](../../WHY_UNCHAINED.md)
 
 # Por qué existe Unchained: Solucionando las Fallas Estructurales de SDD y BDD en la Era Agéntica
 
@@ -53,11 +53,11 @@ Sin embargo, al auditarlas frente a las **13 brechas estructurales** de SDD y BD
 | **Nivel en taxonomía Böckeler** [18] | *Spec-anchored* (deltas Markdown) | Híbrido (tiende a *spec-first*) | ***Spec-anchored* + BDD ejecutable** |
 | **B1. Motor nativo Gherkin (`.feature`)** | Sin cubrir (colisión RFC 2119) [19] | Sin cubrir | **Resuelto** (`@cucumber/gherkin` + Fuente Única) |
 | **B2. Merges paralelos seguros** | Sin cubrir | Sin cubrir | **Resuelto** (`delta.yaml` SHA-256 + `git merge-tree`) |
-| **B3. Reglas AST y Triaje Lean** | Sin cubrir | Parcial (*preset* `lean`) | **Resuelto** (Linter 0-tokens + Triaje Nivel 0–3) |
+| **B3. Reglas AST y Triaje Lean** | Sin cubrir | Parcial (*preset* `lean`) | **Resuelto** (Linter 0-tokens + Triaje Carril 0–Nivel 4) |
 | **B4. Desesgo cognitivo (*Grilling*)** | Sin cubrir | Parcial | **Resuelto** (`/spec-interview` + `Non-goals` / `Falsified by`) |
 | **B5. Anti-Context Rot y Supply Chain** | Parcial | Parcial | **Resuelto** (`AGENTS.md <150L` + `skills-lock.json` SHA-256) |
 | **B6. Oráculo ATDD externo y mapa impacto** | Sin cubrir | Sin cubrir | **Resuelto** (`unchained impact` + sesión limpia `verify`) |
-| **B7. Anti-Spec Decay y Hotfixes** | Sin cubrir | Parcial (`/speckit.converge`) | **Resuelto** (Carril 0 + `unchained drift` + `/spec-reconcile`) |
+| **B7. Anti-Spec Decay y Hotfixes** | Sin cubrir | Parcial (`/speckit.converge`) | **Resuelto** (Carril 0 `/spec-hotfix` + `unchained drift` + `/spec-reconcile`) |
 | **B8. NFRs e invariantes ejecutables** | Sin cubrir | Parcial (`constitution.md` prosa) | **Resuelto** (`invariants.yaml` con *ratchet* + `project-guidelines.md`) |
 | **B9. Anti-Waterfall y Worktrees** | Sin cubrir | Parcial | **Resuelto** (Horizontes + `Open Questions` + `Must-Be-True` + CLI *worktree-aware*) |
 | **B10. Anti-duplicación BDD (80.2%)** | Sin cubrir | Sin cubrir | **Resuelto** (`lint --corpus` BLAKE2b/Levenshtein + `unchained steps`) |
@@ -75,7 +75,7 @@ Sin embargo, al auditarlas frente a las **13 brechas estructurales** de SDD y BD
 1. **Determinismo de 0 tokens en las fronteras, flexibilidad en el diseño:** Todo lo verificable mecánicamente (AST Gherkin, duplicación en corpus, límites de arquitectura, hashes SHA-256, detección de *mocks*) corre en TypeScript determinista (`src/core/`). Los criterios subjetivos viven en `.unchained/project-guidelines.md` (`<100` líneas, consultivo, no bloqueante).
 2. **Defensa en profundidad agnóstica del agente:** Dado que los *hooks* divergen entre Claude Code, Cursor, Codex y Copilot [21], la integridad del oráculo se protege con **3 capas independientes** (prevención local estática, compuerta determinista SHA-256/AST en CI y verificación en sesión limpia).
 3. **Alineación bidireccional sin regresión a cascada (*Waterfall*):** Acepta *hotfixes* reales (Carril 0 con reconciliación inversa `<24h`), separa investigación de compromiso mediante horizontes temporales [22] y aborta *fail-closed* ante conflictos de fusión.
-4. **Economía de atención humana (Lean):** Triaje por riesgo (Carril 0 y Niveles 1–3), propuestas `<500` palabras, empalmes quirúrgicos con *diffs* limpios y separación estricta entre *Software Tests* (100% deterministas) y *Agent Evals* (`evals/agent-evals.yaml`).
+4. **Economía de atención humana (Lean):** Triaje por riesgo (Carril 0 y Niveles 1–4), propuestas `<500` palabras, empalmes quirúrgicos con *diffs* limpios y separación estricta entre *Software Tests* (100% deterministas) y *Agent Evals* (`evals/agent-evals.yaml`).
 
 ### 3.1 Flujo de Ciclo de Vida Bidireccional de Unchained
 
@@ -106,7 +106,7 @@ flowchart LR
 #### Pilar 2: Empalme Quirúrgico *Fail-Closed* y Reconciliación Inversa (`span-merge.ts`, `archive.ts`, `drift.ts`, `git-merge-check.ts`)
 * **Sin re-serialización destructiva:** En lugar de reescribir todo el archivo desde el AST (lo que altera comentarios y formato), `span-merge.ts` empalma únicamente los rangos de líneas modificados, preservando el resto bit a bit [23].
 * **Aborto *fail-closed*:** Verifica `base_sha256`, solapamiento de *spans*, conflictos en `git merge-tree` (consciente de `git worktree`) y reconciliación aritmética del conteo de escenarios (`base + añadidos - eliminados`).
-* **Anti-Spec Decay (Carril 0):** `unchained drift --allow-hotfix-grace-hours 24` detecta código alterado sin delta ni etiqueta de gracia en CI, habilitando `/spec-reconcile` para generar deltas inversos revisables [3, 24].
+* **Anti-Spec Decay (Carril 0):** `unchained drift` (con su ventana de gracia integrada de 24h para `needs-spec-reconcile`) detecta código alterado sin delta ni marcador de gracia en CI, habilitando `/spec-hotfix` y `/spec-reconcile` para generar deltas inversos revisables [3, 24].
 
 #### Pilar 3: Gobernanza Dual y Compilador Seguro de Skills (`invariants.ts`, `governance-schemas.ts`, `skill-compiler.ts`, `sync.ts`)
 * **Plano Duro (`.unchained/invariants.yaml`):** Ejecuta *fitness functions* deterministas (como `INV-ARCH-01` vía `dependency-cruiser` impidiendo que `src/core/` importe `src/cli/`, y `INV-LINT-01`) con patrón **`baseline-then-ratchet`** para congelar deuda heredada en *brownfield* [25].
@@ -137,19 +137,20 @@ Para evitar el *Extra Processing* (Lean) [20] y la sobrecarga burocrática, **Un
 
 | Carril / Nivel | Cuándo Usarlo | Ceremonia y Artefactos | Compuertas Obligatorias |
 | :--- | :--- | :--- | :--- |
-| **Carril 0 (Hotfix)** | Incidente crítico en producción. | Fix directo + test de regresión + `/spec-reconcile` `<24h`. | `invariants.yaml` verde + `unchained drift` en CI. |
+| **Carril 0 (Hotfix)** | Incidente crítico en producción. | `/spec-hotfix` + test de regresión + `needs-spec-reconcile` + `/spec-reconcile` `<24h`. | `invariants.yaml` verde + `unchained drift` en CI. |
 | **Nivel 1 (Trivial)** | Typo o ajuste local `<50` líneas. | Omitir ceremonia `unchained`; test de regresión directo. | CI verde + revisión rápida de *diff*. |
-| **Nivel 2 (Interno)** | Feature interna o refactor técnico. | `proposal.md` (`<500` palabras) + `tasks.md` (`Verify:` + `Must-Be-True`) + `delta.yaml`. | `impact` + `tamper-check` + `/spec-verify` limpio. |
-| **Nivel 3 (Crítico/Negocio)** | Multi-módulo, regulado o con Product/QA. | `/spec-interview` + `unchained steps` + `proposal.md` + `design.md` + `.feature` ejecutables + `delta.yaml`. | Linter AST/corpus + Defensa 3 Capas + `invariants.yaml` + `/spec-verify` limpio. |
+| **Nivel 2 (Interno)** | Feature interna o refactor técnico. | `proposal.md` (`<500` palabras) + `tasks.md` (`Verify:` + `Must-Be-True`) + `delta.yaml`. | `impact` + `tamper-check` + `/spec-verify` limpio (auto-archiva Nivel ≤ 2). |
+| **Nivel 3 (Crítico/Negocio)** | Multi-módulo, regulado o con Product/QA. | `/spec-interview` + `unchained steps` + `proposal.md` + `design.md` + `.feature` ejecutables + `delta.yaml`. | Linter AST/corpus + Defensa 3 Capas + `invariants.yaml` + `/spec-verify` limpio + `/spec-archive` manual. |
+| **Nivel 4 (Alto Riesgo / Arquitectónico)** | Arquitectura transversal, contratos rompientes o cumplimiento. | Todos los artefactos BDD de Nivel 3 + revisión arquitectónica explícita de `design.md`. | Todas las compuertas de Nivel 3 + `/spec-archive` manual obligatorio (nunca auto-archivado). |
 
 ---
 
-## 5. Estado Actual del Repositorio (Self-Hosting Completado)
+## 5. Estado Actual del Repositorio (`1.0.x` Publicado en npm y Self-Hosting)
 
-El repositorio **Unchained** ya completó su transición a *self-hosting* (retirando la dependencia temporal de OpenSpec):
-* **Núcleo determinista:** 21 módulos en `src/core/` estrictamente aislados de `src/cli/` (`dependency-cruiser`).
-* **Especificaciones vivas propias:** 5 archivos `.feature` en `specs-workspace/specs/` (`anti-tamper-defense`, `cli-and-gherkin-linter`, `dual-governance-and-sync`, `surgical-merge-and-drift`, `workflow-skills-and-migration`).
-* **10 Skills compiladas** (`skills/` y `.agents/skills/`), **25 suites de tests** (`test/`) y **Agent Evals** (`evals/agent-evals.yaml`).
+**Unchained** (`@codekova/unchained` `1.0.x`) está publicado públicamente en npm y opera bajo *self-hosting* completo:
+* **Núcleo determinista:** núcleo modular en TypeScript dentro de `src/core/` estrictamente aislado de `src/cli/` (`dependency-cruiser`).
+* **Especificaciones vivas propias:** archivos `.feature` canónicos en `specs-workspace/specs/`.
+* **12 *skills* de flujo compiladas** (`skills/` y `.agents/skills/`), suites deterministas de tests (`test/`) y **Agent Evals** internos bajo demanda (`evals/agent-evals.yaml` + `pnpm eval:agent`).
 
 ---
 

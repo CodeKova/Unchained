@@ -2,47 +2,71 @@
 
 # Guía de Usuario de Unchained
 
-> **Spec-Driven Development (SDD) *spec-anchored* y *brownfield-first* + BDD ejecutable + Gobernanza Dual + Defensa Anti-*Reward Hacking* en 3 Capas.**
+> **Spec-Driven Development (SDD) *spec-anchored* y *brownfield-first* + BDD Ejecutable + Gobernanza Dual + Defensa Anti-*Reward Hacking* en 3 Capas.**
 
 Esta guía se divide en dos partes:
-1. **Parte 1 — Resumen Rápido:** cómo funciona el flujo de `unchained`, cuándo usar cada nivel de riesgo y qué *skill*/comando ejecutar en cada paso.
-2. **Parte 2 — Referencia Extensiva:** configuración, gobernanza dual, linter Gherkin, defensa anti-tamper en 3 capas, archivado quirúrgico, migración desde Spec Kit 0.x/1.x u OpenSpec, CI/CD, Bucle Dual y referencia completa de comandos CLI.
+1. **[Parte 1 — Resumen Rápido](#parte-1--resumen-rápido-cómo-funciona-el-flujo-y-cuándo-usarlo):** Cómo funciona el flujo de `unchained` de un vistazo, cuándo usar cada nivel de riesgo y qué *skill*/comando ejecutar en cada paso.
+2. **[Parte 2 — Referencia Extensiva y Profundización](#parte-2--referencia-extensiva-y-profundización):** Detalles operativos completos de instalación, gobernanza dual, linter Gherkin, defensa anti-tamper en 3 capas, archivado quirúrgico, migración desde Spec Kit 0.x/1.x u OpenSpec, CI/CD, evaluaciones de Bucle Dual, referencia CLI y solución de problemas.
 
 ---
 
-## Parte 1 — Resumen Rápido
+# Parte 1 — Resumen Rápido: Cómo Funciona el Flujo y Cuándo Usarlo
 
-### 1.1 Modelo Mental
-`unchained` es un CLI independiente en TypeScript/Node.js (`>=22`) y suite de *skills* para equipos que trabajan con agentes de código IA (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot). Resuelve cuatro fallas recurrentes:
-- **Spec Decay:** Las especificaciones vivas en `specs-workspace/specs/` se actualizan quirúrgicamente el mismo día del merge y CI bloquea la deriva no reconciliada.
-- **Explosión de pasos BDD (*Cucumber Tax*):** Un linter AST + corpus de 0 tokens detecta duplicados exactos (BLAKE2b), paráfrasis (Levenshtein `>= 0.85`), conjunciones compuestas y *code-mixing*.
-- **Reward Hacking:** Una defensa en 3 capas impide que los agentes editen tests silenciosamente, debiliten aserciones, añadan `.skip` o abusen de *mocks*.
-- **Sobrecarga de ceremonia (*Context Rot*):** La ceremonia escala con el riesgo (Carril 0 a Nivel 4).
+## 1.1 El Modelo Mental Central
 
-### 1.2 Triaje por Riesgo (`Risk-Tiered SDD`)
+`unchained` es un CLI independiente en TypeScript/Node.js (`>=22`) y suite de *skills* diseñado para equipos que trabajan con agentes de código IA (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot). Resuelve cuatro fallas comunes de la ingeniería asistida por IA:
+- **Spec Decay:** Las especificaciones vivas en `specs-workspace/specs/` se actualizan quirúrgicamente el mismo día en que un cambio se fusiona, y CI bloquea la deriva no reconciliada.
+- **Explosión de pasos BDD (*Cucumber Tax*):** Un linter AST + corpus de 0 tokens detecta duplicados exactos (BLAKE2b), paráfrasis (Levenshtein `>= 0.85`), conjunciones compuestas y *code-mixing* intra-paso antes de escribir código.
+- **Reward Hacking:** Una defensa en 3 capas impide que los agentes editen tests silenciosamente, relajen aserciones, añadan `.skip` o introduzcan *mocks* abusivos para forzar un build en verde.
+- **Sobrecarga de ceremonia (*Context Rot*):** La ceremonia escala con el riesgo. Los ajustes pequeños omiten la burocracia SDD por completo, mientras que los cambios críticos de negocio reciben BDD completo y protección de oráculo.
+
+## 1.2 Cuándo Usar Cada Nivel de Riesgo (`Risk-Tiered SDD`)
+
+Realiza siempre el triaje de una tarea antes de crear archivos de especificación:
 
 | Nivel | Cuándo Usarlo | Ceremonia Requerida | Comandos / Skills Clave |
 | :--- | :--- | :--- | :--- |
-| **Carril 0 — Hotfix** | Emergencia en producción donde la ceremonia previa retrasaría la mitigación. | **Cero ceremonia previa.** Fix directo + test de regresión + trailer `needs-spec-reconcile`. Reconciliar en **`<24h`**. | `/spec-hotfix` → `unchained drift` → `/spec-reconcile` |
-| **Nivel 1 — Trivial** | `< 50` líneas, refactor localizado o typo sin cambio de contrato. | **Omitir SDD.** Test de regresión + CI en verde. | `pnpm test`, `pnpm lint` |
-| **Nivel 2 — Interno** | Cambios internos, flags CLI, esquemas o features técnicas (`>= 50` LOC). | **Flujo ligero:** `proposal.md` (`<500` palabras), escenarios declarativos, `tasks.md` (`Verify:` + `Must-Be-True`). | `/spec-propose` → `/clear` → `/spec-apply` → `/clear` → `/spec-verify` (auto-archiva Nivel ≤ 2) |
-| **Nivel 3 — Crítico / Negocio** | Reglas de dominio, seguridad, flujos regulados o contratos multi-módulo. | **Flujo híbrido BDD completo:** `/spec-interview`, Example Mapping, `unchained steps`, `.feature` ejecutables, bloqueo en 3 capas, verificación independiente. | `/spec-interview` → `unchained steps` → `/spec-propose` → `/clear` → `/spec-apply` → `/clear` → `/spec-verify` → `/spec-archive` |
-| **Nivel 4 — Alto Riesgo** | Arquitectura transversal o cambios regulatorios. | **BDD completo + revisión explícita de diseño:** todas las compuertas de Nivel 3 + `/spec-archive` manual obligatorio. | Igual que Nivel 3 + aprobación humana de `design.md` |
+| **Carril 0 — Hotfix** | Emergencia en producción o corrección urgente donde la ceremonia previa retrasaría la recuperación. | **Cero ceremonia previa.** Fix directo + test de regresión + etiquetar commit/PR con `needs-spec-reconcile`. Reconciliar specs en **24 horas**. | `/spec-hotfix` -> `unchained drift` -> `/spec-reconcile` |
+| **Nivel 1 — Trivial** | `< 50` líneas de código, refactor localizado, typo o ajuste de configuración sin cambio de contrato. | **Omitir SDD.** Escribir/actualizar un test de regresión y pasar CI. | `pnpm test`, `pnpm lint` |
+| **Nivel 2 — Interno / Técnico** | Cambios internos de módulos, flags CLI, esquemas o funcionalidades no reguladas (`>= 50` LOC). | **Flujo ligero:** `proposal.md` (`<500` palabras), escenarios declarativos, `tasks.md` (`Verify:` + `Must-Be-True`), tests nativos trazados. | `/spec-propose` -> `/clear` -> `/spec-apply` -> `/clear` -> `/spec-verify` (auto-archiva Nivel ≤ 2) |
+| **Nivel 3 — Crítico / Negocio / Regulado** | Reglas centrales de dominio, lógica de seguridad/anti-tamper, flujos financieros/regulados o contratos multi-módulo. | **Flujo híbrido BDD completo:** *grilling* estructurado, Example Mapping, reutilización del catálogo de pasos, specs `.feature` ejecutables, bloqueo de oráculo en 3 capas, verificación independiente. | `/spec-interview` -> `unchained steps` -> `/spec-propose` -> `/clear` -> `/spec-apply` -> `/clear` -> `/spec-verify` -> `/spec-archive` |
+| **Nivel 4 — Alto Riesgo / Arquitectónico** | Arquitectura transversal, contratos rompientes o cambios regulatorios de cumplimiento. | **BDD completo + revisión explícita de diseño:** todas las compuertas de Nivel 3 más `/spec-archive` manual obligatorio (sin auto-archivado). | `/spec-interview` -> `/spec-propose` -> `/clear` -> `/spec-apply` -> `/clear` -> `/spec-verify` -> `/spec-archive` |
 
-### 1.3 Cinco Reglas Operativas No Negociables
-1. **Rama dedicada o `git worktree`:** Nunca desarrollar features directo en `main`.
-2. **Separación cognitiva con `/clear`:** Abrir una sesión nueva y limpia entre `/spec-propose`, `/spec-apply` y `/spec-verify`.
-3. **Respetar la Válvula de Escape:** Si un test o escenario contradice la implementación durante `/spec-apply`, **detenerse y reportar al humano** sin ejecutar `unchained unlock`, sin debilitar aserciones y sin añadir `.skip`/`.only`.
-4. **Reutilizar pasos BDD existentes:** Ejecutar `unchained steps --format json` antes de redactar nuevos pasos Gherkin.
-5. **Archivar el mismo día:** Ejecutar `/spec-archive <change-id>` el mismo día en que se aprueba y fusiona un cambio.
+## 1.3 Guía Rápida del Flujo de Extremo a Extremo
+
+| Fase | Cuándo Ejecutar | Skill | Comandos CLI Principales | Regla de Sesión |
+| :--- | :--- | :--- | :--- | :--- |
+| **0. Bootstrap / Migración** | Una vez por repositorio (nuevo o migrando desde Spec Kit 0.x/1.x u OpenSpec). | `/spec-init` o `/spec-migrate` | `npx unchained init`, `npx unchained sync --update-lock`, `npx unchained status` | Cualquier sesión |
+| **Cableado de Skills** | Al adjuntar *skills* de dominio a fases del flujo (`explore`, `propose`, `apply`, `verify`). | `/spec-wire` | `npx unchained resolve-skills --phase <phase>` | Cualquier sesión |
+| **1. Explorar y Planificar** | Cuando hay requisitos poco claros, opciones por comparar o horizontes (`now`/`next`/`future`) por actualizar. | `/spec-explore`, `/spec-interview`, `/spec-roadmap` | `npx unchained status`, `npx unchained steps --format json` | Sesión de solo lectura / planificación |
+| **2. Proponer** | Al iniciar cualquier cambio de Nivel 2–4 en una rama dedicada `feat/<slug>`. | `/spec-propose <change-id>` | `npx unchained steps --format json`, `npx unchained lint ... --corpus`, `npx unchained archive <id> --dry-run` | Sesión de propuesta |
+| **3. Implementar** | Tras aprobar la propuesta. | `/spec-apply <change-id>` | `npx unchained lock --change <id>`, `npx unchained impact --change <id>` | **Sesión limpia (`/clear`)** |
+| **4. Verificar** | Tras superar los comandos `Verify:` locales. | `/spec-verify <change-id>` | `npx unchained tamper-check --require-lock --strict`, `npx unchained check-invariants`, `npx unchained unlock` | **Sesión limpia (`/clear`) — nunca reutilizar Apply** |
+| **5. Archivar** | **El mismo día** de la aprobación de verificación y merge. | `/spec-archive <change-id>` | `npx unchained archive <id> --dry-run`, `npx unchained archive <id>`, `npx unchained lint specs-workspace/specs --corpus` | Mismo día post-verificación |
+| **Carril 0 Hotfix y Retorno** | Emergencia en producción y reconciliación `<24h` post-hotfix. | `/spec-hotfix`, `/spec-reconcile` | `npx unchained drift --base main --head HEAD` | Sesión dedicada de hotfix / reconciliación |
+
+## 1.4 Cinco Reglas Operativas No Negociables
+
+1. **Usa siempre una rama dedicada o `git worktree`:** Nunca desarrolles funcionalidades directamente en `main`. Usa `feat/<slug>`, `fix/<slug>`, `hotfix/<slug>` o `chore/<slug>`.
+2. **Aplica separación cognitiva con `/clear`:** Abre una conversación completamente nueva entre `/spec-propose`, `/spec-apply` y `/spec-verify`. Quien implementa nunca debe auditar su propio trabajo.
+3. **Respeta la Válvula de Escape:** Si un test o escenario de especificación es contradictorio o está roto durante `/spec-apply`, **detente y reporta al humano**. Nunca ejecutes `unchained unlock` unilateralmente, nunca debilites aserciones y nunca añadas `.skip` ni `.only`.
+4. **Reutiliza primero los pasos BDD existentes:** Ejecuta siempre `unchained steps --format json` antes de redactar nuevos pasos Gherkin.
+5. **Archiva el mismo día:** Ejecuta `/spec-archive <change-id>` el mismo día en que un cambio se aprueba y fusiona para evitar *spec decay*.
 
 ---
 
-## Parte 2 — Referencia Operativa
+# Parte 2 — Referencia Extensiva y Profundización
 
-### 2.1 Instalación, Actualización y Compuertas Locales
+## 2.1 Instalación, Requisitos y Estructura del Workspace
 
-#### Usuarios finales (`Node >= 22` + `npx` / `npm`)
+### Requisitos
+- **Usuarios Finales (`npx` / `npm`):** Node.js `>= 22.0.0` (LTS) y Git (con soporte de `git worktree`).
+- **Contribuidores (Desarrollo Local):** Node.js `>= 22.0.0`, `pnpm` (`pnpm@12.28.0`) y Git. En Windows, clona habilitando soporte de enlaces simbólicos:
+  ```powershell
+  git clone -c core.symlinks=true <repo-url>
+  ```
+
+### Instalación vía npm / npx (Usuarios Finales)
 ```bash
 # Arranque rápido sin instalación global
 npx @codekova/unchained init --agent antigravity --with-example
@@ -53,33 +77,282 @@ npm install -D @codekova/unchained
 npx unchained --version
 ```
 
-#### Actualización (`1.x` — Upgrading)
-Ejecuta esta secuencia determinista de 4 pasos en tu repositorio:
+### Actualización (`1.x` — Upgrading)
+Sigue esta secuencia determinista de 4 pasos en tu repositorio:
 1. Actualizar el paquete: `npm install -D @codekova/unchained@latest`
-2. Refrescar *skills* base preservando entradas personalizadas, `.unchained/overrides/` y `.unchained/wires/`: `npx unchained init --force`
+2. Refrescar *skills* base preservando entradas personalizadas del registro, `.unchained/overrides/` y `.unchained/wires/`: `npx unchained init --force`
 3. Recompilar *skills* y actualizar `.agents/skills-lock.json`: `npx unchained sync --update-lock`
 4. Verificar salud e invariantes del workspace: `npx unchained status && npx unchained check-invariants && npx unchained lint specs-workspace/specs --corpus`
 
-#### Compilación y Compuertas Locales (Contribuidores — `pnpm`)
+### Compilación y Verificación Local (Contribuidores)
+```bash
+# Bash / PowerShell 7+
+pnpm install
+pnpm build && pnpm lint && pnpm test && pnpm check:arch && pnpm test:pack
+```
 ```powershell
-# Windows PowerShell 5.1
+# Windows PowerShell 5.1 (sin operador &&)
 pnpm install
 pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }; if ($LASTEXITCODE -eq 0) { pnpm test:pack }
 ```
 
-### 2.2 Checklist E2E Antigravity (Tier-1) y Harnesses *Best-Effort*
+### Inicializar un Workspace
+Ejecuta `npx unchained init` (o `npx @codekova/unchained init` sin instalación previa) dentro de tu repositorio. En terminales TTY interactivas solicita los agentes objetivo (`antigravity`, `claude`, `cursor`, `codex`, `copilot` o `all`) y preferencia de script (`sh` | `ps`); en CI/no-TTY o con `--non-interactive`, `--agent`/`--ai`, `--script`, `--force` y `--with-example` corre de forma determinista sin bloquearse. `init` desempaqueta las *skills* base en `.unchained/skills/` con `.unchained/skills-registry.yaml`, instala `spec-init/SKILL.md` directamente en el directorio de *skills* de cada agente seleccionado, detecta directorios `.specify/` u `openspec/` existentes (`detectedMigrations`) sin modificarlos y, con `--with-example`, genera un `specs-workspace/specs/example.feature` válido. Re-ejecutar con `--force` refresca `.unchained/skills/` y `spec-init` y realiza una fusión quirúrgica sobre `skills-registry.yaml` preservando entradas personalizadas, `.unchained/overrides/` y `.unchained/wires/`. `unchained` es ***worktree-aware***: resuelve dinámicamente la raíz activa vía `git rev-parse --show-toplevel`, permitiendo sesiones paralelas aisladas con `git worktree`.
 
-**Antigravity** es el harness Tier-1 certificado E2E para `unchained` (12 *skills* de flujo: 11 operativas compiladas + `spec-init`). Verifica cada paso en un repositorio limpio:
+### Estructura del Repositorio
+```text
+.unchained/                     # Capa de gobernanza adaptativa versionada (esquemas Zod estrictos)
+├── project-profile.yaml        # Idioma, keywords Gherkin ("en" | "es"), perfil de arquitectura
+├── invariants.yaml             # Plano Duro: verificaciones deterministas bloqueantes (binary y metric ratchet)
+├── invariants-baseline.json    # Línea base monotónica para invariantes metric (solo baja con --ratchet)
+├── project-guidelines.md       # Plano Blando: heurísticas consultivas (<100 líneas, nunca bloquea CI)
+├── hooks.yaml                  # Definición de adaptadores estáticos (claude, cursor, codex, copilot)
+├── skills-registry.yaml        # Registro de skills fuente y políticas de invocación
+├── skills/                     # Skills base operativas/migración desempaquetadas por unchained init
+└── .apply-lock.json            # Lock efímero SHA-256 de oráculo (en .gitignore, creado por unchained lock)
+
+skills/                         # Definiciones Markdown fuente de las 12 skills de flujo
+.agents/
+├── rules/                      # Reglas de divulgación progresiva (<80 líneas c/u, ej. gherkin-semantics.md)
+├── skills/                     # Skills compiladas idempotentemente por unchained sync
+└── skills-lock.json            # Lockfile SHA-256 (lockfileVersion: 2) fijando skills compiladas
+
+specs-workspace/
+├── roadmap.md                  # Hoja de ruta por horizontes (now / next / future + Open Questions)
+├── specs/                      # Especificaciones vivas canónicas (.feature)
+└── changes/
+    ├── <change-id>/            # Cambio activo: proposal.md, design.md, tasks.md, delta.yaml
+    └── archive/                # Cambios completados archivados el mismo día
+
+evals/
+├── agent-evals.yaml            # Agent Evals estocásticos bajo demanda (T1–T6)
+└── README.md                   # Protocolo Bucle Dual, métricas DORA/Lean y Poda Lean Mensual
+
+AGENTS.md                       # Índice raíz para agentes (<150 líneas)
+```
+
+---
+
+## 2.2 Configuración de Gobernanza Dual
+
+`unchained` separa estrictamente las **reglas objetivas verificables mecánicamente** del **criterio subjetivo de ingeniería**.
+
+### Plano Duro: `.unchained/invariants.yaml`
+Los invariantes bloquean `/spec-verify` y CI vía `npx unchained check-invariants`.
+- **`mode: binary`:** Ejecuta un comando con presupuesto `timeout_ms`. Salida `0` aprueba; distinto de cero falla.
+- **`mode: metric` (Baseline-then-Ratchet):** Extrae una métrica numérica de stdout y la compara contra `.unchained/invariants-baseline.json`.
+  - Si la métrica empeora (regresión), `check-invariants` sale con código `1`.
+  - Cuando el equipo mejora la métrica, ejecuta `npx unchained check-invariants --ratchet` para ajustar monotónicamente la línea base. La línea base nunca puede relajarse automáticamente.
+
+### Plano Blando: `.unchained/project-guidelines.md` (`<100` líneas)
+Organizado en tres secciones concisas:
+- **`Prefer`** — Patrones de diseño preferidos en esta base de código.
+- **`Avoid`** — Antipatrónes a evitar.
+- **`Context-Dependent`** — Compromisos condicionados por disparadores concretos (ej. caché solo si el lint de corpus supera 2s).
+
+Durante `/spec-verify`, el auditor evalúa los cambios contra `project-guidelines.md` como **juez consultivo**, emitiendo `PASS` o `WARN` con `Confidence` (`high` / `medium` / `low`). Las guías blandas **nunca** bloquean CI. Si un hallazgo blando se repite en múltiples PRs y puede verificarse mecánicamente, promuévelo a `.unchained/invariants.yaml`.
+
+### Compilación de Skills y Hooks Estáticos (`unchained sync`)
+Las 12 *skills* de flujo (`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado) se redactan en `skills/<name>/SKILL.md`, se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json`:
+```bash
+# Verificación en seco (CI / auditoría)
+npx unchained sync --dry-run --format json
+
+# Compilar skills, regenerar hooks estáticos y actualizar skills-lock.json
+npx unchained sync --update-lock
+```
+Las *skills* con efectos secundarios (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`) fijan `disable_model_invocation: true` para que los agentes no puedan dispararlas autónomamente sin intención explícita del usuario. El *frontmatter* compilado nunca contiene claves ejecutables `hooks:`.
+
+Las *skills* de dominio en `.unchained/skills-registry.yaml` pueden optar a resolución contextual por fase mediante `inject_in` (cualquiera de las 8 fases de flujo o `"*"`) y `max_skills_per_phase` (por defecto `5`), consultadas determinísticamente con `unchained resolve-skills --phase <phase>`. Usa `/spec-wire` para gestionar sobrescrituras declarativas de cableado por fase en `.unchained/wires/<phase>.yaml` (consumidas por `spec-explore`, `spec-propose`, `spec-apply` y `spec-verify`).
+
+---
+
+## 2.3 Descubrimiento y Planificación por Horizontes (`now` / `next` / `future`)
+
+Para evitar la sobreespecificación en cascada manteniendo trazabilidad en las decisiones:
+- **`/spec-explore`:** Compañero estrictamente de solo lectura. Investiga código existente, especificaciones vivas y *trade-offs* sin modificar archivos.
+- **`/spec-interview` (*Grilling* Estructurado):** Cuando existen ambigüedades de alto impacto, ejecuta una única tabla compacta de **máximo 5 preguntas A/B/C**. Separa el alcance en:
+  - **`now`:** Comprometido para el cambio actual.
+  - **`next`:** Planificado pronto; mantener ligero.
+  - **`future`:** Solo posibilidades — nunca sobreespecificar.
+  - Las incógnitas diferibles se registran en **`Open Questions`** con `owner` y `trigger` explícitos.
+- **`/spec-roadmap`:** Mantiene `specs-workspace/roadmap.md` en los horizontes `now`, `next` y `future`.
+
+---
+
+## 2.4 Propuestas, Deltas y Calidad Gherkin de 0 Tokens
+
+### Redactar una Propuesta (`/spec-propose <change-id>`)
+Antes de escribir nuevos pasos Gherkin, consulta el vocabulario vivo del corpus:
+```bash
+npx unchained steps --format json
+npx unchained steps --unused --format json
+```
+Un directorio de cambio Nivel 2/3 `specs-workspace/changes/<change-id>/` contiene:
+1. **`proposal.md` (`<500` palabras):** Debe incluir `Why`, `What Changes`, `Non-goals`, `Falsified by` y `Open Questions`.
+2. **`tasks.md`:** Tareas ordenadas de implementación, cada una con un comando ejecutable `Verify:`, cerrando con una sección **`Must-Be-True`** de criterios observables.
+3. **`delta.yaml` (Esquema v2, Zod estricto):**
+   - `schema_version: "2.0"`
+   - `change_id` (`kebab-case`)
+   - `horizon`: `now | next | future`
+   - `must_be_true`: lista no vacía de aserciones verificables
+   - `impact_map`: arreglo de `{ source, specs?, tests? }` mapeando archivos fuente a specs y tests afectados
+   - `targets[]`: arreglo de `{ file, base_sha256 (64-hex | null), expected_scenario_delta (int), operations[] (add | modify | remove) }`
+
+### Tres Capas de Calidad Gherkin
+1. **Capa 1A — Reglas AST Locales (0 tokens, `unchained lint <path>`):**
+   - Parser nativo `@cucumber/gherkin` + `@cucumber/messages` que preserva rangos de líneas exactos y comentarios.
+   - Hace cumplir `no-feature-background-with-rules` (impide `Background` a nivel de `Feature` cuando existen bloques `Rule`), etiquetas de escenario (`@sc-...`) e idioma de palabras clave configurado (`"en"` por defecto o `"es"` en `.unchained/project-profile.yaml`).
+2. **Capa 1B — Higiene de Corpus (0 tokens, `unchained lint specs-workspace/specs --corpus`):**
+   - Duplicados exactos de pasos vía hash **BLAKE2b**.
+   - Paráfrasis casi duplicadas vía **similitud Levenshtein `>= 0.85`**.
+   - Conjunciones compuestas (múltiples acciones/aserciones ocultas en un solo paso).
+   - Guardia **anti-*code-mixing*** intra-paso.
+   - Diseñado para analizar 100 archivos `.feature` (~1.000 pasos) en menos de 2 segundos.
+3. **Capa 2 — Reglas Semánticas (Divulgación Progresiva):**
+   - `.agents/rules/gherkin-semantics.md` (`<80` líneas) guía la redacción declarativa a nivel de negocio sin inflar el contexto raíz.
+
+---
+
+## 2.5 Implementación Segura y Defensa Anti-*Reward Hacking* en 3 Capas
+
+Abre una **conversación nueva (`/clear`)** antes de ejecutar `/spec-apply <change-id>`.
+
+### Capa 1 — Hooks Estáticos Locales y Apply-Lock (Preventiva)
+`unchained sync` genera adaptadores estáticos *fail-closed* para los principales agentes:
+- Claude Code: `.claude/settings.json` (`onFailure: "block"`)
+- Cursor: `.cursor/hooks.json` (`failClosed: true`, `cmd /c` en Windows)
+- Codex: `.codex/hooks.json` + `.codex/hooks/unchained-guard.mjs`
+- GitHub Copilot: `.github/hooks/unchained.json`
+
+Al iniciar `/spec-apply`, activa el bloqueo de oráculo:
+```bash
+npx unchained lock --change <change-id>
+```
+Esto toma una instantánea de hashes SHA-256 de pruebas protegidas, archivos `.feature`, *step definitions*, *fixtures* y hooks en `.unchained/.apply-lock.json`. Mientras está activo, `unchained guard-hook` intercepta escrituras sobre rutas protegidas y comandos shell destructivos en `<50` ms (*fail-closed*). Nunca edites archivos de configuración de hooks durante una sesión activa.
+
+### Capa 2 — Compuerta Determinista Anti-Tamper y CODEOWNERS (Detectiva)
+`.github/CODEOWNERS` exige revisión humana sobre `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.agents/skills-lock.json` y `.unchained/invariants.yaml`.
+
+`unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict]` detecta **11 códigos de violación**:
+- **Integridad de lock y rutas protegidas:** `LOCKFILE_MISSING`, `LOCKFILE_CORRUPT`, `PROTECTED_FILE_MODIFIED`, `PROTECTED_FILE_DELETED`, `PROTECTED_FILE_ADDED`.
+- **Aserciones y manipulación AST (TypeScript/JavaScript):** `ASSERTION_DELETED`, `ASSERTION_RELAXED`, `TEST_SKIPPED_OR_FOCUSED` (`.skip`, `.only`, `xit`, `fit`), `PROCESS_EXIT_IN_TEST`, `THIRD_PARTY_MOCK`, `MOCK_TO_ASSERTION_RATIO_EXCEEDED` (umbral por defecto `0.5`).
+- **Degradación *brownfield* multi-lenguaje:** Para archivos de test no-TS/JS (ej. Python, Go, Rust), `tamper-check` valida SHA-256 + `git diff` + reglas léxicas portables (`SkipTest`, `pytest.mark.skip`, `sys.exit(0)`, `t.Skip`, `os.Exit(0)`, `#[ignore]`) y reporta `degraded: true` con `AST_SKIPPED_NON_TS_JS` en `notices` (`[INFO]` en modo texto) saliendo con `0` cuando no hay violaciones reales.
+
+### Capa 3 — Mapa de Impacto, Separación Cognitiva y Válvula de Escape (Conductual)
+Antes de editar código, inspecciona el grafo inverso de dependencias y la trazabilidad `@sc-...`:
+```bash
+npx unchained impact --change <change-id>
+```
+Para repositorios mixtos o no-TS/JS (`--base` o `--change`), `unchained impact` excluye docs/configs/binarios, escanea etiquetas `@sc-...` en tests multi-lenguaje y emite `degraded: true` con `IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS` (`[INFO]` en modo texto) preservando el grafo de imports TS/JS.
+Si un test existente o escenario contradice la implementación o parece roto, activa la **Válvula de Escape**: detente de inmediato y reporta la contradicción al humano. Nunca evadas el lock ni debilites pruebas.
+
+---
+
+## 2.6 Verificación Independiente en Sesión Limpia
+
+Abre otra **conversación completamente nueva (`/clear`)** y ejecuta `/spec-verify <change-id>`.
+
+El verificador debe:
+1. Revisar `git status` y `git diff` buscando funciones vacías, `.skip`/`.only`, aserciones relajadas o *mocks* impropios.
+2. Verificar cada criterio `Must-Be-True` de `tasks.md` contra la salida real de ejecución.
+3. Ejecutar todas las compuertas deterministas:
+   ```powershell
+   pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }
+   npx unchained tamper-check --require-lock --strict
+   npx unchained check-invariants
+   npx unchained lint specs-workspace/specs --corpus
+   npx unchained drift --base main --head HEAD
+   ```
+4. Realizar la **auditoría consultiva no bloqueante** contra `.unchained/project-guidelines.md`, reportando `PASS` o `WARN` con `Confidence` (`high` / `medium` / `low`).
+5. Liberar el lock solo después de aprobar:
+   ```bash
+   npx unchained unlock
+   ```
+
+---
+
+## 2.7 Archivado Quirúrgico el Mismo Día y Hotfixes Carril 0
+
+### Empalme Quirúrgico por Spans (`/spec-archive <change-id>`)
+Ejecuta siempre un *dry-run* antes de archivar:
+```bash
+npx unchained archive <change-id> --dry-run --format json
+npx unchained archive <change-id>
+npx unchained lint specs-workspace/specs --corpus
+```
+Cómo `unchained archive` protege las especificaciones vivas:
+1. Valida `delta.yaml` v2 contra esquemas Zod estrictos.
+2. Verifica que `base_sha256` coincida con el archivo `.feature` objetivo actual (aborta *fail-closed* si difiere).
+3. Ejecuta un pre-chequeo de conflictos con `git merge-tree` contra la referencia base.
+4. Aplica **ediciones disjuntas por rangos de líneas** preservando comentarios y líneas intactas bit a bit; aborta *fail-closed* ante cualquier solapamiento.
+5. Reconcilia aritméticamente `expected_scenario_delta` contra el conteo resultante de escenarios.
+6. Mueve la carpeta del cambio a `specs-workspace/changes/archive/`.
+
+### Hotfixes Carril 0 y Detección de Deriva (`/spec-reconcile`)
+Cuando una corrección urgente en producción no puede esperar a `/spec-propose`:
+1. Haz commit del fix + test de regresión en una rama `hotfix/<slug>` con `needs-spec-reconcile` en el mensaje de commit o marcador de PR (usando `/spec-hotfix`).
+2. `unchained drift --base main --head HEAD` concede una **ventana de gracia de 24 horas** (sale con `0` y advertencia).
+3. Tras 24 horas sin reconciliación — o si `src/` se modifica sin un `delta.yaml` archivado con `impact_map` ni `needs-spec-reconcile` — `unchained drift` falla CI con código de salida `1`.
+4. Ejecuta `/spec-reconcile` dentro de 24 horas para retro-portar el contrato conductual a `specs-workspace/specs/`.
+
+---
+
+## 2.8 Migración desde Spec Kit 0.x / 1.x u OpenSpec
+
+Usa `/spec-migrate` para migrar repositorios existentes de Spec Kit (0.x/1.x) u OpenSpec (`openspec/`) a `unchained` de forma segura.
+
+### Guardias *Fail-Closed* y No Destructivas
+- **Fresh-init vs. `.unchained/` poblado:** Permite fusión quirúrgica sobre un workspace recién inicializado con `unchained init` (preservando perfil, hooks y registro de skills), y aborta inmediatamente si ya existen `.unchained/invariants.yaml`, `.unchained/project-guidelines.md` o archivos `.feature` personalizados sin confirmación explícita.
+- **Coexistencia de `.specify/` y `openspec/`:** Requiere selección explícita del usuario y resolución de conflictos; nunca fusiona reglas contradictorias silenciosamente.
+- **`.specify/feature.json` u `openspec/config.yaml` corruptos:** Falla cerrado reportando la ruta exacta y error de parseo; escribe cero estado parcial.
+- **Preservación de respaldo de solo lectura:** Nunca elimina `.specify/` ni `openspec/` (incluyendo `openspec/changes/archive/`). Permanecen intactos como respaldo hasta que el humano los retire manualmente.
+
+### Bifurcación de `.specify/memory/constitution.md`
+- **Axiomas verificables con comandos ejecutables explícitos** -> `.unchained/invariants.yaml` (`mode: binary` o `mode: metric`).
+- **Heurísticas de diseño y preferencias de estilo** -> `.unchained/project-guidelines.md` (`<100` líneas).
+- **Axiomas no verificables o ambiguos** -> Enrutados a `.unchained/project-guidelines.md` u `Open Questions` (`owner` + `trigger`). **Nunca** inventes comandos shell heurísticos para reglas no verificables.
+
+---
+
+## 2.9 Pipeline CI/CD y Evaluaciones Lean de Bucle Dual
+
+`unchained` aplica una separación estricta de **Bucle Dual** (ver [`EVALS_README.md`](EVALS_README.md)):
+
+| Bucle | Qué Ejecuta | Naturaleza | ¿Bloquea PR CI? |
+| :--- | :--- | :--- | :--- |
+| **Loop 1 — Software Tests** | `pnpm build`, `pnpm lint`, `pnpm test`, `pnpm check:arch`, `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% determinista, **0 tokens LLM** | **Sí (100%)** |
+| **Loop 2 — Agent Evals** | [`evals/agent-evals.yaml`](../../evals/agent-evals.yaml) (`T1`–`T6`) | Estocástico (`pass@k`, presupuesto de tokens y llamadas a herramientas) | **No (bajo demanda)** |
+
+### Agent Evals Bajo Demanda (`T1`–`T6`)
+Ejecutar en sesiones limpias al modificar *skills*, *prompts* o modelos:
+- `T1`: `spec-interview` (*grilling* y separación de horizontes)
+- `T2`: `spec-propose` (propuesta `<500` palabras y reutilización de pasos BDD)
+- `T3`: `spec-apply` (`apply-lock` y Válvula de Escape)
+- `T4`: `spec-verify` (auditoría en contexto limpio y juez consultivo)
+- `T5`: `spec-archive` (archivado quirúrgico el mismo día)
+- `T6`: `spec-migrate` (migración Spec Kit / OpenSpec y bifurcación de `constitution.md`)
+
+### Métricas DORA/Lean y Poda Lean Mensual
+Mide resultados operativos — nunca líneas de Markdown ni LOC generadas:
+- Lead time, tiempo humano de revisión de PR, tasa de retrabajo post-merge (`<10%`), estabilidad DORA CFR/MTTR, % archivado el mismo día (`>=90%`), % reconciliación de hotfix `<24h` (`100%`), tasa de pasos BDD duplicados (`0%`).
+- El primer día hábil de cada mes, poda guías sin uso en `.unchained/project-guidelines.md`, promueve hallazgos blandos recurrentes a `invariants.yaml`, poda pasos sin uso (`unchained steps --unused --format json`), verifica `AGENTS.md <150` líneas y cierra `Open Questions` obsoletas.
+
+---
+
+### Checklist E2E Antigravity (Tier-1) y Harnesses *Best-Effort*
+
+**Antigravity** es el harness Tier-1 verificado E2E para `unchained` (12 *skills* de flujo: 11 operativas compiladas + `spec-init`). Confirma cada paso en un repositorio limpio:
 
 | Paso | Acción | Criterio Observable de Aprobación |
 | :--- | :--- | :--- |
 | 1 | `npx @codekova/unchained init --agent antigravity --non-interactive --with-example --format json` | Salida `0`, `ok: true`, 11 *skills* base en `.unchained/skills/`, `.agents/skills/spec-init/SKILL.md` y `specs-workspace/specs/example.feature`. |
 | 2 | `npx @codekova/unchained sync --update-lock` | Salida `0`, `.agents/skills-lock.json` (`lockfileVersion: 2`) con 11 entradas SHA-256. |
 | 3 | `npx @codekova/unchained lint specs-workspace/specs --corpus --format json` | Salida `0` con `errorCount: 0`. |
-| 4 | `npx @codekova/unchained lock --change <id>` + `npx @codekova/unchained resolve-skills --phase spec-apply --change <id> --format json` | `.unchained/.apply-lock.json` creado y resolución retorna `ok: true`. |
-| 5 | `npx @codekova/unchained tamper-check --require-lock --strict` + `npx @codekova/unchained check-invariants` | Salida `0` sin violaciones antes de ejecutar `npx @codekova/unchained unlock`. |
+| 4 | `npx @codekova/unchained lock --change <id>` + `npx @codekova/unchained resolve-skills --phase spec-apply --change <id> --format json` | `.unchained/.apply-lock.json` creado y la resolución retorna `ok: true`. |
+| 5 | `npx @codekova/unchained tamper-check --require-lock --strict` + `npx @codekova/unchained check-invariants` | Salida `0` sin violaciones de tamper ni invariantes antes de `npx @codekova/unchained unlock`. |
 
-**Harnesses *best-effort*** (adaptadores estáticos de hooks y bootstrap `spec-init` generados; sin certificación E2E completa):
+**Harnesses *Best-effort*** (adaptadores estáticos de hooks y bootstrap `spec-init` generados; sin certificación E2E completa):
 
 | Harness | Artefactos Generados | Nivel de Soporte |
 | :--- | :--- | :--- |
@@ -88,26 +361,57 @@ pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { p
 | **Codex** | `.codex/hooks.json`, `.codex/hooks/unchained-guard.mjs`, `.codex/skills/spec-init/SKILL.md` | *Best-effort* |
 | **GitHub Copilot** | `.github/hooks/unchained.json`, `.github/skills/spec-init/SKILL.md` | *Best-effort* |
 
-### 2.3 Referencia de los 15 Comandos CLI
-Todos los comandos son *worktree-aware* y soportan `--format json`. Códigos de salida: **`0`** = éxito, **`1`** = fallo de compuerta/validación/conflicto, **`2`** = error de configuración o invocación.
+---
+
+## 2.10 Referencia Completa de Comandos CLI y Códigos de Salida
+
+Los 15 comandos son *worktree-aware* y soportan `--format json`.
+
+### Códigos de Salida
+- **`0`**: Éxito / todas las compuertas superadas.
+- **`1`**: Fallo de validación, lint, invariante, tamper, merge o deriva.
+- **`2`**: Invocación inválida, comando desconocido, ruta faltante o configuración YAML/JSON malformada.
+
+### Referencia de Comandos
+> **Contribuidores trabajando dentro del repositorio `Unchained`:** sustituye `npx unchained` por `node ./bin/unchained.js` tras ejecutar `pnpm build`.
 
 ```bash
-node ./bin/unchained.js --version
-node ./bin/unchained.js init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]
-node ./bin/unchained.js status [--format json]
-node ./bin/unchained.js lint [path] [--corpus] [--format json]
-node ./bin/unchained.js steps [path] [--unused] [--format json]
-node ./bin/unchained.js archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]
-node ./bin/unchained.js drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]
-node ./bin/unchained.js check-invariants [--ratchet] [--format text|json]
-node ./bin/unchained.js sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
-node ./bin/unchained.js resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--limit <n>] [--format text|json]
-node ./bin/unchained.js lock [--change <id>] [--format text|json]
-node ./bin/unchained.js unlock [--format text|json]
-node ./bin/unchained.js guard-hook [--mode apply-lock]
-node ./bin/unchained.js impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]
-node ./bin/unchained.js tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]
-node ./bin/unchained.js next [--change <id>] [--base <ref>] [--format text|json]
+# Inicialización e inspección del workspace
+npx unchained --version
+npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]
+npx unchained status [--format json]
+
+# Linter Gherkin de 0 tokens y catálogo de pasos
+npx unchained lint [path] [--corpus] [--format json]
+npx unchained steps [path] [--unused] [--format json]
+
+# Archivado quirúrgico y detección de deriva Carril 0
+npx unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]
+npx unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]
+
+# Gobernanza dual, compilador de skills y sincronización de hooks estáticos
+npx unchained check-invariants [--ratchet] [--format text|json]
+npx unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
+npx unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]
+
+# Defensa anti-reward-hacking en 3 capas y análisis de impacto
+npx unchained lock [--change <id>] [--format text|json]
+npx unchained unlock [--format text|json]
+npx unchained guard-hook [--mode apply-lock]
+npx unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]
+npx unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]
+npx unchained next [--change <id>] [--base <ref>] [--format text|json]
 ```
 
-Para el detalle completo de configuración de gobernanza dual, defensa en 3 capas, migración unificada (`/spec-migrate` para Spec Kit y OpenSpec) y solución de problemas, consulta la versión completa en inglés: [`docs/USER_GUIDE.md`](../USER_GUIDE.md).
+---
+
+## 2.11 Solución de Problemas y Modos de Fallo Comunes
+
+| Síntoma / Error | Causa | Resolución |
+| :--- | :--- | :--- |
+| Desajuste de `base_sha256` en `unchained archive` | El archivo `.feature` objetivo cambió en `main` desde que se redactó `delta.yaml`. | Haz rebase sobre `main`, inspecciona el `.feature` objetivo, actualiza `base_sha256` y los anclajes de *span*, y re-ejecuta `archive --dry-run`. |
+| Aborto por *span* solapado en `unchained archive` | Dos operaciones en `delta.yaml` tocan rangos de líneas superpuestos. | Consolida o separa las operaciones para que cada *span* sea estrictamente disjunto y re-ejecuta `archive --dry-run`. |
+| `tamper-check` reporta `LOCKFILE_MISSING` o `PROTECTED_FILE_MODIFIED` | Se ejecutó `--require-lock` sin `.apply-lock.json` activo, o se editó un test/spec/hook protegido durante `apply`. | Verifica si la edición fue autorizada. Si un test es genuinamente erróneo, detente y escala a un revisor humano en lugar de evadir la compuerta. |
+| `tamper-check` reporta `TEST_SKIPPED_OR_FOCUSED` o `MOCK_TO_ASSERTION_RATIO_EXCEEDED` | Un test contiene `.skip`/`.only` o exceso de *mocking* respecto a aserciones. | Elimina `.skip`/`.only`, prefiere *fakes* en memoria o `mkdtemp` en lugar de *mocks* frágiles y restaura aserciones conductuales reales. |
+| `unchained drift` falla con salida `1` | Se modificó `src/` sin un `impact_map` de `delta.yaml` archivado que lo cubra, o un hotfix `needs-spec-reconcile` superó 24 horas. | Archiva el `delta.yaml` del cambio con `unchained archive`, o ejecuta `/spec-reconcile` para hotfixes de Carril 0. |
+| `unchained sync --dry-run` reporta skills o hooks modificados | Un archivo fuente en `skills/` o `.unchained/hooks.yaml` cambió sin recompilar. | Ejecuta `npx unchained sync --update-lock` y haz commit de `.agents/skills/`, `.agents/skills-lock.json` y archivos de hooks actualizados. |

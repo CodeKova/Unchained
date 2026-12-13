@@ -5,27 +5,16 @@
 
 ## Active Increment
 
-- Sin incremento activo en `now` actualmente (los 5 incrementos de `1.0.0` están completados y publicados).
-- El siguiente candidato (`post-release-docs-refresh`) se promoverá a `now` tras acotar su alcance y resolver sus `Open Questions`.
 
 ## Next Increment
 
-- `post-release-docs-refresh`: Actualización de documentación post-lanzamiento `1.0.0` (visibilidad en npmjs.com y alineación bilingüe).
-  - Corregir enlaces relativos e imagen de cabecera (`assets/unchained-header.png`) en `README.md` para renderizado correcto tanto en GitHub como en npmjs.com.
-  - Revisar y alinear la documentación activa en inglés (`README.md`, `WHY_UNCHAINED.md`, `SOURCE_OF_TRUTH.md`, `docs/USER_GUIDE.md`, `evals/README.md`) con el estado real de `1.0.0` publicado en npm.
-  - Mantener paridad bilingüe 1:1 en `docs/spanish/` conforme a `.agents/rules/post-verify-docs-sync.md`.
+- Sin incremento en cola en `next` actualmente (a definir tras archivar `post-release-docs-refresh`).
 
 ### Open Questions
 
-1. **Alcance exacto de documentos a actualizar (`README.md` npm vs. corpus documental completo):**
+1. **Creación y mantenimiento de `CHANGELOG.md`:**
    - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore post-release-docs-refresh` (definir si cubre solo `README.md` + `docs/spanish/README.md` o también `USER_GUIDE.md`, `WHY_UNCHAINED.md`, `SOURCE_OF_TRUTH.md`, `evals/README.md` y un `CHANGELOG.md`).
-2. **Estrategia para `assets/unchained-header.png` y enlaces relativos en npmjs.com:**
-   - `owner`: Maintainer
-   - `trigger`: Antes de promover `post-release-docs-refresh` a `now` (confirmar uso de URLs absolutas a GitHub vs. inclusión de assets en el paquete).
-3. **Publicación de parche en npm (`1.0.1`) para refrescar la pestaña README en npmjs.com:**
-   - `owner`: Maintainer
-   - `trigger`: Antes de promover `post-release-docs-refresh` a `now` (definir si se publicará `1.0.1` inmediatamente tras archivar o si se agrupa con `1.1.0`).
+   - `trigger`: Antes de `1.1.0` o al automatizar publicación por tags `v*`.
 
 ## Future Possibilities
 
@@ -42,3 +31,4 @@
 - [x] multilang-brownfield-degradation (archived 2026-12-13)
 - [x] workflow-triage-and-hotfix-reconcile (archived 2026-12-13)
 - [x] release-readiness-1-0 (archived 2026-12-13)
+- [x] post-release-docs-refresh (archived 2026-12-13)

@@ -43,7 +43,8 @@ Unchained/
 │   │   ├── index.ts                     # Re-export of runCli
 │   │   └── main.ts                      # Flag parser + dispatch of CLI subcommands
 │   └── core/                            # Pure logic — FORBIDDEN to import src/cli/ (INV-ARCH-01)
-│       ├── index.ts                     # Public barrel + UNCHAINED_VERSION
+│       ├── index.ts                     # Public barrel + dynamic UNCHAINED_VERSION
+│       ├── version.ts                   # Fail-closed SemVer reader from package.json via import.meta.url
 │       ├── workspace.ts                 # Worktree-aware resolution (git rev-parse --show-toplevel)
 │       ├── config.ts                    # ProjectProfileSchema (Zod .strict()) and loader
 │       ├── parser.ts                    # @cucumber/gherkin + @cucumber/messages wrapper (spans + comments)
@@ -81,6 +82,8 @@ Unchained/
 │   ├── specs/                           # Canonical consolidated .feature files
 │   └── changes/archive/                 # Archive of completed changes
 ├── evals/                               # Dual Loop: on-demand Agent Evals (6 tasks) + DORA/Lean metrics
+├── scripts/
+│   └── smoke-pack.mjs                   # E2E npm pack smoke test in isolated temp repo (pnpm test:pack)
 ├── docs/
 │   ├── USER_GUIDE.md                    # Complete English user guide (workflow summary + deep dive)
 │   └── spanish/                         # Spanish mirror of the 5 active repository docs
@@ -98,6 +101,7 @@ Unchained/
 * **`no-circular`:** Zero circular dependencies between modules.
 * **Minimal production dependencies:** `package.json` depends in production only on `@cucumber/gherkin`, `@cucumber/messages`, `typescript` (used for AST analysis in `tamper-check.ts`), `yaml`, and `zod`.
 * **Extreme strict TypeScript:** `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`.
+* **Isolated distributable build (`dist/` vs `dist-evals/`):** `pnpm build` clears `dist/` and compiles only `src/cli/**/*.ts` and `src/core/**/*.ts` with `sourceMap: false` (`tsconfig.build.json`). `pnpm build:evals` compiles `src/evals/**/*.ts` into `dist-evals/` (`tsconfig.evals.json`, gitignored) so `evals/` and `*.js.map` never leak into the npm tarball.
 
 ---
 
@@ -119,8 +123,10 @@ Unchained/
 
 ## 4. Implemented Contracts (CLI, Linter, and Zod Schemas)
 
-### 4.1 CLI Contract (`bin/unchained.js`)
-All commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
+### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `1.0.0` Freeze Policy (`CLI-first`)
+All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
+
+**SemVer `1.0.0` Freeze Policy (`CLI-first`):** Starting with `@codekova/unchained@1.0.0`, SemVer compatibility freezes **exclusively** the CLI surface (`bin/unchained.js`, the 15 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer in `1.0.0`.
 
 | Command | Implemented Flags | Purpose and Core Module |
 | :--- | :--- | :--- |

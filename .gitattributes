@@ -1,3 +1,4 @@
 skills/**/*.md text eol=lf
 .agents/skills/**/*.md text eol=lf
 .agents/skills-lock.json text eol=lf
+bin/*.js text eol=lf

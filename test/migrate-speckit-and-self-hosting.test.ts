@@ -22,6 +22,7 @@ const CANONICAL_FEATURES = [
   'anti-tamper-defense.feature',
   'workflow-skills-and-migration.feature',
   'contextual-skill-resolver.feature',
+  'release-and-packaging.feature',
 ] as const;
 
 const tempDirs: string[] = [];

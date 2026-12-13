@@ -1,7 +1,26 @@
 {
-  "name": "unchained",
-  "version": "0.0.0",
-  "description": "Spec-Driven Development brownfield + executable BDD CLI",
+  "name": "@codekova/unchained",
+  "version": "1.0.0",
+  "description": "Spec-Driven Development brownfield + executable BDD CLI with dual governance and 3-layer anti-reward-hacking defense",
+  "license": "MIT",
+  "author": "CodeKova",
+  "homepage": "https://github.com/CodeKova/Unchained#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CodeKova/Unchained.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CodeKova/Unchained/issues"
+  },
+  "keywords": [
+    "sdd",
+    "spec-driven-development",
+    "bdd",
+    "gherkin",
+    "ai-agents",
+    "anti-reward-hacking",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "unchained": "./bin/unchained.js"
@@ -11,17 +30,24 @@
     "dist/",
     "skills/"
   ],
-  "private": true,
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   },
   "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "build:evals": "node -e \"require('node:fs').rmSync('dist-evals',{recursive:true,force:true})\" && tsc -p tsconfig.evals.json",
     "lint": "tsc --noEmit && eslint .",
     "test": "vitest run",
+    "test:pack": "node scripts/smoke-pack.mjs",
     "check:arch": "depcruise src --config .dependency-cruiser.cjs",
-    "eval:agent": "node dist/evals/cli.js"
+    "eval:agent": "node dist-evals/evals/cli.js",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run lint && npm run test && npm run check:arch && npm run test:pack"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

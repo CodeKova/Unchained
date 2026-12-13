@@ -41,9 +41,10 @@ Unchained/
 │   ├── cli/
 │   │   ├── bin.ts                       # Wrapper de ejecución CLI
 │   │   ├── index.ts                     # Re-exportación de runCli
-│   │   └── main.ts                      # Parser de flags + despacho de 14 subcomandos
+│   │   └── main.ts                      # Parser de flags + despacho de 15 subcomandos
 │   └── core/                            # Lógica pura — PROHIBIDO importar src/cli/ (INV-ARCH-01)
-│       ├── index.ts                     # Barrel público + UNCHAINED_VERSION
+│       ├── index.ts                     # Barrel público + UNCHAINED_VERSION dinámico
+│       ├── version.ts                   # Lector SemVer fail-closed desde package.json vía import.meta.url
 │       ├── workspace.ts                 # Resolución worktree-aware (git rev-parse --show-toplevel)
 │       ├── config.ts                    # ProjectProfileSchema (Zod .strict()) y loader
 │       ├── parser.ts                    # Wrapper @cucumber/gherkin + @cucumber/messages (spans + comentarios)
@@ -70,19 +71,22 @@ Unchained/
 │       ├── impact.ts                    # Grafo inverso TS/JS + delta.yaml + tags @sc-...
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
 ├── test/                                # Suites unitarias y E2E deterministas en Vitest
-├── skills/                              # 11 skills fuente de unchained
+├── skills/                              # 12 skills fuente de unchained
 ├── .unchained/                          # Capa adaptativa versionada en Git (gobernanza dual)
 ├── .agents/
-│   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, source-of-truth-consult.md
-│   ├── skills/                          # 11 skills compiladas de unchained
+│   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, post-verify-docs-sync.md, source-of-truth-consult.md, user-language.md
+│   ├── skills/                          # Skills compiladas de unchained
 │   └── skills-lock.json                 # Pinning SHA-256 (lockfileVersion: 2)
 ├── specs-workspace/                     # Self-hosting de especificaciones vivas
 │   ├── roadmap.md                       # Hoja de ruta por horizontes (now/next/future) y Open Questions
-│   ├── specs/                           # 6 archivos .feature canónicos consolidados
+│   ├── specs/                           # Archivos .feature canónicos consolidados
 │   └── changes/archive/                 # Archivo de cambios completados
 ├── evals/                               # Bucle Dual: Agent Evals bajo demanda (6 tareas) + métricas DORA/Lean
+├── scripts/
+│   └── smoke-pack.mjs                   # Smoke test E2E de npm pack en repo temporal aislado (pnpm test:pack)
 ├── docs/
-│   └── USER_GUIDE.md                    # Guía de usuario completa en inglés (resumen de flujo + referencia extensiva)
+│   ├── USER_GUIDE.md                    # Guía de usuario completa en inglés (resumen de flujo + referencia extensiva)
+│   └── spanish/                         # Espejo en español de los 5 documentos activos del repositorio
 ├── archive/                             # Documentación histórica de solo lectura
 ├── .github/
 │   ├── CODEOWNERS                       # Protege hooks, invariants.yaml y skills-lock.json
@@ -97,6 +101,7 @@ Unchained/
 * **`no-circular`:** Cero dependencias circulares entre módulos.
 * **Dependencias mínimas en producción:** `package.json` solo depende en producción de `@cucumber/gherkin`, `@cucumber/messages`, `typescript` (usado para análisis AST en `tamper-check.ts`), `yaml` y `zod`.
 * **TypeScript estricto extremo:** `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`.
+* **Aislamiento del build distribuible (`dist/` vs `dist-evals/`):** `pnpm build` limpia `dist/` y compila únicamente `src/cli/**/*.ts` y `src/core/**/*.ts` con `sourceMap: false` (`tsconfig.build.json`). `pnpm build:evals` compila `src/evals/**/*.ts` hacia `dist-evals/` (`tsconfig.evals.json`, en `.gitignore`) para que `evals/` y `*.js.map` nunca se filtren al tarball npm.
 
 ---
 
@@ -118,8 +123,10 @@ Unchained/
 
 ## 4. Contratos Implementados (CLI, Linter y Esquemas Zod)
 
-### 4.1 Contrato CLI (`bin/unchained.js`)
-Todos los comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible con `git worktree`). Convención de códigos de salida: **`0`** = éxito, **`1`** = violación / fallo de compuerta / conflicto, **`2`** = error de configuración, esquema o invocación.
+### 4.1 Contrato CLI (`bin/unchained.js`) y Política de Congelación SemVer `1.0.0` (`CLI-first`)
+Todos los 15 comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible con `git worktree`). Convención de códigos de salida: **`0`** = éxito, **`1`** = violación / fallo de compuerta / conflicto, **`2`** = error de configuración, esquema o invocación.
+
+**Política de congelación SemVer `1.0.0` (`CLI-first`):** A partir de `@codekova/unchained@1.0.0`, la compatibilidad SemVer congela **exclusivamente** la superficie CLI (`bin/unchained.js`, los 15 subcomandos, flags, códigos de salida `0`/`1`/`2` y contratos `--format json`) y los formatos en disco (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Los módulos internos en `src/core/` no exponen `"main"` ni `"exports"` programáticos JS bajo garantía SemVer en `1.0.0`.
 
 | Comando | Flags implementados | Propósito y módulo core |
 | :--- | :--- | :--- |
@@ -162,6 +169,7 @@ project:
   worktree_isolation: true
   agents: ["antigravity", "claude", "cursor", "codex", "copilot"] # opcional: antigravity | claude | cursor | codex | copilot
   script_type: "sh" # opcional: sh | ps
+  user_language: "es" # etiqueta BCP-47 opcional (ej. "en", "es", "es-AR")
 bdd:
   mode: "hybrid" # hybrid | bdd | spec
   gherkin_keywords_language: "en"

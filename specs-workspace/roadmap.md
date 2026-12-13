@@ -37,7 +37,6 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
   - `unchained impact` degrada a `delta.yaml` (`impact_map`) + tags `@sc-...`, emitiendo un aviso informativo explícito en salidas `text` y `json`.
   - `spec-explore-triage-routing`: criterios verificables para declarar Nivel 1 en `/spec-explore` (límite de líneas/archivos y ausencia de cambios en contratos/invariantes) alineados con el formato de salida de `deterministic-next-step-handoff`.
   - `spec-hotfix-reconcile`: consolidar el trailer de commit Git `needs-spec-reconcile` (ya soportado por `src/core/drift.ts`) como fuente primaria en `/spec-hotfix` y `/spec-reconcile` sin duplicar estado en `.unchained/`.
-- `release-readiness-1-0`: Empaquetado final, verificación multi-OS y documentación de lanzamiento.
   - Pasar `package.json` a `"private": false` y `"version": "1.0.0"`, añadir licencia MIT y documentar la congelación de contratos SemVer.
   - Configurar matriz CI en GitHub Actions (`ubuntu`, `windows`, `macos` en Node 22) + *smoke test* E2E de `npm pack` en carpeta limpia (`npm install <tarball>` → `unchained init` → `unchained sync --update-lock`).
   - Documentar checklist E2E verificado para Antigravity (otros harnesses marcados como *best-effort*) y guía *quickstart* bilingüe (`README.md` + paridad `docs/spanish/`).
@@ -77,3 +76,4 @@ Plan secuencial de 4 incrementos acotados posteriores al bootstrap para completa
 - [x] spec-init-onboarding-and-unified-migrate (archived 2026-12-13)
 - [x] multilang-brownfield-degradation (archived 2026-12-13)
 - [x] workflow-triage-and-hotfix-reconcile (archived 2026-12-13)
+- [x] release-readiness-1-0 (archived 2026-12-13)

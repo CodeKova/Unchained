@@ -9,11 +9,33 @@
 | Loop | Command / Artifact | Nature | Execution | Blocks PR CI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm test`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% deterministic (0 LLM calls) | Automatic on every commit and PR | **Yes (100%)** |
-| **Loop 2 — Agent Evals** | `evals/agent-evals.yaml` (6 reproducible tasks `T1`–`T6`) | Stochastic (`pass@k`, token and step budgets) | On-demand (when changing prompts/skills or models) | **No** |
+| **Loop 2 — Agent Evals** | `evals/agent-evals.yaml` (6 reproducible tasks `T1`–`T6`) + internal runner (`pnpm build:evals`, `pnpm eval:agent`) | Stochastic (`pass@k`, token and step budgets) | On-demand (when changing prompts/skills or models; internal to this repo, outside the public `unchained` CLI in `1.0.x`) | **No** |
 
 ## 2. On-Demand Execution of Agent Evals (`T1`–`T6`)
 
-1. Select a candidate model/agent and open a clean session for each task (`T1` through `T6` in `evals/agent-evals.yaml`).
+> **Scope note:** `pnpm build:evals` and `pnpm eval:agent` (`node dist-evals/evals/cli.js`) form the **internal on-demand Loop 2 runner** compiled into `dist-evals/` (excluded from the published npm tarball and outside the public `unchained` CLI surface in `1.0.x`).
+
+### Build & Run Commands
+```bash
+# Compile the internal eval runner (src/evals/ -> dist-evals/)
+pnpm build:evals
+
+# Plan all tasks with zero network calls or mutations
+pnpm eval:agent --dry-run --format json
+
+# Execute a single task with a selected driver (mock | cli | http)
+pnpm eval:agent --driver mock --task T1 --format json
+```
+
+Supported CLI flags (`src/evals/cli.ts`):
+- `--dry-run`: plan evals without network calls or mutations.
+- `--driver <mock|cli|http>`: select the execution driver.
+- `--task <id>`: run only the specified task ID (e.g., `T1`–`T6`).
+- `--format <text|json>`: output format (default: `text`).
+- Optional overrides: `--agent <id>`, `--max-total-tokens <n>`, `--no-judge`, `--manifest <path>`, `--help`.
+
+### Evaluation Protocol
+1. Select a candidate model/agent and run `pnpm build:evals` followed by `pnpm eval:agent` (or execute tasks `T1`–`T6` in clean sessions from `evals/agent-evals.yaml`).
 2. Run `k` independent attempts (`k = 3` by default), recording:
    - **`pass@k`**: fraction of runs satisfying all assertions for the task.
    - **Token budget**: total tokens consumed vs. `token_budget.max_total_tokens`.

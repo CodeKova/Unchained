@@ -4,10 +4,10 @@ Feature: Preparación de lanzamiento público 1.0.0 con empaquetado npm y matriz
 
     @sc-rel-01
     Scenario: Resolución dinámica de versión desde package.json en el CLI
-      Given un paquete distribuible con versión "1.0.0" declarada en "package.json"
+      Given un paquete distribuible con versión "SemVer" mínima "1.0.0" declarada en "package.json"
       When el desarrollador ejecuta "unchained --version" seguido de "unchained status --format json"
       Then el comando retorna código de salida cero
-      And ambas salidas reportan la versión "1.0.0" leída desde "package.json"
+      And ambas salidas coinciden exactamente con el valor de versión de "package.json"
 
     @sc-rel-02
     Scenario: Fallo cerrado ante versión ausente o inválida en package.json
@@ -37,3 +37,10 @@ Feature: Preparación de lanzamiento público 1.0.0 con empaquetado npm y matriz
       When se audita "package.json", ".github/workflows/ci.yml" con la documentación activa
       Then la matriz CI cubre "ubuntu-latest", "windows-latest" con "macos-latest"
       And la documentación en inglés mantiene paridad completa en "docs/spanish/"
+
+    @sc-rel-06
+    Scenario: Portabilidad de README en npmjs y paridad estructural bilingüe
+      Given los cinco pares documentales activos junto con "README.md" para publicación en "npmjs.com"
+      When se ejecuta la auditoría documental determinista del paquete
+      Then "README.md" usa enlaces absolutos a "GitHub" sin bloques "Mermaid"
+      And cada par de documentación activa conserva igual cantidad de secciones principales sin banderas inexistentes

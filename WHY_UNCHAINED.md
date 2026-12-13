@@ -53,11 +53,11 @@ However, when audited against the **13 structural gaps** of SDD and BDD, both re
 | **Böckeler Taxonomy Level** [18] | *Spec-anchored* (Markdown deltas) | Hybrid (leans *spec-first*) | ***Spec-anchored* + executable BDD** |
 | **G1. Native Gherkin engine (`.feature`)** | Uncovered (RFC 2119 collision) [19] | Uncovered | **Solved** (`@cucumber/gherkin` + Single Source) |
 | **G2. Safe parallel merges** | Uncovered | Uncovered | **Solved** (`delta.yaml` SHA-256 + `git merge-tree`) |
-| **G3. AST rules & Lean Triage** | Uncovered | Partial (`lean` preset) | **Solved** (0-token linter + Lane 0–Tier 3 triage) |
+| **G3. AST rules & Lean Triage** | Uncovered | Partial (`lean` preset) | **Solved** (0-token linter + Lane 0–Tier 4 triage) |
 | **G4. Cognitive debiasing (*Grilling*)** | Uncovered | Partial | **Solved** (`/spec-interview` + `Non-goals` / `Falsified by`) |
 | **G5. Anti-Context Rot & Supply Chain** | Partial | Partial | **Solved** (`AGENTS.md <150L` + `skills-lock.json` SHA-256) |
 | **G6. External ATDD oracle & impact map** | Uncovered | Uncovered | **Solved** (`unchained impact` + clean-session `verify`) |
-| **G7. Anti-Spec Decay & Hotfixes** | Uncovered | Partial (`/speckit.converge`) | **Solved** (Lane 0 + `unchained drift` + `/spec-reconcile`) |
+| **G7. Anti-Spec Decay & Hotfixes** | Uncovered | Partial (`/speckit.converge`) | **Solved** (Lane 0 `/spec-hotfix` + `unchained drift` + `/spec-reconcile`) |
 | **G8. NFRs & executable invariants** | Uncovered | Partial (prose `constitution.md`) | **Solved** (`invariants.yaml` ratchet + `project-guidelines.md`) |
 | **G9. Anti-Waterfall & Worktrees** | Uncovered | Partial | **Solved** (Horizons + `Open Questions` + `Must-Be-True` + worktree-aware CLI) |
 | **G10. Anti-BDD duplication (80.2%)** | Uncovered | Uncovered | **Solved** (`lint --corpus` BLAKE2b/Levenshtein + `unchained steps`) |
@@ -75,7 +75,7 @@ However, when audited against the **13 structural gaps** of SDD and BDD, both re
 1. **0-token determinism at boundaries, flexibility in design:** Everything mechanically verifiable (Gherkin AST, corpus duplication, architecture boundaries, SHA-256 hashes, mock detection) runs in deterministic TypeScript (`src/core/`). Subjective criteria live in `.unchained/project-guidelines.md` (`<100` lines, advisory, non-blocking).
 2. **Agent-agnostic defense in depth:** Because hooks diverge across Claude Code, Cursor, Codex, and Copilot [21], oracle integrity is protected by **3 independent layers** (static local prevention, deterministic SHA-256/AST gate in CI, and clean-session verification).
 3. **Bidirectional alignment without regressing to Waterfall:** Accepts real hotfixes (Lane 0 with `<24h` reverse reconciliation), separates research from commitment via time horizons [22], and aborts *fail-closed* on merge conflicts.
-4. **Human attention economy (Lean):** Risk-tiered triage (Lane 0 and Tiers 1–3), `<500`-word proposals, surgical merges with clean diffs, and strict separation between *Software Tests* (100% deterministic) and *Agent Evals* (`evals/agent-evals.yaml`).
+4. **Human attention economy (Lean):** Risk-tiered triage (Lane 0 and Tiers 1–4), `<500`-word proposals, surgical merges with clean diffs, and strict separation between *Software Tests* (100% deterministic) and *Agent Evals* (`evals/agent-evals.yaml`).
 
 ### 3.1 Unchained Bidirectional Lifecycle Flow
 
@@ -106,7 +106,7 @@ flowchart LR
 #### Pillar 2: Fail-Closed Surgical Merge & Reverse Reconciliation (`span-merge.ts`, `archive.ts`, `drift.ts`, `git-merge-check.ts`)
 * **No destructive re-serialization:** Rather than rewriting the entire file from the AST (which alters comments and formatting), `span-merge.ts` splices only modified line spans, preserving the rest bit-for-bit [23].
 * **Fail-closed abort:** Verifies `base_sha256`, span overlap, `git merge-tree` conflicts (`git worktree`-aware), and arithmetic scenario-count reconciliation (`base + added - removed`).
-* **Anti-Spec Decay (Lane 0):** `unchained drift --allow-hotfix-grace-hours 24` detects altered code without a delta or grace label in CI, enabling `/spec-reconcile` to generate reviewable reverse deltas [3, 24].
+* **Anti-Spec Decay (Lane 0):** `unchained drift` (with its built-in 24h `needs-spec-reconcile` grace window) detects altered code without a delta or grace marker in CI, enabling `/spec-hotfix` and `/spec-reconcile` to generate reviewable reverse deltas [3, 24].
 
 #### Pillar 3: Dual Governance & Secure Skill Compiler (`invariants.ts`, `governance-schemas.ts`, `skill-compiler.ts`, `sync.ts`)
 * **Hard Plane (`.unchained/invariants.yaml`):** Runs deterministic fitness functions (such as `INV-ARCH-01` via `dependency-cruiser` preventing `src/core/` from importing `src/cli/`, and `INV-LINT-01`) with a **`baseline-then-ratchet`** pattern to freeze legacy brownfield debt [25].
@@ -137,19 +137,20 @@ To avoid *Extra Processing* (Lean) [20] and bureaucratic overhead, **Unchained**
 
 | Lane / Tier | When to Use It | Ceremony & Artifacts | Mandatory Gates |
 | :--- | :--- | :--- | :--- |
-| **Lane 0 (Hotfix)** | Critical production incident. | Direct fix + regression test + `/spec-reconcile` `<24h`. | Green `invariants.yaml` + `unchained drift` in CI. |
+| **Lane 0 (Hotfix)** | Critical production incident. | `/spec-hotfix` + regression test + `needs-spec-reconcile` + `/spec-reconcile` `<24h`. | Green `invariants.yaml` + `unchained drift` in CI. |
 | **Tier 1 (Trivial)** | Typo or local tweak `<50` lines. | Skip `unchained` ceremony; direct regression test. | Green CI + quick diff review. |
-| **Tier 2 (Internal)** | Internal feature or technical refactor. | `proposal.md` (`<500` words) + `tasks.md` (`Verify:` + `Must-Be-True`) + `delta.yaml`. | `impact` + `tamper-check` + clean `/spec-verify`. |
-| **Tier 3 (Critical/Business)** | Multi-module, regulated, or Product/QA-facing. | `/spec-interview` + `unchained steps` + `proposal.md` + `design.md` + executable `.feature` + `delta.yaml`. | AST/corpus linter + 3-Layer Defense + `invariants.yaml` + clean `/spec-verify`. |
+| **Tier 2 (Internal)** | Internal feature or technical refactor. | `proposal.md` (`<500` words) + `tasks.md` (`Verify:` + `Must-Be-True`) + `delta.yaml`. | `impact` + `tamper-check` + clean `/spec-verify` (auto-archives Tier ≤ 2). |
+| **Tier 3 (Critical/Business)** | Multi-module, regulated, or Product/QA-facing. | `/spec-interview` + `unchained steps` + `proposal.md` + `design.md` + executable `.feature` + `delta.yaml`. | AST/corpus linter + 3-Layer Defense + `invariants.yaml` + clean `/spec-verify` + manual `/spec-archive`. |
+| **Tier 4 (High-Risk / Architectural)** | Cross-cutting architecture, breaking contracts, or compliance. | All Tier 3 BDD artifacts + explicit architectural review of `design.md`. | All Tier 3 gates + mandatory manual `/spec-archive` (never auto-archived). |
 
 ---
 
-## 5. Current Repository State (Self-Hosting Completed)
+## 5. Current Repository State (Published `1.0.x` on npm & Self-Hosting)
 
-The **Unchained** repository has completed its transition to *self-hosting* (retiring the temporary OpenSpec dependency):
+**Unchained** (`@codekova/unchained` `1.0.x`) is publicly published on npm and operates under full *self-hosting*:
 * **Deterministic core:** modular TypeScript core in `src/core/` strictly isolated from `src/cli/` (`dependency-cruiser`).
 * **Self-hosted living specifications:** canonical `.feature` files in `specs-workspace/specs/`.
-* **12 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), and **Agent Evals** (`evals/agent-evals.yaml`).
+* **12 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), and internal on-demand **Agent Evals** (`evals/agent-evals.yaml` + `pnpm eval:agent`).
 
 ---
 

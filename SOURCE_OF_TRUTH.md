@@ -41,10 +41,14 @@ Unchained/
 │   ├── cli/
 │   │   ├── bin.ts                       # CLI execution wrapper
 │   │   ├── index.ts                     # Re-export of runCli
-│   │   └── main.ts                      # Flag parser + dispatch of CLI subcommands
-│   └── core/                            # Pure logic — FORBIDDEN to import src/cli/ (INV-ARCH-01)
-│       ├── index.ts                     # Public barrel + dynamic UNCHAINED_VERSION
-│       ├── version.ts                   # Fail-closed SemVer reader from package.json via import.meta.url
+│   │   ├── init-prompt.ts               # Interactive TTY selector for unchained init
+│   │   └── main.ts                      # Flag parser + dispatch of 15 CLI subcommands
+│   ├── core/                            # Pure logic — FORBIDDEN to import src/cli/ (INV-ARCH-01)
+│   │   ├── index.ts                     # Public barrel + dynamic UNCHAINED_VERSION
+│   │   ├── init.ts                      # Deterministic workspace bootstrap & --with-example scaffolding
+│   │   ├── handoff.ts                   # Factual copyable handoff generator (unchained next)
+│   │   ├── types.ts                     # Shared core domain types
+│   │   ├── version.ts                   # Fail-closed SemVer reader from package.json via import.meta.url
 │       ├── workspace.ts                 # Worktree-aware resolution (git rev-parse --show-toplevel)
 │       ├── config.ts                    # ProjectProfileSchema (Zod .strict()) and loader
 │       ├── parser.ts                    # @cucumber/gherkin + @cucumber/messages wrapper (spans + comments)
@@ -70,6 +74,14 @@ Unchained/
 │       ├── guard-hook.ts                # Fail-closed <50ms guard for PreToolUse and shell
 │       ├── impact.ts                    # Reverse TS/JS import graph + delta.yaml + @sc-... tags
 │       └── tamper-check.ts              # Anti-tamper gate (lock + git diff + TS/JS AST)
+│   └── evals/                           # Internal Loop 2 on-demand runner (compiled to dist-evals/)
+│       ├── cli.ts                       # pnpm eval:agent CLI entry point
+│       ├── drivers.ts                   # mock | cli | http execution drivers
+│       ├── index.ts                     # Internal evals barrel
+│       ├── judge.ts                     # Optional prose assertion judge
+│       ├── runner.ts                    # Task orchestration and pass@k / budget tracking
+│       ├── sandbox.ts                   # Isolated temp sandbox for eval runs
+│       └── schema.ts                    # Strict Zod schema for evals/agent-evals.yaml
 ├── test/                                # Deterministic unit and E2E suites in Vitest
 ├── skills/                              # 12 source workflow skills for unchained
 ├── .unchained/                          # Git-versioned adaptive layer (dual governance)
@@ -109,10 +121,11 @@ Unchained/
 
 | Lane / Tier | When It Applies | Mandatory Flow | Artifacts | Gates |
 | :--- | :--- | :--- | :--- | :--- |
-| **Lane 0 (Hotfix)** | Critical production incident | Direct fix + `<24h` reverse reconciliation | Regression test + `needs-spec-reconcile` commit trailer + `/spec-reconcile` | Green CI + `unchained drift` alert until reconciled |
+| **Lane 0 (Hotfix)** | Critical production incident | Direct fix via `/spec-hotfix` + `<24h` reverse reconciliation | Regression test + `needs-spec-reconcile` commit trailer + `/spec-reconcile` | Green CI + `unchained drift` alert until reconciled |
 | **Tier 1 (Trivial)** | Typo or unambiguous tweak `<50` lines | Skip SDD ceremony | Direct regression test only | `build + lint + test + check:arch` + quick diff |
-| **Tier 2 (Internal)** | Internal feature or technical refactor without business/QA | Lightweight Flow | `proposal.md` (`<500` words, `Non-goals`, `Falsified by`, `Open Questions`), declarative scenarios, `tasks.md` (`Verify:` + `Must-Be-True`), `delta.yaml` | Native traced tests + `impact` + `tamper-check` + clean verify + advisory judge |
-| **Tier 3 (Critical / Business)** | Complex business logic, multi-module, regulated, or with Product/QA | Full Hybrid Flow | `/spec-interview` + *Example Mapping* + `unchained steps` + `proposal.md` + `design.md` (contracts) + executable `.feature` + `tasks.md` | AST/corpus linter + 3-Layer Defense (`lock` + `guard-hook` + `tamper-check`) + `check-invariants` + focused property-based / mutation testing |
+| **Tier 2 (Internal)** | Internal feature or technical refactor without business/QA | Lightweight Flow | `proposal.md` (`<500` words, `Non-goals`, `Falsified by`, `Open Questions`), declarative scenarios, `tasks.md` (`Verify:` + `Must-Be-True`), `delta.yaml` | Native traced tests + `impact` + `tamper-check` + clean verify + advisory judge (auto-archives Tier ≤ 2) |
+| **Tier 3 (Critical / Business)** | Complex business logic, multi-module, regulated, or with Product/QA | Full Hybrid Flow | `/spec-interview` + *Example Mapping* + `unchained steps` + `proposal.md` + `design.md` (contracts) + executable `.feature` + `tasks.md` | AST/corpus linter + 3-Layer Defense (`lock` + `guard-hook` + `tamper-check`) + `check-invariants` + focused property-based / mutation testing + manual `/spec-archive` |
+| **Tier 4 (High-Risk / Architectural)** | Cross-cutting architecture, breaking contracts, or regulated compliance | Full Hybrid Flow + Explicit Design Review | All Tier 3 artifacts + explicit human approval of `design.md` | All Tier 3 gates + mandatory manual `/spec-archive` (never auto-archived) |
 
 **Time horizons (in `roadmap.md` and `delta.yaml`):**
 * **`now` (Active project / change):** Exact specification and executable criteria.
@@ -123,14 +136,14 @@ Unchained/
 
 ## 4. Implemented Contracts (CLI, Linter, and Zod Schemas)
 
-### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `1.0.0` Freeze Policy (`CLI-first`)
+### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `1.0.x` Freeze Policy (`CLI-first`)
 All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
 
-**SemVer `1.0.0` Freeze Policy (`CLI-first`):** Starting with `@codekova/unchained@1.0.0`, SemVer compatibility freezes **exclusively** the CLI surface (`bin/unchained.js`, the 15 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer in `1.0.0`.
+**SemVer `1.0.x` Freeze Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (`1.0.x`, frozen from `1.0.0`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 15 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer in `1.0.x`.
 
 | Command | Implemented Flags | Purpose and Core Module |
 | :--- | :--- | :--- |
-| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--non-interactive] [--force] [--format text\|json]` | Initializes `.unchained/` and `specs-workspace/` with interactive TTY selector or deterministic flags (`init.ts`, `init-prompt.ts`, `main.ts`) |
+| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--non-interactive] [--force] [--with-example] [--format text\|json]` | Initializes `.unchained/` and `specs-workspace/` with interactive TTY selector or deterministic flags (`init.ts`, `init-prompt.ts`, `main.ts`) |
 | `unchained status` | `[--format json]` | Reports active root/worktree, `userLanguage`, and configuration state (`workspace.ts`, `config.ts`) |
 | `unchained lint [path]` | `[--corpus] [--format json]` | Layer 1A linter (file/structure) and Layer 1B (`--corpus`: duplicates, conjunctions, language) (`parser.ts`, `linter.ts`, `corpus.ts`) |
 | `unchained steps [path]` | `[--unused] [--format json]` | Extracts step catalog sorted by frequency and chains unused-steps command (`steps.ts`) |

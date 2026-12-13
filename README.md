@@ -1,12 +1,12 @@
-> **Language:** English | [Español](docs/spanish/README.md)
+> **Language:** English | [Español](https://github.com/CodeKova/Unchained/blob/main/docs/spanish/README.md)
 
 <p align="center">
-  <img src="assets/unchained-header.png" alt="Unchained — Spec-Driven Development with Executable BDD" width="100%" />
+  <img src="https://raw.githubusercontent.com/CodeKova/Unchained/main/assets/unchained-header.png" alt="Unchained — Spec-Driven Development with Executable BDD" width="100%" />
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white" alt="Node >=22" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  <a href="https://github.com/CodeKova/Unchained/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   <a href="https://github.com/CodeKova/Unchained/actions/workflows/ci.yml"><img src="https://github.com/CodeKova/Unchained/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://www.npmjs.com/package/@codekova/unchained"><img src="https://img.shields.io/npm/v/%40codekova%2Funchained?color=cb3837&logo=npm" alt="npm version" /></a>
 </p>
@@ -19,7 +19,7 @@
 → Spec-anchored living contracts, not one-commit throwaway docs
 → Zero-token deterministic gates, not prompt-only honor systems
 → Executable Gherkin with step reuse, not duplicated Cucumber prose
-→ Risk-tiered ceremony (Lane 0 to Level 3), not one-size-fits-all waterfall
+→ Risk-tiered ceremony (Lane 0 to Level 4), not one-size-fits-all waterfall
 → 3-layer tamper-proof oracles, not self-grading AI agents
 ```
 
@@ -31,7 +31,7 @@
 
 | If you need to… | Risk Tier | Entry point & flow |
 | :--- | :--- | :--- |
-| Ship an urgent production fix | **Lane 0 — Hotfix (`<24h`)** | Direct fix + regression test + `needs-spec-reconcile` label → `/spec-reconcile` within 24h (`unchained drift`) |
+| Ship an urgent production fix | **Lane 0 — Hotfix (`<24h`)** | `/spec-hotfix` + regression test + `needs-spec-reconcile` trailer → `/spec-reconcile` within 24h (`unchained drift`) |
 | Make a small tweak (`<50` lines) | **Level 1 — Trivial** | Skip SDD ceremony → add regression test + green CI |
 | Build an internal or technical change | **Level 2 — Internal** | `/spec-propose` (`<500` words, `Non-goals`, `Falsified by`) → `/clear` + `/spec-apply` → `/clear` + `/spec-verify` (auto-archives on green) |
 | Change critical, business, or regulated logic | **Level 3–4 — Critical / High-Risk (BDD)** | `/spec-interview` + `unchained steps` + executable `.feature` → 3-layer protected `/spec-apply` → clean-session `/spec-verify` → manual `/spec-archive` |
@@ -82,7 +82,7 @@ Feature: Defensa anti-reward hacking en tres capas
       Then el guardián rechaza la operación en menos de cincuenta milisegundos
 ```
 
-Source: [`specs-workspace/specs/anti-tamper-defense.feature`](specs-workspace/specs/anti-tamper-defense.feature)
+Source: [`specs-workspace/specs/anti-tamper-defense.feature`](https://github.com/CodeKova/Unchained/blob/main/specs-workspace/specs/anti-tamper-defense.feature)
 
 </details>
 
@@ -104,7 +104,7 @@ Empirical studies of agentic software engineering (2025–2026) document four re
 | **Anti-reward hacking** | Prompt-only | Prompt-only | None | 3-layer defense: hooks + `.apply-lock.json` + AST `tamper-check` |
 | **Governance** | Prose | Prose (`constitution.md`) | None | Hard `invariants.yaml` (ratchet) + soft `project-guidelines.md` (`<100L`) |
 
-See [`WHY_UNCHAINED.md`](WHY_UNCHAINED.md) for the full 13-gap empirical audit and research citations.
+See [`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md) for the full 13-gap empirical audit and research citations.
 
 ---
 
@@ -175,38 +175,41 @@ node ./bin/unchained.js status
 | **3-Layer Anti-Tamper Defense** | Static multi-agent hooks (`sync`) + `<50ms` `guard-hook` + `.apply-lock.json` + SHA-256/AST `tamper-check --strict` + `impact` graph. |
 | **Worktree-Aware Multi-Agent Sync** | Dynamic `git rev-parse --show-toplevel` resolution and idempotent skill compilation pinned by SHA-256 in `.agents/skills-lock.json`. |
 
-```mermaid
-flowchart LR
-    subgraph GOV["Dual Governance (.unchained/)"]
-        INV["Hard Invariants<br/>invariants.yaml (Ratchet)"]
-        GUIDE["Soft Guidelines<br/>project-guidelines.md (<100L)"]
-    end
-
-    A["1. Formulate<br/>/spec-interview + /spec-propose<br/>steps + lint --corpus"] --> B["2. Protected Apply<br/>/spec-apply (Clean Session)<br/>lock + impact + Escape Valve"]
-    B --> C["3. Independent Verify<br/>/spec-verify (Clean Session)<br/>tamper-check + check-invariants"]
-    C --> D["4. Surgical Archive<br/>/spec-archive<br/>fail-closed span-merge"]
-    D -. "Lane 0 Hotfix<br/>drift (<24h) + /spec-reconcile" .-> A
-
-    GOV -.-> B
-    GOV -.-> C
+```text
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Dual Governance (.unchained/)                                               │
+│  • Hard Invariants: invariants.yaml (Ratchet)                               │
+│  • Soft Guidelines: project-guidelines.md (<100L, advisory)                 │
+└───────────────────────────────┬───────────────────────┬─────────────────────┘
+                                │                       │
+                                ▼                       ▼
+┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐
+│ 1. Formulate      │──▶│ 2. Protected Apply│──▶│ 3. Independent    │──▶│ 4. Surgical       │
+│ /spec-interview   │   │ /spec-apply       │   │    Verify         │   │    Archive        │
+│ /spec-propose     │   │ (Clean Session)   │   │ /spec-verify      │   │ /spec-archive     │
+│ steps + lint      │   │ lock + impact     │   │ (Clean Session)   │   │ fail-closed       │
+│ --corpus          │   │ Escape Valve      │   │ tamper-check +    │   │ span-merge        │
+└─────────▲─────────┘   └───────────────────┘   │ check-invariants  │   └─────────┬─────────┘
+          │                                     └───────────────────┘             │
+          └────── Lane 0 Hotfix: /spec-hotfix + drift (<24h) + /spec-reconcile ───┘
 ```
 
 <details>
 <summary>Key CLI commands (see <code>docs/USER_GUIDE.md</code> for the full 15-command flag reference)</summary>
 
 ```bash
-node ./bin/unchained.js status [--format json]
-node ./bin/unchained.js lint [path] [--corpus] [--format json]
-node ./bin/unchained.js steps [path] [--unused] [--format json]
-node ./bin/unchained.js lock [--change <id>] && node ./bin/unchained.js impact [--change <id>]
-node ./bin/unchained.js tamper-check --strict && node ./bin/unchained.js check-invariants
-node ./bin/unchained.js archive <change-id> [--dry-run]
-node ./bin/unchained.js drift [--format json]
-node ./bin/unchained.js sync [--dry-run]
-node ./bin/unchained.js resolve-skills --phase <phase> [--change <id>] [--format json]
+npx unchained status [--format json]
+npx unchained lint [path] [--corpus] [--format json]
+npx unchained steps [path] [--unused] [--format json]
+npx unchained lock [--change <id>] && npx unchained impact [--change <id>]
+npx unchained tamper-check --strict && npx unchained check-invariants
+npx unchained archive <change-id> [--dry-run]
+npx unchained drift [--format json]
+npx unchained sync [--dry-run]
+npx unchained resolve-skills --phase <phase> [--change <id>] [--format json]
 ```
 
-Full 15-command reference and flags: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+Full 15-command reference and flags: [`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md).
 
 </details>
 
@@ -220,8 +223,8 @@ Full 15-command reference and flags: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ### Documentation
 
-- **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — Complete user guide, workflow walkthroughs, and full 15-command CLI reference.
-- **[`WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Empirical 13-gap audit, benchmark metrics, and research citations.
-- **[`SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md)** — Living architecture, Lean principles, strict Zod/CLI contracts, and operational protocol.
-- **[`evals/README.md`](evals/README.md)** — Dual-loop evaluation protocol (deterministic CI vs. on-demand agent evals) and DORA/Lean metrics.
-- **[`LICENSE`](LICENSE)** — MIT License.
+- **[`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md)** — Complete user guide, workflow walkthroughs, and full 15-command CLI reference.
+- **[`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md)** — Empirical 13-gap audit, benchmark metrics, and research citations.
+- **[`SOURCE_OF_TRUTH.md`](https://github.com/CodeKova/Unchained/blob/main/SOURCE_OF_TRUTH.md)** — Living architecture, Lean principles, strict Zod/CLI contracts, and operational protocol.
+- **[`evals/README.md`](https://github.com/CodeKova/Unchained/blob/main/evals/README.md)** — Dual-loop evaluation protocol (deterministic CI vs. on-demand agent evals) and DORA/Lean metrics.
+- **[`LICENSE`](https://github.com/CodeKova/Unchained/blob/main/LICENSE)** — MIT License.

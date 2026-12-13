@@ -41,10 +41,14 @@ Unchained/
 │   ├── cli/
 │   │   ├── bin.ts                       # Wrapper de ejecución CLI
 │   │   ├── index.ts                     # Re-exportación de runCli
+│   │   ├── init-prompt.ts               # Selector interactivo TTY para unchained init
 │   │   └── main.ts                      # Parser de flags + despacho de 15 subcomandos
-│   └── core/                            # Lógica pura — PROHIBIDO importar src/cli/ (INV-ARCH-01)
-│       ├── index.ts                     # Barrel público + UNCHAINED_VERSION dinámico
-│       ├── version.ts                   # Lector SemVer fail-closed desde package.json vía import.meta.url
+│   ├── core/                            # Lógica pura — PROHIBIDO importar src/cli/ (INV-ARCH-01)
+│   │   ├── index.ts                     # Barrel público + UNCHAINED_VERSION dinámico
+│   │   ├── init.ts                      # Bootstrap determinista de workspace y andamiaje --with-example
+│   │   ├── handoff.ts                   # Generador factual de handoff copiable (unchained next)
+│   │   ├── types.ts                     # Tipos compartidos del dominio core
+│   │   ├── version.ts                   # Lector SemVer fail-closed desde package.json vía import.meta.url
 │       ├── workspace.ts                 # Resolución worktree-aware (git rev-parse --show-toplevel)
 │       ├── config.ts                    # ProjectProfileSchema (Zod .strict()) y loader
 │       ├── parser.ts                    # Wrapper @cucumber/gherkin + @cucumber/messages (spans + comentarios)
@@ -70,6 +74,14 @@ Unchained/
 │       ├── guard-hook.ts                # Guardián fail-closed <50ms para PreToolUse y shell
 │       ├── impact.ts                    # Grafo inverso TS/JS + delta.yaml + tags @sc-...
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
+│   └── evals/                           # Runner interno Loop 2 bajo demanda (compilado a dist-evals/)
+│       ├── cli.ts                       # Punto de entrada CLI para pnpm eval:agent
+│       ├── drivers.ts                   # Drivers de ejecución mock | cli | http
+│       ├── index.ts                     # Barrel interno de evals
+│       ├── judge.ts                     # Juez opcional de aserciones en prosa
+│       ├── runner.ts                    # Orquestación de tareas y métricas pass@k / presupuestos
+│       ├── sandbox.ts                   # Sandbox temporal aislado para corridas de evals
+│       └── schema.ts                    # Esquema Zod estricto para evals/agent-evals.yaml
 ├── test/                                # Suites unitarias y E2E deterministas en Vitest
 ├── skills/                              # 12 skills fuente de unchained
 ├── .unchained/                          # Capa adaptativa versionada en Git (gobernanza dual)
@@ -109,10 +121,11 @@ Unchained/
 
 | Carril / Nivel | Cuándo aplica | Flujo obligatorio | Artefactos | Compuertas |
 | :--- | :--- | :--- | :--- | :--- |
-| **Carril 0 (Hotfix)** | Incidente crítico en producción | Fix directo + reconciliación inversa `<24h` | Test de regresión + marcador `needs-spec-reconcile` en commit + `/spec-reconcile` | CI verde + alerta `unchained drift` hasta reconciliar |
+| **Carril 0 (Hotfix)** | Incidente crítico en producción | Fix directo vía `/spec-hotfix` + reconciliación inversa `<24h` | Test de regresión + marcador `needs-spec-reconcile` en commit + `/spec-reconcile` | CI verde + alerta `unchained drift` hasta reconciliar |
 | **Nivel 1 (Trivial)** | Typo o ajuste inequívoco `<50` líneas | Omitir ceremonia SDD | Solo test de regresión directo | `build + lint + test + check:arch` + diff rápido |
-| **Nivel 2 (Interno)** | Feature interna o refactor técnico sin negocio/QA | Flujo Ligero | `proposal.md` (`<500` palabras, `Non-goals`, `Falsified by`, `Open Questions`), escenarios declarativos, `tasks.md` (`Verify:` + `Must-Be-True`), `delta.yaml` | Tests nativos trazados + `impact` + `tamper-check` + verificación limpia + juez consultivo |
-| **Nivel 3 (Crítico / Negocio)** | Lógica de negocio compleja, multi-módulo, regulada o con Product/QA | Flujo Híbrido Completo | `/spec-interview` + *Example Mapping* + `unchained steps` + `proposal.md` + `design.md` (contratos) + `.feature` ejecutables + `tasks.md` | Linter AST/corpus + Defensa 3 Capas (`lock` + `guard-hook` + `tamper-check`) + `check-invariants` + *property-based* y *mutation testing* focalizados |
+| **Nivel 2 (Interno)** | Feature interna o refactor técnico sin negocio/QA | Flujo Ligero | `proposal.md` (`<500` palabras, `Non-goals`, `Falsified by`, `Open Questions`), escenarios declarativos, `tasks.md` (`Verify:` + `Must-Be-True`), `delta.yaml` | Tests nativos trazados + `impact` + `tamper-check` + verificación limpia + juez consultivo (auto-archiva Nivel ≤ 2) |
+| **Nivel 3 (Crítico / Negocio)** | Lógica de negocio compleja, multi-módulo, regulada o con Product/QA | Flujo Híbrido Completo | `/spec-interview` + *Example Mapping* + `unchained steps` + `proposal.md` + `design.md` (contratos) + `.feature` ejecutables + `tasks.md` | Linter AST/corpus + Defensa 3 Capas (`lock` + `guard-hook` + `tamper-check`) + `check-invariants` + *property-based* y *mutation testing* focalizados + `/spec-archive` manual |
+| **Nivel 4 (Alto Riesgo / Arquitectónico)** | Arquitectura transversal, contratos rompientes o cumplimiento regulatorio | Flujo Híbrido Completo + Revisión Explícita de Diseño | Todos los artefactos de Nivel 3 + aprobación humana explícita de `design.md` | Todas las compuertas de Nivel 3 + `/spec-archive` manual obligatorio (nunca auto-archivado) |
 
 **Horizontes temporales (en `roadmap.md` y `delta.yaml`):**
 * **`now` (Proyecto / Cambio actual):** Especificación exacta y criterios ejecutables.
@@ -123,15 +136,15 @@ Unchained/
 
 ## 4. Contratos Implementados (CLI, Linter y Esquemas Zod)
 
-### 4.1 Contrato CLI (`bin/unchained.js`) y Política de Congelación SemVer `1.0.0` (`CLI-first`)
+### 4.1 Contrato CLI (`bin/unchained.js`) y Política de Congelación SemVer `1.0.x` (`CLI-first`)
 Todos los 15 comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible con `git worktree`). Convención de códigos de salida: **`0`** = éxito, **`1`** = violación / fallo de compuerta / conflicto, **`2`** = error de configuración, esquema o invocación.
 
-**Política de congelación SemVer `1.0.0` (`CLI-first`):** A partir de `@codekova/unchained@1.0.0`, la compatibilidad SemVer congela **exclusivamente** la superficie CLI (`bin/unchained.js`, los 15 subcomandos, flags, códigos de salida `0`/`1`/`2` y contratos `--format json`) y los formatos en disco (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Los módulos internos en `src/core/` no exponen `"main"` ni `"exports"` programáticos JS bajo garantía SemVer en `1.0.0`.
+**Política de congelación SemVer `1.0.x` (`CLI-first`):** Publicado en npm como `@codekova/unchained` (`1.0.x`, congelado desde `1.0.0`), la compatibilidad SemVer cubre **exclusivamente** la superficie CLI (`bin/unchained.js`, los 15 subcomandos, flags, códigos de salida `0`/`1`/`2` y contratos `--format json`) y los formatos en disco (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Los módulos internos en `src/core/` no exponen `"main"` ni `"exports"` programáticos JS bajo garantía SemVer en `1.0.x`.
 
 | Comando | Flags implementados | Propósito y módulo core |
 | :--- | :--- | :--- |
-| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--non-interactive] [--force] [--format text\|json]` | Inicializa `.unchained/` y `specs-workspace/` con selector TTY interactivo o flags deterministas (`init.ts`, `init-prompt.ts`, `main.ts`) |
-| `unchained status` | `[--format json]` | Reporta raíz/worktree activo y estado de configuración (`workspace.ts`, `config.ts`) |
+| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--non-interactive] [--force] [--with-example] [--format text\|json]` | Inicializa `.unchained/` y `specs-workspace/` con selector TTY interactivo o flags deterministas (`init.ts`, `init-prompt.ts`, `main.ts`) |
+| `unchained status` | `[--format json]` | Reporta raíz/worktree activo, `userLanguage` y estado de configuración (`workspace.ts`, `config.ts`) |
 | `unchained lint [path]` | `[--corpus] [--format json]` | Linter Capa 1A (archivo/estructura) y Capa 1B (`--corpus`: duplicados, conjunciones, idioma) (`parser.ts`, `linter.ts`, `corpus.ts`) |
 | `unchained steps [path]` | `[--unused] [--format json]` | Extrae catálogo de pasos ordenados por frecuencia y encadena comando de pasos sin uso (`steps.ts`) |
 | `unchained archive <change-id>` | `[--dry-run] [--base-ref <ref>] [--format json]` | Valida `delta.yaml` v2, corre `git merge-tree`, ejecuta empalme quirúrgico *fail-closed*, reconcilia conteo de escenarios, archiva y sincroniza `roadmap.md` (`archive.ts`, `delta.ts`, `span-merge.ts`, `git-merge-check.ts`, `roadmap.ts`) |

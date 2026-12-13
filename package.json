@@ -1,6 +1,6 @@
 {
   "name": "@codekova/unchained",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Spec-Driven Development brownfield + executable BDD CLI with dual governance and 3-layer anti-reward-hacking defense",
   "license": "MIT",
   "author": "CodeKova",

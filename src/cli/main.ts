@@ -85,6 +85,7 @@ interface ParsedFlags {
   strict: boolean;
   nonInteractive: boolean;
   force: boolean;
+  withExample: boolean;
   agents: string[];
   script?: string;
   platform?: 'win32' | 'linux' | 'darwin';
@@ -135,6 +136,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let strict = false;
   let nonInteractive = false;
   let force = false;
+  let withExample = false;
   const agents: string[] = [];
   let script: string | undefined;
   let platform: 'win32' | 'linux' | 'darwin' | undefined;
@@ -162,6 +164,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     strict,
     nonInteractive,
     force,
+    withExample,
     agents,
     files,
     tags,
@@ -191,6 +194,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       nonInteractive = true;
     } else if (arg === '--force') {
       force = true;
+    } else if (arg === '--with-example') {
+      withExample = true;
     } else if (arg === '--agent' || arg.startsWith('--agent=') || arg === '--ai' || arg.startsWith('--ai=')) {
       const flagName = arg.startsWith('--ai') ? '--ai' : '--agent';
       const parsed = readFlagValue(args, i, flagName);
@@ -393,6 +398,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     strict,
     nonInteractive,
     force,
+    withExample,
     agents,
     files,
     tags,
@@ -416,7 +422,7 @@ function printHelp(): void {
     `unchained v${UNCHAINED_VERSION}`,
     '',
     'Usage:',
-    '  unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--format text|json]',
+    '  unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]',
     '  unchained lint [path] [--corpus] [--format json]',
     '  unchained steps [path] [--unused] [--format json]',
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
@@ -499,13 +505,29 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
     }
   }
 
-  const result = initializeWorkspace({
-    workspaceRoot: root,
-    agents: selectedAgents ?? [...SUPPORTED_AGENTS],
-    scriptType: selectedScript ?? defaultScript,
-    force: parsed.force,
-    interactive,
-  });
+  let result: ReturnType<typeof initializeWorkspace>;
+  try {
+    result = initializeWorkspace({
+      workspaceRoot: root,
+      agents: selectedAgents ?? [...SUPPORTED_AGENTS],
+      scriptType: selectedScript ?? defaultScript,
+      force: parsed.force,
+      interactive,
+      withExample: parsed.withExample,
+    });
+  } catch (err) {
+    if (err instanceof InitValidationError) {
+      if (parsed.format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify({ ok: false, code: err.code, error: err.message }, null, 2)}\n`,
+        );
+      } else {
+        process.stderr.write(`Validation error: ${err.message}\n`);
+      }
+      return 2;
+    }
+    throw err;
+  }
 
   if (parsed.format === 'json') {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -516,6 +538,19 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
     process.stdout.write(
       `Hook targets: ${result.hookTargets.length > 0 ? result.hookTargets.join(', ') : '(none)'}\n`,
     );
+    if (result.specInitPaths.length > 0) {
+      process.stdout.write(`spec-init: ${result.specInitPaths.join(', ')}\n`);
+    }
+    if (result.refreshedSkills.length > 0) {
+      process.stdout.write(
+        `Refreshed skills: ${result.refreshedSkills.map((s) => `${s.name} (${s.targetPath})`).join(', ')}\n`,
+      );
+    }
+    if (result.detectedMigrations.length > 0) {
+      process.stdout.write(
+        `Detected migrations: ${result.detectedMigrations.map((m) => `${m.tool} (${m.path})`).join(', ')}\n`,
+      );
+    }
     if (result.created.length > 0) {
       process.stdout.write(`Created: ${result.created.join(', ')}\n`);
     }

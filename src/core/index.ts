@@ -45,11 +45,14 @@ export {
   mapAgentsToHookTargets,
   parseAgentInputs,
   parseScriptType,
+  resolveBundledSkillsDir,
 } from './init.js';
 export type {
+  DetectedMigration,
   InitializeWorkspaceOptions,
   InitValidationErrorCode,
   InitWorkspaceResult,
+  RefreshedSkillEntry,
 } from './init.js';
 export { parseFeatureContent, parseFeatureFile } from './parser.js';
 export type {

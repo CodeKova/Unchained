@@ -75,6 +75,13 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then cada documento activo cuenta con su copia en español
       And ambos idiomas mantienen enlaces mutuos relativos
 
+    @sc-lang-06
+    Scenario: Verificación inicial de idioma resistente a handoffs en inglés en las doce skills
+      Given las doce skills fuente registradas bajo "skills/"
+      When se inspecciona la primera sección operativa de cada skill
+      Then todas declaran "Language Check (First Step)" antes de cualquier paso de flujo
+      And cada skill exige mantener el idioma del usuario aunque el handoff pegado esté en inglés
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

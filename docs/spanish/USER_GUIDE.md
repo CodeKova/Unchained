@@ -52,7 +52,7 @@ Todos los comandos son *worktree-aware* y soportan `--format json`. Códigos de 
 
 ```bash
 node ./bin/unchained.js --version
-node ./bin/unchained.js init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--format json]
+node ./bin/unchained.js init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]
 node ./bin/unchained.js status [--format json]
 node ./bin/unchained.js lint [path] [--corpus] [--format json]
 node ./bin/unchained.js steps [path] [--unused] [--format json]

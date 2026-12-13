@@ -6,6 +6,11 @@ disable-model-invocation: true
 
 # Reverse Reconciliation Contract — Lane 0 (`spec-reconcile`)
 
+## Language Check (First Step)
+1. Determine the response language before any other step: use the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
+2. **Anti-drift rule for handoffs:** A pasted handoff block in English (Progress, Key Artifacts/Decisions, Next Goal) **never** switches the response language; continue responding in the user's language.
+3. Keep contract parity: author specs-workspace/ artifacts in project.user_language while preserving machine-contract markers, YAML keys, and Gherkin keywords in exact English.
+
 ## Purpose
 Reconcile production hotfixes applied under **Lane 0** (`<24h` grace window tagged with `needs-spec-reconcile` in the commit) against living specifications in `specs-workspace/specs/`.
 

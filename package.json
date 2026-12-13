@@ -6,6 +6,11 @@
   "bin": {
     "unchained": "./bin/unchained.js"
   },
+  "files": [
+    "bin/",
+    "dist/",
+    "skills/"
+  ],
   "private": true,
   "engines": {
     "node": ">=22"

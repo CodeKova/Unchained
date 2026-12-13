@@ -284,4 +284,28 @@ describe('apply-verify-archive-skills', () => {
       }
     }
   });
+
+  it('declares ## Language Check (First Step) as the first section with anti-drift handoff clause in all 12 source and compiled skills', () => {
+    const skillsDir = path.join(REPO_ROOT, 'skills');
+    const skillNames = fs
+      .readdirSync(skillsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+    expect(skillNames).toHaveLength(12);
+
+    for (const name of skillNames) {
+      const pathsToCheck = [
+        path.join(REPO_ROOT, 'skills', name, 'SKILL.md'),
+        path.join(REPO_ROOT, '.agents', 'skills', name, 'SKILL.md'),
+      ];
+      for (const filePath of pathsToCheck) {
+        const content = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+        const firstH2Match = /^## .+$/m.exec(content);
+        expect(firstH2Match?.[0]).toBe('## Language Check (First Step)');
+        expect(content).toMatch(/pasted handoff block in English/i);
+        expect(content).toMatch(/\*\*never\*\* switches the response language/i);
+      }
+    }
+  });
 });

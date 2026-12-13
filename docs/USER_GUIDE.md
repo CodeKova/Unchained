@@ -79,7 +79,7 @@ pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { p
 ```
 
 ### Initializing a Workspace
-Run `node ./bin/unchained.js init` (or `unchained init` if installed globally) inside your repository. In interactive TTYs it prompts for target coding agents (`antigravity`, `claude`, `cursor`, `codex`, `copilot`, or `all`) and shell script preference (`sh` | `ps`); in CI/non-TTY or with `--non-interactive`, `--agent`/`--ai`, `--script`, and `--force` it runs deterministically without blocking. `unchained` is **worktree-aware**: it resolves the active repository root dynamically via `git rev-parse --show-toplevel`, so parallel `git worktree` checkouts operate safely in isolation.
+Run `node ./bin/unchained.js init` (or `unchained init` if installed globally) inside your repository. In interactive TTYs it prompts for target coding agents (`antigravity`, `claude`, `cursor`, `codex`, `copilot`, or `all`) and shell script preference (`sh` | `ps`); in CI/non-TTY or with `--non-interactive`, `--agent`/`--ai`, `--script`, `--force`, and `--with-example` it runs deterministically without blocking. `init` unpacks the bundled base skills into `.unchained/skills/` with `.unchained/skills-registry.yaml`, installs `spec-init/SKILL.md` directly into each selected agent's skill directory, detects existing `.specify/` or `openspec/` directories (`detectedMigrations`) without modifying them, and with `--with-example` scaffolds a valid `specs-workspace/specs/example.feature`. Re-running with `--force` refreshes `.unchained/skills/` and `spec-init` and performs a surgical merge on `skills-registry.yaml` while preserving custom entries, `.unchained/overrides/`, and `.unchained/wires/`. `unchained` is **worktree-aware**: it resolves the active repository root dynamically via `git rev-parse --show-toplevel`, so parallel `git worktree` checkouts operate safely in isolation.
 
 ### Repository Layout
 ```text
@@ -90,9 +90,10 @@ Run `node ./bin/unchained.js init` (or `unchained init` if installed globally) i
 ├── project-guidelines.md       # Soft Plane: advisory design heuristics (<100 lines, never blocks CI)
 ├── hooks.yaml                  # Static hook target definitions (claude, cursor, codex, copilot)
 ├── skills-registry.yaml        # Registry of source skills and invocation policies
+├── skills/                     # Base operational/migration skills unpacked by unchained init
 └── .apply-lock.json            # Ephemeral SHA-256 oracle lock (gitignored, created by unchained lock)
 
-skills/                         # Source Markdown definitions for the 10 workflow skills
+skills/                         # Bundled source Markdown definitions for the 12 workflow skills
 .agents/
 ├── rules/                      # Progressive-disclosure rules (<80 lines each, e.g. gherkin-semantics.md)
 ├── skills/                     # Compiled skills generated idempotently by unchained sync
@@ -331,7 +332,7 @@ All 14 commands are worktree-aware and support `--format json`.
 ```bash
 # Workspace initialization & inspection
 node ./bin/unchained.js --version
-node ./bin/unchained.js init [--format json]
+node ./bin/unchained.js init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]
 node ./bin/unchained.js status [--format json]
 
 # 0-token Gherkin linting & step catalog

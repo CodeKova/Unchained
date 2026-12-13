@@ -90,6 +90,49 @@ Feature: CLI base con linter Gherkin en capas
       When se valida el perfil del proyecto contra el esquema estricto
       Then la validación rechaza el valor indicando formato BCP-47 requerido
 
+    @sc-init-06
+    Scenario: Bootstrap completo de skills en init seguido de sincronización con bloqueo
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained init --agent antigravity --script ps --non-interactive"
+      And se ejecuta "unchained sync --update-lock"
+      Then ".unchained/skills/" contiene las once skills operativas desempaquetadas
+      And ".agents/skills/spec-init/SKILL.md" queda instalada fuera de ".unchained/skills/"
+      And ".agents/skills-lock.json" registra el pinning SHA-256 de las skills compiladas
+
+    @sc-init-07
+    Scenario: Instalación de spec-init en el directorio de skills de cada agente seleccionado
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained init --agent claude,cursor --script sh --non-interactive"
+      Then el comando retorna código de salida cero
+      And "spec-init" queda instalada en ".claude/skills/spec-init/SKILL.md"
+      And "spec-init" queda instalada en ".cursor/skills/spec-init/SKILL.md"
+
+    @sc-init-08
+    Scenario: Refresco seguro de skills base con force preservando entradas custom y overrides
+      Given un repositorio inicializado con una skill personalizada en ".unchained/skills-registry.yaml"
+      And archivos previos en ".unchained/overrides/" junto a ".unchained/wires/"
+      When se refresca el workspace con "unchained init --force --agent antigravity --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta las skills base refrescadas en "refreshedSkills" con sus hashes SHA-256
+      And el registro conserva la skill personalizada preservando ".unchained/overrides/" junto a ".unchained/wires/"
+
+    @sc-init-09
+    Scenario: Detección no destructiva de migraciones y scaffold opcional de ejemplo válido
+      Given un directorio temporal con el directorio previo ".specify/"
+      And el directorio previo "openspec/" en la misma raíz
+      When se inicializa con ejemplo mediante "unchained init --with-example --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta "speckit" dentro de "detectedMigrations" sin alterar ".specify/"
+      And el JSON reporta "openspec" dentro de "detectedMigrations" sin alterar "openspec/"
+      And "specs-workspace/specs/example.feature" supera el linter de corpus con cero errores
+
+    @sc-init-10
+    Scenario: Fallo cerrado atómico cuando faltan las skills embebidas del paquete
+      Given un directorio temporal limpio con ruta de skills embebidas ausente
+      When se invoca la inicialización del workspace sin archivos previos
+      Then la ejecución aborta con código de salida 2
+      And el directorio ".unchained" no llega a crearse en disco
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

@@ -3,16 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  analyzeCorpus,
   ConfigError,
   getDefaultScriptType,
   initializeWorkspace,
   InitValidationError,
   isWorkspaceInitialized,
+  lintFeatureFile,
   loadHooksConfig,
   loadProjectProfile,
+  loadSkillsRegistry,
   mapAgentsToHookTargets,
   parseAgentInputs,
   parseScriptType,
+  resolveBundledSkillsDir,
   SUPPORTED_AGENTS,
 } from '../src/core/index.js';
 
@@ -225,5 +229,181 @@ describe('core/init initializeWorkspace', () => {
     ).toThrow(ConfigError);
 
     expect(fs.readFileSync(profilePath, 'utf8')).toBe(originalProfile);
+  });
+
+  it('resolves bundled skills directory deterministically and fails closed atomically when missing or incomplete', () => {
+    const resolved = resolveBundledSkillsDir();
+    expect(fs.existsSync(path.join(resolved, 'spec-init', 'SKILL.md'))).toBe(true);
+
+    const rootMissing = makeTempDir();
+    const missingDir = path.join(rootMissing, 'does-not-exist');
+    try {
+      initializeWorkspace({
+        workspaceRoot: rootMissing,
+        agents: ['antigravity'],
+        scriptType: 'ps',
+        bundledSkillsDir: missingDir,
+      });
+      expect.unreachable('Expected InitValidationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(InitValidationError);
+      expect((err as InitValidationError).code).toBe('BUNDLED_SKILLS_NOT_FOUND');
+    }
+    expect(fs.existsSync(path.join(rootMissing, '.unchained'))).toBe(false);
+
+    const rootNoSpecInit = makeTempDir();
+    const incompleteSkillsDir = makeTempDir();
+    fs.mkdirSync(path.join(incompleteSkillsDir, 'spec-apply'), { recursive: true });
+    fs.writeFileSync(path.join(incompleteSkillsDir, 'spec-apply', 'SKILL.md'), '# dummy\n', 'utf8');
+    try {
+      initializeWorkspace({
+        workspaceRoot: rootNoSpecInit,
+        agents: ['antigravity'],
+        scriptType: 'ps',
+        bundledSkillsDir: incompleteSkillsDir,
+      });
+      expect.unreachable('Expected InitValidationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(InitValidationError);
+      expect((err as InitValidationError).code).toBe('BUNDLED_SKILLS_NOT_FOUND');
+    }
+    expect(fs.existsSync(path.join(rootNoSpecInit, '.unchained'))).toBe(false);
+  });
+
+  it('unpacks 11 operational skills into .unchained/skills/, generates skills-registry.yaml, and installs spec-init per agent', () => {
+    const root = makeTempDir();
+    const res = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['claude', 'cursor'],
+      scriptType: 'sh',
+    });
+
+    const unpackedDirs = fs
+      .readdirSync(path.join(root, '.unchained', 'skills'), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+    expect(unpackedDirs).toHaveLength(11);
+    expect(unpackedDirs).not.toContain('spec-init');
+
+    const registry = loadSkillsRegistry(root);
+    expect(registry.exists).toBe(true);
+    expect(registry.data.skills).toHaveLength(11);
+    expect(registry.data.skills.some((s) => s.name === 'spec-init')).toBe(false);
+    expect(registry.data.skills.find((s) => s.name === 'spec-apply')?.source).toBe(
+      '.unchained/skills/spec-apply/SKILL.md',
+    );
+
+    expect(res.specInitPaths).toEqual([
+      '.claude/skills/spec-init/SKILL.md',
+      '.cursor/skills/spec-init/SKILL.md',
+    ]);
+    expect(fs.existsSync(path.join(root, '.claude', 'skills', 'spec-init', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.cursor', 'skills', 'spec-init', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.agents', 'skills', 'spec-init', 'SKILL.md'))).toBe(false);
+
+    // Deduplication for antigravity + codex
+    const rootDedup = makeTempDir();
+    const dedupRes = initializeWorkspace({
+      workspaceRoot: rootDedup,
+      agents: ['antigravity', 'codex'],
+      scriptType: 'ps',
+    });
+    expect(dedupRes.specInitPaths).toEqual(['.agents/skills/spec-init/SKILL.md']);
+  });
+
+  it('refreshes modified base skills under --force with SHA-256 report and surgically merges registry preserving custom entries, overrides, wires, and compiled skills', () => {
+    const root = makeTempDir();
+    initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+    });
+
+    // Add custom skill entry in registry
+    const registryPath = path.join(root, '.unchained', 'skills-registry.yaml');
+    const originalRegistry = fs.readFileSync(registryPath, 'utf8');
+    fs.writeFileSync(
+      registryPath,
+      `${originalRegistry}\n  - name: my-custom-skill\n    source: .agents/skills/my-custom-skill/SKILL.md\n    disable_model_invocation: false\n`,
+      'utf8',
+    );
+
+    // Create override, wire, and compiled skill
+    fs.mkdirSync(path.join(root, '.unchained', 'overrides'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.unchained', 'overrides', 'spec-apply.md'), '# custom override\n', 'utf8');
+    fs.mkdirSync(path.join(root, '.unchained', 'wires'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'wires', 'spec-apply.yaml'),
+      'schema_version: "2.0"\nphase: spec-apply\nwires: []\n',
+      'utf8',
+    );
+    fs.mkdirSync(path.join(root, '.agents', 'skills', 'spec-apply'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, '.agents', 'skills', 'spec-apply', 'SKILL.md'),
+      '# compiled custom\n',
+      'utf8',
+    );
+
+    // Modify unpacked base skill
+    const baseApplyPath = path.join(root, '.unchained', 'skills', 'spec-apply', 'SKILL.md');
+    fs.writeFileSync(baseApplyPath, '# outdated base skill\n', 'utf8');
+
+    const res = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      force: true,
+    });
+
+    expect(res.refreshedSkills).toHaveLength(1);
+    expect(res.refreshedSkills[0]?.name).toBe('spec-apply');
+    expect(res.refreshedSkills[0]?.targetPath).toBe('.unchained/skills/spec-apply/SKILL.md');
+    expect(res.refreshedSkills[0]?.oldSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.refreshedSkills[0]?.newSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.refreshedSkills[0]?.oldSha256).not.toBe(res.refreshedSkills[0]?.newSha256);
+
+    const mergedRegistry = loadSkillsRegistry(root);
+    expect(mergedRegistry.data.skills.some((s) => s.name === 'my-custom-skill')).toBe(true);
+    expect(mergedRegistry.data.skills.some((s) => s.name === 'spec-apply')).toBe(true);
+    expect(fs.readFileSync(path.join(root, '.unchained', 'overrides', 'spec-apply.md'), 'utf8')).toBe(
+      '# custom override\n',
+    );
+    expect(fs.readFileSync(path.join(root, '.unchained', 'wires', 'spec-apply.yaml'), 'utf8')).toContain(
+      'phase: spec-apply',
+    );
+    expect(
+      fs.readFileSync(path.join(root, '.agents', 'skills', 'spec-apply', 'SKILL.md'), 'utf8'),
+    ).toBe('# compiled custom\n');
+  });
+
+  it('detects .specify/ and openspec/ non-destructively and scaffolds a lint-clean example.feature with --with-example', () => {
+    const root = makeTempDir();
+    fs.mkdirSync(path.join(root, '.specify'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.specify', 'marker.txt'), 'speckit-data', 'utf8');
+    fs.mkdirSync(path.join(root, 'openspec'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'openspec', 'marker.txt'), 'openspec-data', 'utf8');
+
+    const res = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      withExample: true,
+    });
+
+    expect(res.detectedMigrations).toEqual([
+      { tool: 'speckit', path: '.specify' },
+      { tool: 'openspec', path: 'openspec' },
+    ]);
+    expect(fs.readFileSync(path.join(root, '.specify', 'marker.txt'), 'utf8')).toBe('speckit-data');
+    expect(fs.readFileSync(path.join(root, 'openspec', 'marker.txt'), 'utf8')).toBe('openspec-data');
+
+    const examplePath = path.join(root, 'specs-workspace', 'specs', 'example.feature');
+    expect(fs.existsSync(examplePath)).toBe(true);
+
+    const { profile } = loadProjectProfile(root);
+    const lintRes = lintFeatureFile(examplePath, profile);
+    const corpusRes = analyzeCorpus([lintRes.parsed], profile);
+    const allViolations = [...lintRes.violations, ...corpusRes.findings];
+    expect(allViolations.filter((v) => v.severity === 'error')).toHaveLength(0);
   });
 });

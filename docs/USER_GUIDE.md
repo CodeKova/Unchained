@@ -36,7 +36,7 @@ Always triage a task before creating any specification files:
 
 | Phase | When to Run | Skill | Primary CLI Commands | Session Rule |
 | :--- | :--- | :--- | :--- | :--- |
-| **0. Bootstrap / Migrate** | Once per repository (new or migrating from Spec Kit 0.x/1.x). | `/spec-init` or `/spec-migrate-speckit` | `unchained init`, `unchained sync --update-lock`, `unchained status` | Any session |
+| **0. Bootstrap / Migrate** | Once per repository (new or migrating from Spec Kit 0.x/1.x or OpenSpec). | `/spec-init` or `/spec-migrate` | `unchained init`, `unchained sync --update-lock`, `unchained status` | Any session |
 | **1. Explore & Plan** | When requirements are unclear, options need comparison, or roadmap horizons (`now`/`next`/`future`) need updating. | `/spec-explore`, `/spec-interview`, `/spec-roadmap` | `unchained status`, `unchained steps --format json` | Read-only / planning session |
 | **2. Propose** | Starting any Level 2 or Level 3 change on a dedicated `feat/<slug>` branch. | `/spec-propose <change-id>` | `unchained steps --format json`, `unchained lint ... --corpus`, `unchained archive <id> --dry-run` | Proposal session |
 | **3. Implement** | After proposal is approved. | `/spec-apply <change-id>` | `unchained lock --change <id>`, `unchained impact --change <id>` | **Fresh session (`/clear`)** |
@@ -143,7 +143,7 @@ node ./bin/unchained.js sync --dry-run --format json
 # Compile skills, regenerate static hooks, and update skills-lock.json
 node ./bin/unchained.js sync --update-lock
 ```
-Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate-speckit`, `spec-wire`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
+Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
 
 Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resolution per phase via `inject_in` (any of the 8 workflow phases or `"*"`) and `max_skills_per_phase` (default `5`), queried deterministically with `unchained resolve-skills --phase <phase>`. Use `/spec-wire` to manage declarative per-phase wiring overrides in `.unchained/wires/<phase>.yaml` (consumed by `spec-explore`, `spec-propose`, `spec-apply`, and `spec-verify`).
 
@@ -278,14 +278,15 @@ When an urgent production fix cannot wait for `/spec-propose`:
 
 ---
 
-## 2.8 Migrating from Spec Kit 0.x / 1.x
+## 2.8 Migrating from Spec Kit 0.x / 1.x or OpenSpec
 
-Use `/spec-migrate-speckit` to migrate existing Spec Kit repositories (both 0.x and 1.x layouts) into `unchained` safely.
+Use `/spec-migrate` to migrate existing Spec Kit (0.x/1.x) or OpenSpec (`openspec/`) repositories into `unchained` safely.
 
 ### Fail-Closed & Non-Destructive Guards
-- **Existing `.unchained/` collision:** Aborts immediately without modifying files unless explicit overwrite confirmation is given.
-- **Corrupt `.specify/feature.json` (Spec Kit 1.x):** Fails closed with the exact file path and parse error; writes zero partial state.
-- **`.specify/` preservation:** Never deletes `.specify/`. It remains untouched as a read-only backup until the human removes it manually.
+- **Fresh-init vs. populated `.unchained/`:** Allows surgical merge onto a fresh `unchained init` workspace (preserving profile, hooks, and skills registry), and aborts immediately if prior `.unchained/invariants.yaml`, `.unchained/project-guidelines.md`, or custom `.feature` files exist without explicit confirmation.
+- **Coexisting `.specify/` and `openspec/`:** Requires explicit user selection and conflict resolution; never silently merges contradictory rules.
+- **Corrupt `.specify/feature.json` or `openspec/config.yaml`:** Fails closed with the exact file path and parse error; writes zero partial state.
+- **Read-only backup preservation:** Never deletes `.specify/` or `openspec/` (including `openspec/changes/archive/`). They remain untouched as read-only backups until the human removes them manually.
 
 ### Bifurcating `.specify/memory/constitution.md`
 - **Verifiable axioms with explicit executable commands** -> `.unchained/invariants.yaml` (`mode: binary` or `mode: metric`).
@@ -310,7 +311,7 @@ Run in clean sessions when changing skills, prompts, or models:
 - `T3`: `spec-apply` (apply-lock & Escape Valve)
 - `T4`: `spec-verify` (fresh-context audit & advisory judge)
 - `T5`: `spec-archive` (same-day surgical archive)
-- `T6`: `spec-migrate-speckit` (0.x/1.x migration & constitution bifurcation)
+- `T6`: `spec-migrate` (Spec Kit / OpenSpec migration & constitution bifurcation)
 
 ### DORA/Lean Metrics & Monthly Lean Pruning
 Track operational outcomes — never lines of Markdown or generated LOC:

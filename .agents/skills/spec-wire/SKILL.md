@@ -21,7 +21,7 @@ Only the 4 wirable phases (`WIRABLE_SKILL_PHASES`) accept manifests under `.unch
 - `spec-apply` → `.unchained/wires/spec-apply.yaml`
 - `spec-verify` → `.unchained/wires/spec-verify.yaml`
 
-Any other phase (`spec-init`, `spec-interview`, `spec-roadmap`, `spec-reconcile`, `spec-archive`, `spec-migrate-speckit`, `spec-wire`) is **non-wirable** and must be rejected *fail-closed*.
+Any other phase (`spec-init`, `spec-interview`, `spec-roadmap`, `spec-reconcile`, `spec-archive`, `spec-migrate`, `spec-wire`) is **non-wirable** and must be rejected *fail-closed*.
 
 ## Supported Operations
 1. **`wire <skill> --to <phase>` or `wire <skill> --to all`:**

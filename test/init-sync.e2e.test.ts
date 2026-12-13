@@ -59,6 +59,8 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       .map((d) => d.name);
     expect(unpackedDirs).toHaveLength(11);
     expect(unpackedDirs).not.toContain('spec-init');
+    expect(unpackedDirs).toContain('spec-migrate');
+    expect(unpackedDirs).not.toContain('spec-migrate-speckit');
 
     expect(fs.existsSync(path.join(tmpDir, '.unchained', 'skills-registry.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents', 'skills', 'spec-init', 'SKILL.md'))).toBe(
@@ -77,6 +79,8 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     expect(lockJson.lockfileVersion).toBe(2);
     expect(Object.keys(lockJson.skills)).toHaveLength(11);
     expect(lockJson.skills['spec-apply']?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(lockJson.skills['spec-migrate']?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(lockJson.skills['spec-migrate-speckit']).toBeUndefined();
     expect(fs.existsSync(path.join(tmpDir, '.agents', 'skills', 'spec-apply', 'SKILL.md'))).toBe(
       true,
     );

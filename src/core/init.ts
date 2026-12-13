@@ -144,10 +144,10 @@ const BUNDLED_SKILL_METADATA: Readonly<Record<string, BundledSkillMetadata>> = {
     tags: ['archive', 'merge', 'living-specs'],
     keywords: ['archive', 'dry-run', 'merge-tree', 'lint', 'same-day'],
   },
-  'spec-migrate-speckit': {
+  'spec-migrate': {
     disable_model_invocation: true,
-    tags: ['migration', 'speckit', 'governance'],
-    keywords: ['migrate', 'speckit', 'constitution', 'invariants', 'guidelines'],
+    tags: ['migration', 'speckit', 'openspec', 'governance'],
+    keywords: ['migrate', 'speckit', 'openspec', 'constitution', 'invariants', 'guidelines'],
   },
   'spec-wire': {
     disable_model_invocation: true,

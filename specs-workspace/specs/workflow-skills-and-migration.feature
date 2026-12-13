@@ -82,12 +82,51 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then todas declaran "Language Check (First Step)" antes de cualquier paso de flujo
       And cada skill exige mantener el idioma del usuario aunque el handoff pegado esté en inglés
 
+    @sc-init-11
+    Scenario: Onboarding conversacional Fase 2 en spec-init con entrevista acotada y núcleo mínimo de reglas
+      Given un repositorio brownfield recién inicializado con scripts reales verificables
+      When el humano ejecuta la fase conversacional de "spec-init"
+      Then la skill inspecciona el repositorio sin mutar antes de presentar una tabla de hasta cinco preguntas
+      And puebla ".unchained/invariants.yaml" únicamente con comandos verificados sin inventar reglas
+      And instala el núcleo mínimo universal en ".agents/rules/" ofreciendo artefactos adicionales como opt-in
+
+    @sc-init-12
+    Scenario: Ciclo de vida de cierre en spec-init ofreciendo retiro por agente
+      Given un onboarding finalizado con "unchained sync --update-lock" en verde
+      And compuertas "unchained check-invariants" junto al linter de corpus sin errores
+      When se alcanza el cierre de "spec-init"
+      Then la skill ofrece retirar "spec-init/SKILL.md" en cada directorio de agente seleccionado
+      And documenta que "unchained init --force" reinstala la skill ante un futuro re-onboarding
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01
     Scenario: Bifurcación segura de constitution.md en gobernanza dual
       Given un repositorio Spec Kit con ".specify/memory/constitution.md"
-      When el humano ejecuta "spec-migrate-speckit"
+      When el humano ejecuta "spec-migrate"
       Then las reglas verificables pasan a ".unchained/invariants.yaml"
       And las heurísticas blandas pasan a ".unchained/project-guidelines.md"
       And el directorio ".specify/" permanece intacto como respaldo
+
+    @sc-migrate-02
+    Scenario: Migración no destructiva y fail-closed de layout OpenSpec completo
+      Given un repositorio con layout OpenSpec estándar en "openspec/"
+      And especificaciones previas bajo "openspec/specs/" junto a cambios en "openspec/changes/"
+      When el humano migra el layout OpenSpec con "spec-migrate"
+      Then las especificaciones pasan a "specs-workspace/specs/" manteniendo "openspec/changes/archive/" solo lectura
+      And los cambios activos quedan inventariados en "specs-workspace/roadmap.md" sin fabricar "delta.yaml"
+      And un archivo "openspec/config.yaml" corrupto aborta fail-closed sin escribir estado parcial
+
+    @sc-migrate-03
+    Scenario: Fusión quirúrgica sobre fresh-init y aborto fail-closed ante gobernanza previa
+      Given un directorio ".unchained/" recién creado por "unchained init" sin invariantes ni especificaciones propias
+      When se invoca "spec-migrate" sobre el workspace
+      Then la migración fusiona quirúrgicamente preservando el perfil, hooks junto al registro existente
+      And aborta fail-closed si detecta ".unchained/invariants.yaml" previo sin confirmación explícita
+
+    @sc-migrate-04
+    Scenario: Selección explícita obligatoria cuando coexisten Spec Kit y OpenSpec
+      Given un repositorio que contiene simultáneamente ".specify/" junto con "openspec/"
+      When el humano inicia "spec-migrate" en la raíz del proyecto
+      Then la skill exige selección explícita del origen a migrar con resolución de conflictos
+      And nunca fusiona silenciosamente reglas contradictorias entre ambas fuentes

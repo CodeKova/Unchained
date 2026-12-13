@@ -86,15 +86,16 @@ afterEach(() => {
 });
 
 describe('migrate-speckit-and-self-hosting', () => {
-  it('registers spec-migrate-speckit, spec-wire, and spec-hotfix in the 12-skill catalog with disable_model_invocation: true', () => {
+  it('registers spec-migrate, spec-wire, and spec-hotfix in the 12-skill catalog with disable_model_invocation: true', () => {
     const loaded = loadSkillsRegistry(REPO_ROOT);
     expect(loaded.exists).toBe(true);
     expect(loaded.data.skills.length).toBeGreaterThanOrEqual(12);
 
-    const entry = loaded.data.skills.find((s) => s.name === 'spec-migrate-speckit');
-    expect(entry?.name).toBe('spec-migrate-speckit');
-    expect(entry?.source).toBe('skills/spec-migrate-speckit/SKILL.md');
+    const entry = loaded.data.skills.find((s) => s.name === 'spec-migrate');
+    expect(entry?.name).toBe('spec-migrate');
+    expect(entry?.source).toBe('skills/spec-migrate/SKILL.md');
     expect(entry?.disable_model_invocation).toBe(true);
+    expect(loaded.data.skills.some((s) => s.name === 'spec-migrate-speckit')).toBe(false);
 
     const wireEntry = loaded.data.skills.find((s) => s.name === 'spec-wire');
     expect(wireEntry?.name).toBe('spec-wire');
@@ -138,23 +139,24 @@ describe('migrate-speckit-and-self-hosting', () => {
     expect(lock.data.lockfileVersion).toBe(2);
     expect(Object.keys(lock.data.skills).length).toBeGreaterThanOrEqual(12);
 
-    const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md');
+    const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate', 'SKILL.md');
     expect(fs.existsSync(compiledPath)).toBe(true);
     const content = fs.readFileSync(compiledPath, 'utf8');
     const actualSha = computeSha256(content);
-    const lockedEntry = lock.data.skills['spec-migrate-speckit'];
+    const lockedEntry = lock.data.skills['spec-migrate'];
     expect(lockedEntry?.sha256).toBe(actualSha);
-    expect(lockedEntry?.source).toBe('skills/spec-migrate-speckit/SKILL.md');
+    expect(lockedEntry?.source).toBe('skills/spec-migrate/SKILL.md');
+    expect(lock.data.skills['spec-migrate-speckit']).toBeUndefined();
   });
 
-  it('enforces frontmatter governance, required 0.x/1.x + bifurcation + fail-closed clauses, and valid CLI subcommands', () => {
-    const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md');
-    const sourcePath = path.join(REPO_ROOT, 'skills', 'spec-migrate-speckit', 'SKILL.md');
+  it('enforces frontmatter governance, Spec Kit + OpenSpec + fresh-init + fail-closed clauses, and valid CLI subcommands', () => {
+    const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate', 'SKILL.md');
+    const sourcePath = path.join(REPO_ROOT, 'skills', 'spec-migrate', 'SKILL.md');
     const content = fs.readFileSync(compiledPath, 'utf8');
     const fm = parseFrontmatter(content);
 
     expect(Object.prototype.hasOwnProperty.call(fm, 'hooks')).toBe(false);
-    expect(fm['name']).toBe('spec-migrate-speckit');
+    expect(fm['name']).toBe('spec-migrate');
     expect(fm['disable-model-invocation']).toBe(true);
 
     expect(content).toContain('.specify/memory/constitution.md');
@@ -162,6 +164,13 @@ describe('migrate-speckit-and-self-hosting', () => {
     expect(content).toContain('specs/NNN-*/');
     expect(content).toContain('contracts/');
     expect(content).toContain('data-model.md');
+    expect(content).toContain('openspec/project.md');
+    expect(content).toContain('openspec/config.yaml');
+    expect(content).toContain('openspec/specs/');
+    expect(content).toContain('openspec/changes/');
+    expect(content).toContain('openspec/changes/archive/');
+    expect(content).toContain('fresh-init');
+    expect(content).toContain('delta.yaml');
     expect(content).toContain('.unchained/invariants.yaml');
     expect(content).toContain('.unchained/project-guidelines.md');
     expect(content).toContain('<100');
@@ -173,7 +182,11 @@ describe('migrate-speckit-and-self-hosting', () => {
     expect(content).toContain('trigger');
     expect(content).toMatch(/fail-closed/i);
     expect(content).toMatch(/ABORTA|abort/i);
+    expect(content).toMatch(/explicit user selection/i);
     expect(content).toMatch(/structured migration report/i);
+    expect(content).toContain('Migrated');
+    expect(content).toContain('Non-migratable / Deferred');
+    expect(content).toContain('Manual follow-up');
     expect(content).toContain('.specify/');
 
     const validCliCommands = extractCliSubcommandsFromMain();
@@ -287,12 +300,17 @@ describe('migrate-speckit-and-self-hosting', () => {
     expect(ciYml).not.toContain('OpenSpec bootstrapping');
 
     const migrateSkill = fs.readFileSync(
-      path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate-speckit', 'SKILL.md'),
+      path.join(REPO_ROOT, '.agents', 'skills', 'spec-migrate', 'SKILL.md'),
       'utf8',
     );
     expect(migrateSkill).not.toContain('unchained next');
     expect(migrateSkill).toContain('```text');
     expect(migrateSkill).toContain('Progress');
+
+    const profileYaml = parseYaml(
+      fs.readFileSync(path.join(REPO_ROOT, '.unchained', 'project-profile.yaml'), 'utf8'),
+    ) as { project?: { user_language?: string } };
+    expect(profileYaml.project?.user_language).toBe('es');
 
     expect(
       fs.existsSync(path.join(REPO_ROOT, '.agents', 'rules', 'post-verify-docs-sync.md')),

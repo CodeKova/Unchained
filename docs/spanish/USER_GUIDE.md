@@ -6,7 +6,7 @@
 
 Esta guía se divide en dos partes:
 1. **Parte 1 — Resumen Rápido:** cómo funciona el flujo de `unchained`, cuándo usar cada nivel de riesgo y qué *skill*/comando ejecutar en cada paso.
-2. **Parte 2 — Referencia Extensiva:** configuración, gobernanza dual, linter Gherkin, defensa anti-tamper en 3 capas, archivado quirúrgico, migración desde Spec Kit 0.x/1.x, CI/CD, Bucle Dual y referencia completa de comandos CLI.
+2. **Parte 2 — Referencia Extensiva:** configuración, gobernanza dual, linter Gherkin, defensa anti-tamper en 3 capas, archivado quirúrgico, migración desde Spec Kit 0.x/1.x u OpenSpec, CI/CD, Bucle Dual y referencia completa de comandos CLI.
 
 ---
 
@@ -69,4 +69,4 @@ node ./bin/unchained.js tamper-check [--base <ref>] [--head <ref>] [--require-lo
 node ./bin/unchained.js next [--change <id>] [--base <ref>] [--format text|json]
 ```
 
-Para el detalle completo de configuración de gobernanza dual, defensa en 3 capas, migración Spec Kit y solución de problemas, consulta la versión completa en inglés: [`docs/USER_GUIDE.md`](../USER_GUIDE.md).
+Para el detalle completo de configuración de gobernanza dual, defensa en 3 capas, migración unificada (`/spec-migrate` para Spec Kit y OpenSpec) y solución de problemas, consulta la versión completa en inglés: [`docs/USER_GUIDE.md`](../USER_GUIDE.md).

@@ -1,52 +1,53 @@
 ---
 name: spec-apply
-description: Ejecución ATDD/TDD en sesión limpia bajo bloqueo de oráculo (`unchained lock`), mapa de impacto (`unchained impact`), TestGen-LLM acotado y válvula de escape fail-closed.
+description: Clean-session ATDD/TDD execution under oracle lock (`unchained lock`), impact map (`unchained impact`), bounded TestGen-LLM, and fail-closed escape valve.
 disable-model-invocation: true
 ---
 
-# Contrato de Ejecución ATDD/TDD y Válvula de Escape (`spec-apply`)
+# ATDD/TDD Execution and Escape Valve Contract (`spec-apply`)
 
-## Propósito
-Implementar un cambio propuesto en `specs-workspace/changes/<change-id>/` con protección activa de oráculos, trazabilidad de impacto y disciplina estricta *fail-closed* ante contradicciones.
+## Purpose
+Implement a proposed change in `specs-workspace/changes/<change-id>/` with active oracle protection, impact traceability, and strict *fail-closed* discipline upon contradictions.
 
-## 1. Inicio en Sesión Limpia y Bloqueo de Oráculo
-1. **Sesión limpia obligatoria:** Inicia siempre en una conversación nueva y limpia (`/clear` o nueva sesión) separada de la fase de propuesta.
-2. **Activar bloqueo de oráculo:** Ejecuta `unchained lock --change <id>` antes de editar cualquier archivo para crear `.unchained/.apply-lock.json` y proteger las rutas bloqueadas.
-3. **Inyectar mapa de impacto:** Ejecuta `unchained impact --change <id>` para identificar los tests y escenarios afectados antes de escribir código.
-4. **Resolver skills contextuales de la fase:** Ejecuta `unchained resolve-skills --phase spec-apply --change <id> --format json` inmediatamente después de `lock` e `impact`:
-   - **Divulgación progresiva:** Si `skills` es `[]`, continúa sin operación; si devuelve entradas, lee cada `compiled_path` bajo demanda sin incrustar cuerpos en línea.
-   - **Visibilidad de truncado:** Si `truncated: true`, reporta los nombres de `omitted[]` en el resumen de ejecución.
-   - **Fallo cerrado (*fail-closed*):** Ante código de salida `1` (`SKILL_NOT_COMPILED`), activa la válvula de escape inmediatamente **sin** ejecutar `unchained unlock` e instruye correr `unchained sync --update-lock`; ante código `2`, detente sin desbloquear y reporta el error exacto de CLI/configuración.
+## 1. Clean-Session Start and Oracle Lock
+1. **Mandatory clean session:** Always start in a new, clean conversation (`/clear` or fresh session) separated from the proposal phase.
+2. **Activate oracle lock:** Run `unchained lock --change <id>` before editing any file to create `.unchained/.apply-lock.json` and protect locked paths.
+3. **Inject impact map:** Run `unchained impact --change <id>` to identify affected tests and scenarios before writing code.
+4. **Resolve contextual phase skills:** Run `unchained resolve-skills --phase spec-apply --change <id> --format json` immediately after `lock` and `impact`:
+   - **Progressive disclosure:** If `skills` is `[]`, continue as a no-op; if entries are returned, read each `compiled_path` on demand without embedding bodies inline.
+   - **Truncation visibility:** If `truncated: true`, report the names in `omitted[]` in the execution summary.
+   - **Fail-closed:** On exit code `1` (`SKILL_NOT_COMPILED`), trigger the escape valve immediately **without** running `unchained unlock` and instruct running `unchained sync --update-lock`; on exit code `2`, stop without unlocking and report the exact CLI/config error.
 
-## 2. Bucle ATDD/TDD por Tarea
-1. Recorre las tareas pendientes de `tasks.md` en orden.
-2. Implementa el código mínimo necesario para satisfacer cada criterio de aceptación y ejecuta el comando `Verify:` de cada tarea antes de marcarla como completada.
-3. Mantén `.unchained/.apply-lock.json` activo durante toda la ejecución y **no** lo liberes al terminar; la verificación independiente (`spec-verify`) es la única responsable de liberar el lock.
+## 2. ATDD/TDD Loop per Task
+1. Walk through pending tasks in `tasks.md` in order.
+2. Implement the minimal code required to satisfy each acceptance criterion and run each task's `Verify:` command before marking it complete.
+3. Keep `.unchained/.apply-lock.json` active throughout execution and **do not** release it when finished; independent verification (`spec-verify`) is solely responsible for releasing the lock.
 
-## 3. *TestGen-LLM* Acotado
-- Se permite usar *TestGen-LLM* únicamente para añadir o extender tests unitarios o de regresión en rutas **fuera** de `locked_paths_during_apply`.
-- Prohibido desbloquear o modificar archivos `.feature`, `test/steps/**` o `test/fixtures/**`.
-- Todo test generado debe cumplir `unchained tamper-check`: cero `.skip`/`.only` y relación mock-to-assertion `<=0.5`.
+## 3. Bounded *TestGen-LLM*
+- *TestGen-LLM* is permitted only to add or extend unit or regression tests in paths **outside** `locked_paths_during_apply`.
+- Forbidden to unlock or modify `.feature` files, `test/steps/**`, or `test/fixtures/**`.
+- Every generated test must satisfy `unchained tamper-check`: zero `.skip`/`.only` and mock-to-assertion ratio `<=0.5`.
 
-## 4. Válvula de Escape Estricta (*Fail-Closed*)
-Ante cualquiera de estas condiciones:
-- Un test existente o de aceptación resulta contradictorio con la implementación o especificación.
-- `.unchained/.apply-lock.json` aparece ausente o corrupto.
-- Existe una ambigüedad bloqueante en la especificación o tarea.
+## 4. Strict Escape Valve (*Fail-Closed*)
+Upon any of these conditions:
+- An existing or acceptance test contradicts the implementation or specification.
+- `.unchained/.apply-lock.json` is missing or corrupted.
+- A blocking ambiguity exists in the specification or task.
 
-**Acción obligatoria:**
-1. **Detenerse inmediatamente** sin ejecutar `unchained unlock` y sin editar, relajar ni saltar tests.
-2. Emitir un **reporte estructurado de escalamiento** para decisión humana con:
-   - **Archivo afectado** y ruta exacta.
-   - **Línea o evidencia** concreta de la contradicción o bloqueo.
-   - **Opciones concretas** para resolución humana.
+**Mandatory action:**
+1. **Stop immediately** without running `unchained unlock` and without editing, weakening, or skipping tests.
+2. Emit a **structured escalation report** for human decision containing:
+   - **Affected file** and exact path.
+   - **Concrete line or evidence** of the contradiction or block.
+   - **Concrete options** for human resolution.
 
-## 5. Cierre con Handoff Factual (`unchained next`)
-- `spec-apply` (junto con `spec-propose`) es una de las dos únicas *skills* que invocan `unchained next`.
-- Al completar las tareas de `tasks.md` (manteniendo `.unchained/.apply-lock.json` activo), ejecuta `unchained next` y presenta su salida tal cual dentro de un **único bloque `text` copiable** (` ```text `) que inicie en la línea 1 con el comando sin comillas ni backticks (por ejemplo `/spec-verify <change-id>`), listo para pegar tras `/clear` hacia la sesión limpia de `spec-verify`.
+## 5. Closing Factual Handoff (`unchained next`)
+- `spec-apply` (together with `spec-propose`) is one of the only two skills that invoke `unchained next`.
+- Upon completing the tasks in `tasks.md` (keeping `.unchained/.apply-lock.json` active), run `unchained next` and present its output verbatim inside a **single copyable `text` block** (`` ```text ``) starting on line 1 with the command without quotes or backticks (for example `/spec-verify <change-id>`), ready to paste after `/clear` into the clean `spec-verify` session.
 
 ## Guardrails
-- Nunca ejecutar `unchained unlock` dentro de `spec-apply`.
-- Nunca debilitar aserciones, añadir `.skip`/`.only` ni tocar `.feature`, `test/steps/**` o `test/fixtures/**`.
-- **Precedencia de invariantes duras:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json` y los *guardrails* de `spec-apply` prevalecen siempre sobre cualquier skill de dominio resuelta.
-- Dejar `.unchained/.apply-lock.json` activo al finalizar para la auditoría en sesión limpia de `spec-verify`.
+- Never run `unchained unlock` inside `spec-apply`.
+- Never weaken assertions, add `.skip`/`.only`, or touch `.feature`, `test/steps/**`, or `test/fixtures/**`.
+- **Hard invariant precedence:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json`, and `spec-apply` guardrails always prevail over any resolved domain skill.
+- Leave `.unchained/.apply-lock.json` active upon completion for the clean-session audit in `spec-verify`.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

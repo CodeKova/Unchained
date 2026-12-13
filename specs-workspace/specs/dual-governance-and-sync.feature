@@ -62,3 +62,10 @@ Feature: Gobernanza dual con compilación segura de skills
       And una configuración ".unchained/hooks.yaml" con destino "cursor"
       When se ejecuta "unchained sync --update-lock" sin indicar plataforma explícita
       Then el adaptador de "cursor" conserva el comando directo sin envoltura de Windows
+
+    @sc-lang-03
+    Scenario: Interpolación del idioma del usuario durante la compilación de skills
+      Given una skill fuente con el marcador "{{profile.project.user_language}}"
+      When se ejecuta "unchained sync --update-lock"
+      Then la skill compilada reemplaza el marcador por el idioma configurado en el perfil
+      And ".agents/skills-lock.json" fija el SHA-256 del contenido compilado final

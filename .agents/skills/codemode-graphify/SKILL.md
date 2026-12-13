@@ -1,6 +1,6 @@
 ---
 name: codemode-graphify
-description: Flujo obligatorio de consulta graph-first via codemode (execute_code) y Graphify knowledge graph para investigar arquitectura, relaciones entre módulos y lectura/edición en lote (>= 3 archivos) en Unchained.
+description: Mandatory graph-first query workflow via codemode (execute_code) and the Graphify knowledge graph to investigate architecture, module relationships, and batch read/edit (>= 3 files) in Unchained.
 ---
 
 # codemode + graphify

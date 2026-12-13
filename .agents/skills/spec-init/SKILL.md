@@ -1,32 +1,39 @@
 ---
 name: spec-init
-description: Inicializa un repositorio greenfield o brownfield con Unchained configurando `.unchained/` y `specs-workspace/` bajo gobernanza dual.
+description: Initializes a greenfield or brownfield repository with Unchained, configuring `.unchained/` and `specs-workspace/` under dual governance.
 disable-model-invocation: true
 ---
 
-# Contrato de Inicialización (`spec-init`)
+# Initialization Contract (`spec-init`)
 
-## Propósito
-Inicializar o normalizar un repositorio **greenfield** o **brownfield** para operar con `unchained`, creando `.unchained/` y `specs-workspace/` y configurando los archivos de gobernanza dual.
+## Purpose
+Initialize or normalize a **greenfield** or **brownfield** repository to operate with `unchained`, creating `.unchained/` and `specs-workspace/` and configuring dual-governance files.
 
-## Flujo Obligatorio
-1. **Inspeccionar estado actual:** Ejecuta `unchained status --format json` para detectar raíz del workspace, tipo de repositorio (`greenfield` vs `brownfield`), perfil existente y specs actuales.
-2. **Inicializar estructura base:** Ejecuta `unchained init` para crear `.unchained/` y `specs-workspace/` (`specs/`, `changes/`, `changes/archive/`, `roadmap.md`).
-3. **Configurar Gobernanza Dual:**
-   - **Plano Duro (`.unchained/`):**
-     - `.unchained/project-profile.yaml`: nombre del proyecto, `repo_type`, idioma de palabras clave Gherkin (`gherkin_keywords_language`), idioma de dominio (`domain_language`), glosario ubicuo y globs de step definitions.
-     - `.unchained/invariants.yaml`: invariantes deterministas (`binary` / `metric`), rutas protegidas (`locked_paths_during_apply`) y reglas de `tamper_detection`.
-     - `.unchained/hooks.yaml`: adaptadores de hooks (`targets`, `guard_command`, `events`).
-   - **Plano Blando (`.unchained/`):**
-     - `.unchained/project-guidelines.md`: convenciones narrativas, estilo de dominio y guías de diseño.
-4. **Resolver incógnitas materiales:** Si existen incógnitas de alto impacto sobre arquitectura, dominio, idioma BDD o invariantes del repositorio, invoca `spec-interview` antes de finalizar los archivos de configuración.
-5. **Compilar y fijar gobernanza:** Ejecuta `unchained sync --update-lock` (o `unchained sync --dry-run` para validar) para compilar skills y verificar la sincronización del workspace.
+## Mandatory Flow
+1. **Inspect current state:** Run `unchained status --format json` to detect workspace root, repository type (`greenfield` vs `brownfield`), existing profile, and current specs.
+2. **Initialize base structure:** Run `unchained init` to create `.unchained/` and `specs-workspace/` (`specs/`, `changes/`, `changes/archive/`, `roadmap.md`).
+3. **Configure User Language and BDD Profile:**
+   - Ask or confirm the user's preferred language and write `project.user_language` (valid BCP-47 tag, e.g., `"en"`, `"es"`, `"es-AR"`) in `.unchained/project-profile.yaml`.
+   - Set `bdd.domain_language` to the same value by default.
+   - Keep `bdd.gherkin_keywords_language: "en"` and **never recommend that the user change Gherkin keywords** (`Feature`, `Rule`, `Scenario`, `Given`, `When`, `Then`, `And`).
+   - Author `specs-workspace/roadmap.md` in `project.user_language`.
+4. **Configure Dual Governance:**
+   - **Hard Plane (`.unchained/`):**
+     - `.unchained/project-profile.yaml`: project name, `repo_type`, `user_language`, `gherkin_keywords_language: "en"`, `domain_language`, ubiquitous glossary, and step definition globs.
+     - `.unchained/invariants.yaml`: deterministic invariants (`binary` / `metric`), protected paths (`locked_paths_during_apply`), and `tamper_detection` rules.
+     - `.unchained/hooks.yaml`: hook adapters (`targets`, `guard_command`, `events`).
+   - **Soft Plane (`.unchained/`):**
+     - `.unchained/project-guidelines.md`: narrative conventions, domain style, and design heuristics.
+5. **Resolve material unknowns:** If high-impact unknowns remain regarding architecture, domain, BDD language, or repository invariants, invoke `spec-interview` before finalizing configuration files.
+6. **Compile and pin governance:** Run `unchained sync --update-lock` (or `unchained sync --dry-run` to validate) to compile skills and verify workspace synchronization.
 
-## Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Al finalizar la inicialización, presenta un único bloque `text` copiable (` ```text `) que incluya:
-  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-roadmap` o `/spec-explore <tema>`) o `## Next Recommended Steps`.
-  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+## Closing Recommended Handoff (LLM in `text` Block)
+- Upon completing initialization, present a single copyable `text` block (`` ```text ``) containing:
+  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-roadmap` or `/spec-explore <topic>`) or `## Next Recommended Steps`.
+  - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
 
 ## Guardrails
-- No sobrescribir configuraciones existentes sin confirmar cambios con el usuario.
-- Mantener `.unchained/invariants.yaml` y `.unchained/project-profile.yaml` válidos según sus esquemas Zod estrictos.
+- Do not overwrite existing configurations without confirming changes with the user.
+- Keep `.unchained/invariants.yaml` and `.unchained/project-profile.yaml` valid according to their strict Zod schemas.
+- Keep `bdd.gherkin_keywords_language: "en"` and never recommend changing Gherkin keywords.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

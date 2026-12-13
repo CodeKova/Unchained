@@ -1,42 +1,43 @@
 ---
 name: spec-explore
-description: Compañero de análisis estrictamente de solo lectura para investigar código, especificaciones vivas y trade-offs antes de proponer un cambio.
+description: Strictly read-only analysis partner to investigate code, living specifications, and trade-offs before proposing a change.
 disable-model-invocation: false
 ---
 
-# Contrato de Exploración Solo Lectura (`spec-explore`)
+# Read-Only Exploration Contract (`spec-explore`)
 
-## Propósito
-Actuar como compañero de análisis **estrictamente de solo lectura** para investigar el espacio del problema, mapear código y especificaciones existentes, y evaluar *trade-offs* técnicos o de dominio sin modificar el repositorio.
+## Purpose
+Act as a **strictly read-only** analysis partner to investigate the problem space, map existing code and specifications, and evaluate technical or domain trade-offs without modifying the repository.
 
-## Flujo Obligatorio
-1. **Inspeccionar sin modificar:** Lee código fuente relevante, `specs-workspace/specs/`, `specs-workspace/roadmap.md` y `.unchained/project-profile.yaml`.
-2. **Consultar estado, vocabulario y skills de dominio:** Ejecuta `unchained status --format json`, `unchained steps --format json` y `unchained resolve-skills --phase spec-explore --format json` (opcionalmente con `--files` o `--keywords` del problema) para conocer especificaciones vivas, pasos Gherkin reutilizables y skills de dominio cableadas a esta fase.
-   - **Divulgación progresiva:** Si `skills` está vacío (`[]`), continúa sin operación; si devuelve entradas, lee cada `compiled_path` bajo demanda sin incrustar cuerpos en línea.
-   - **Visibilidad de truncado:** Si `truncated: true`, reporta los nombres de `omitted[]` en el resumen de exploración.
-   - **Fallo cerrado (*fail-closed*):** Ante código de salida `1` (`SKILL_NOT_COMPILED`), detente de inmediato e instruye ejecutar `unchained sync --update-lock`; ante código `2`, detente y reporta el error exacto de CLI/configuración para remediación humana.
-3. **Sintetizar hallazgos:** Presenta un mapa claro de dependencias, riesgos, alternativas y vacíos de especificación encontrados.
-4. **Escalar incógnitas de alto impacto:** Si emergen ambigüedades críticas o decisiones de diseño que bloquean la alineación antes de proponer un cambio, invoca `spec-interview` para resolverlas con el humano.
-5. **Pre-triaje verificable en 3 rutas (Carril 0 / Nivel 1 / Superior a Nivel 1):** `spec-explore` únicamente puede clasificar un cambio candidato en una de estas tres rutas:
-   - **Carril 0 (hotfix prod):** incidente urgente en producción que exige mitigación inmediata fuera del flujo SDD previo, seguido de reconciliación obligatoria (`needs-spec-reconcile` y `/spec-reconcile` en `<24h`).
-   - **Nivel 1 (trivial):** exige cumplir **todos** los criterios verificables:
-     - `<50` líneas netas de cambio.
-     - `<= 2` archivos modificados.
-     - Cero cambios en contratos, esquemas Zod, invariantes, interfaz CLI o archivos `.feature`.
-     - Cero ambigüedad de diseño o de comportamiento esperado.
-   - **Superior a Nivel 1:** cualquier cambio que incumpla al menos un criterio de Nivel 1 o presente incertidumbre **escala con fallo cerrado (*fail-closed*)** a **Superior a Nivel 1** (`/spec-interview` si existe ambigüedad; `/spec-propose <change-id>` si el alcance está claro).
-   - **Frontera estricta:** **Nunca** asignes Nivel 2, 3 o 4 dentro de `spec-explore`; únicamente `spec-propose` define el nivel de riesgo ≥ 2.
+## Mandatory Flow
+1. **Inspect without modifying:** Read relevant source code, `specs-workspace/specs/`, `specs-workspace/roadmap.md`, and `.unchained/project-profile.yaml`.
+2. **Query status, vocabulary, and domain skills:** Run `unchained status --format json`, `unchained steps --format json`, and `unchained resolve-skills --phase spec-explore --format json` (optionally with `--files` or `--keywords` for the problem) to inspect living specifications, reusable Gherkin steps, and domain skills wired to this phase.
+   - **Progressive disclosure:** If `skills` is empty (`[]`), continue as a no-op; if entries are returned, read each `compiled_path` on demand without embedding bodies inline.
+   - **Truncation visibility:** If `truncated: true`, report the names in `omitted[]` in the exploration summary.
+   - **Fail-closed:** On exit code `1` (`SKILL_NOT_COMPILED`), stop immediately and instruct running `unchained sync --update-lock`; on exit code `2`, stop and report the exact CLI/config error for human remediation.
+3. **Synthesize findings:** Present a clear map of dependencies, risks, alternatives, and specification gaps found.
+4. **Escalate high-impact unknowns:** If critical ambiguities or design decisions block alignment before proposing a change, invoke `spec-interview` to resolve them with the human.
+5. **Verifiable 3-route pre-triage (Lane 0 / Tier 1 / Above Tier 1):** `spec-explore` may only classify a candidate change into one of these three routes:
+   - **Lane 0 (prod hotfix):** urgent production incident requiring immediate mitigation outside prior SDD ceremony, followed by mandatory reconciliation (`needs-spec-reconcile` and `/spec-reconcile` within `<24h`).
+   - **Tier 1 (trivial):** requires meeting **all** verifiable criteria:
+     - `<50` net lines changed.
+     - `<= 2` files modified.
+     - Zero changes to contracts, Zod schemas, invariants, CLI interface, or `.feature` files.
+     - Zero ambiguity in design or expected behavior.
+   - **Above Tier 1:** any change failing at least one Tier 1 criterion or presenting uncertainty **escalates fail-closed** to **Above Tier 1** (`/spec-interview` if ambiguity exists; `/spec-propose <change-id>` if scope is clear).
+   - **Strict boundary:** **Never** assign Tier 2, 3, or 4 inside `spec-explore`; only `spec-propose` defines risk tier >= 2.
 
-## Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Al concluir el análisis, presenta un único bloque `text` copiable (` ```text `), sin invocar handoff factual automático, respetando el enrutamiento según la ruta elegida:
-  - **Carril 0:** Línea 1 `/spec-hotfix` sin comillas ni backticks (mitigación urgente en rama `hotfix/<slug>` + test de regresión + `unchained check-invariants` + trailer `needs-spec-reconcile` + `/spec-reconcile` en `<24h`).
-  - **Nivel 1:** Línea 1 `## Next Recommended Steps` con pasos concretos: rama dedicada + fix `<50` líneas + test de regresión + compuertas del repositorio, omitiendo ceremonia SDD.
-  - **Superior a Nivel 1:** Línea 1 `/spec-interview` (si hay ambigüedad) o `/spec-propose <change-id>` (si está claro), sin comillas ni backticks.
-  - **Cuerpo obligatorio:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+## Closing Recommended Handoff (LLM in `text` Block)
+- Upon completing analysis, present a single copyable `text` block (`` ```text ``), without invoking automated factual handoff, respecting the chosen route:
+  - **Lane 0:** Line 1 `/spec-hotfix` without quotes or backticks (urgent mitigation on branch `hotfix/<slug>` + regression test + `unchained check-invariants` + `needs-spec-reconcile` trailer + `/spec-reconcile` within `<24h`).
+  - **Tier 1:** Line 1 `## Next Recommended Steps` with concrete steps: dedicated branch + `<50`-line fix + regression test + repository gates, skipping SDD ceremony.
+  - **Above Tier 1:** Line 1 `/spec-interview` (if ambiguous) or `/spec-propose <change-id>` (if clear), without quotes or backticks.
+  - **Mandatory body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
 
 ## Guardrails
-- **Estrictamente solo lectura (read-only):** Prohibido editar, crear o eliminar archivos de código fuente, tests o especificaciones durante `/spec-explore`.
-- **Frontera de triaje:** Prohibido clasificar un cambio como Nivel 2, 3 o 4 en `spec-explore`; clasifica únicamente en **Carril 0**, **Nivel 1** o **Superior a Nivel 1** y delega la clasificación formal ≥ 2 a `spec-propose`.
-- **Fallo cerrado en Nivel 1:** Ante cualquier incumplimiento o duda sobre los criterios verificables de Nivel 1, escala siempre a **Superior a Nivel 1**.
-- **Precedencia de invariantes duras:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json` y los *guardrails* de `spec-explore` prevalecen siempre sobre cualquier skill de dominio resuelta.
-- No asumir decisiones no verificadas; citar siempre archivos reales o la salida de `unchained steps --format json`.
+- **Strictly read-only:** Forbidden to edit, create, or delete source files, tests, or specifications during `/spec-explore`.
+- **Triage boundary:** Forbidden to classify a change as Tier 2, 3, or 4 in `spec-explore`; classify only as **Lane 0**, **Tier 1**, or **Above Tier 1** and delegate formal >= 2 classification to `spec-propose`.
+- **Fail-closed on Tier 1:** Whenever any Tier 1 criterion is unmet or doubtful, always escalate to **Above Tier 1**.
+- **Hard invariant precedence:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json`, and `spec-explore` guardrails always prevail over any resolved domain skill.
+- Do not assume unverified decisions; always cite real files or the output of `unchained steps --format json`.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

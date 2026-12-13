@@ -1,16 +1,16 @@
-# Project Guidelines (Consultivo — No Bloqueante)
+# Project Guidelines (Advisory — Non-Blocking)
 
-Estas heurísticas guían las decisiones de diseño durante `/spec-propose`, `/spec-apply` y la evaluación consultiva de `/spec-verify`. Todo axioma no negociable pertenece a `.unchained/invariants.yaml`.
+These heuristics guide design decisions during `/spec-propose`, `/spec-apply`, and the advisory evaluation in `/spec-verify`. Every non-negotiable axiom belongs in `.unchained/invariants.yaml`.
 
 ## Prefer
-- Preferir composición de módulos pequeños y funciones puras para lógica de negocio frente a jerarquías de herencia.
-- Preferir tipos discriminados y validación en bordes (Zod) frente a comprobaciones defensivas repetidas.
-- Preferir *fakes* en memoria o directorios temporales reales (`mkdtemp`) frente a *mocks* frágiles del sistema de archivos.
+- Prefer composing small modules and pure functions for business logic over inheritance hierarchies.
+- Prefer discriminated types and boundary validation (Zod) over repeated defensive checks.
+- Prefer in-memory *fakes* or real temporary directories (`mkdtemp`) over brittle filesystem mocks.
 
 ## Avoid
-- Evitar abstracciones especulativas para capacidades que aún están en el horizonte *Posibilidades Futuras*.
-- Evitar incorporar nuevas dependencias npm cuando el problema se resuelve en <40 líneas claras de código estándar.
+- Avoid speculative abstractions for capabilities still in the *Future Possibilities* horizon.
+- Avoid adding new npm dependencies when the problem can be solved cleanly in <40 lines of standard code.
 
 ## Context-Dependent
-- Optimización de rendimiento con caché en disco: aplicar solo si `unchained lint --corpus` supera los 2 segundos en 100 archivos.
-- División en un nuevo sub-módulo: justificar en `design.md` cuando existan al menos dos consumidores reales.
+- Disk-cache performance optimization: apply only if `unchained lint --corpus` exceeds 2 seconds on 100 files.
+- Splitting into a new sub-module: justify in `design.md` once at least two real consumers exist.

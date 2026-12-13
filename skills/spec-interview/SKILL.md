@@ -1,37 +1,41 @@
 ---
 name: spec-interview
-description: Ejecuta una ronda estructurada de clarificación (Grilling) en tabla de máximo 5 preguntas A/B/C antes de redactar especificaciones, eliminando supuestos silenciosos, sesgo de anclaje y sobre-especificación de horizontes lejanos.
+description: Runs a structured clarification round (Grilling) in a single table of at most 5 A/B/C questions before authoring specifications, eliminating silent assumptions, anchoring bias, and premature over-specification of distant horizons.
 disable-model-invocation: false
 ---
 
-# Contrato de Entrevista Estructurada (`spec-interview`)
+# Structured Interview Contract (`spec-interview`)
 
-## Cuándo Activarse
-- Automáticamente durante `/spec-init`, al crear o refinar `specs-workspace/roadmap.md`, y en `/spec-explore` o `/spec-propose` cuando existan incógnitas de alto impacto o riesgo de tests de aceptación desalineados.
-- Manualmente cuando el usuario invoque `/spec-interview`.
-- **Omitir** en cambios Nivel 1 (`<50` líneas inequívocas) o cuando todas las decisiones materiales ya estén resueltas con evidencia verificable en el repositorio.
+## When to Activate
+- Automatically during `/spec-init`, when creating or refining `specs-workspace/roadmap.md`, and in `/spec-explore` or `/spec-propose` whenever high-impact unknowns or risks of misaligned acceptance tests exist.
+- Manually when the user invokes `/spec-interview`.
+- **Skip** for Tier 1 changes (`<50` unambiguous lines) or when all material decisions are already resolved with verifiable evidence in the repository.
 
-## Reglas Obligatorias
-1. **No-redundancia:** Antes de preguntar, inspecciona código, `.unchained/project-profile.yaml`, `.unchained/invariants.yaml`, `specs-workspace/specs/` y la salida de `unchained steps --format json`. Prohibido preguntar hechos inferibles del repositorio.
-2. **Conciencia de horizontes (`now` / `next` / `future`):** Calibra la profundidad de las preguntas según el horizonte activo:
-   - `now`: cierra decisiones exactas y criterios verificables.
-   - `next`: acota alcance y registra `Open Questions` con propietario (`owner`) y disparador (`trigger`).
-   - `future`: mantén intención de alto nivel; prohíbe sobre-especificar detalles prematuros.
-3. **Una tabla única por ronda, máximo 5 preguntas:** Si quedan más de 5 incógnitas abiertas, selecciona estrictamente el Top 5 por `(Impacto × Incertidumbre)` balanceando categorías críticas (seguridad, contratos de borde, modelado de datos, UX/comportamiento, cumplimiento y estrategia de pruebas).
-4. **Exactamente 3 opciones mutuamente excluyentes (`A`, `B`, `C`):**
-   - **Opción A (Más recomendada):** Alineada con `.unchained/invariants.yaml`, menor riesgo de retrabajo y simplicidad Lean.
-   - **Opción B (Alternativa viable):** Compromiso defendible con *trade-off* explícito.
-   - **Opción C (Menos recomendada):** Alternativa de mayor fricción o riesgo técnico.
-5. **Separar investigación de compromiso (anti-waterfall):** Si una pregunta depende de incertidumbre no comprobada, incluye entre las opciones ejecutar un experimento acotado o diferir la capacidad a `Open Questions` en lugar de forzar una especificación prematura.
-6. **Preparación para Example Mapping (Nivel 3):** Incluye al menos una pregunta sobre casos límite o negativos críticos (cantidades cero/negativas, concurrencia, timeouts, permisos o fallos de borde).
+## Mandatory Rules
+1. **Non-redundancy:** Before asking, inspect code, `.unchained/project-profile.yaml`, `.unchained/invariants.yaml`, `specs-workspace/specs/`, and the output of `unchained steps --format json`. Never ask facts inferable from the repository.
+2. **Horizon awareness (`now` / `next` / `future`):** Calibrate question depth to the active horizon:
+   - `now`: close exact decisions and verifiable criteria.
+   - `next`: bound scope and record `Open Questions` with `owner` and `trigger`.
+   - `future`: keep high-level intent; forbid premature over-specification of details.
+3. **One single table per round, at most 5 questions:** If more than 5 open unknowns remain, strictly select the Top 5 by `(Impact × Uncertainty)` balancing critical categories (security, boundary contracts, data modeling, UX/behavior, compliance, and testing strategy).
+4. **Exactly 3 mutually exclusive options (`A`, `B`, `C`):**
+   - **Option A (Most recommended):** Aligned with `.unchained/invariants.yaml`, lowest rework risk, and Lean simplicity.
+   - **Option B (Viable alternative):** Defensible trade-off with explicit compromises.
+   - **Option C (Least recommended):** Higher friction or technical risk alternative.
+5. **Separate research from commitment (anti-waterfall):** When a question depends on unproven uncertainty, include running a bounded experiment or deferring the capability to `Open Questions` instead of forcing premature specification.
+6. **Example Mapping preparation (Tier 3):** Include at least one question about critical edge or negative cases (zero/negative quantities, concurrency, timeouts, permissions, or boundary failures).
 
-## Formato de Salida
-1. Encabezado breve (máx. 3 líneas) resumiendo hechos ya inferidos del repositorio y el horizonte activo (`now` / `next` / `future`).
-2. Tabla Markdown única con columnas exactas:
-   `| # | Categoría | Pregunta | Opción A (Más recomendada) | Opción B (Alternativa viable) | Opción C (Menos recomendada) |`
-3. Cierre breve invitando a responder con códigos compactos (ej. `1A 2B 3A`) o declarar qué incógnitas pasan a `Open Questions` con **propietario (`owner`)** y **disparador de resolución (`trigger`)**.
+## Output Format
+1. Brief header (max 3 lines) summarizing facts already inferred from the repository and the active horizon (`now` / `next` / `future`).
+2. Single Markdown table with exact columns:
+   `| # | Category | Question | Option A (Most recommended) | Option B (Viable alternative) | Option C (Least recommended) |`
+3. Brief closing inviting compact answers (e.g., `1A 2B 3A`) or declaring which unknowns move to `Open Questions` with **owner (`owner`)** and **resolution trigger (`trigger`)**.
 
-## Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Una vez cerradas las respuestas de la entrevista, presenta un único bloque `text` copiable (` ```text `) que incluya:
-  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-propose <change-id>` o `/spec-roadmap`) o `## Next Recommended Steps`.
-  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+## Closing Recommended Handoff (LLM in `text` Block)
+- Once interview answers are settled, present a single copyable `text` block (`` ```text ``) containing:
+  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-propose <change-id>` or `/spec-roadmap`) or `## Next Recommended Steps`.
+  - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
+
+## Guardrails
+- Never exceed 5 questions per round or ask facts already verifiable in the repository.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

@@ -1,30 +1,31 @@
 ---
 name: spec-reconcile
-description: Reconciliación inversa de Carril 0 (`<24h`, `needs-spec-reconcile`) mediante `unchained drift --format json`, generando `.feature` y `delta.yaml` v2 validados con `unchained lint --corpus`.
+description: Reverse reconciliation for Lane 0 (`<24h`, `needs-spec-reconcile`) via `unchained drift --format json`, generating `.feature` and `delta.yaml` v2 validated with `unchained lint --corpus`.
 disable-model-invocation: true
 ---
 
-# Contrato de Reconciliación Inversa — Carril 0 (`spec-reconcile`)
+# Reverse Reconciliation Contract — Lane 0 (`spec-reconcile`)
 
-## Propósito
-Reconciliar hotfixes de producción aplicados bajo **Carril 0** (ventana de gracia **`<24h`** marcados con `needs-spec-reconcile` en el commit) contra las especificaciones vivas en `specs-workspace/specs/`.
+## Purpose
+Reconcile production hotfixes applied under **Lane 0** (`<24h` grace window tagged with `needs-spec-reconcile` in the commit) against living specifications in `specs-workspace/specs/`.
 
-## Flujo Obligatorio
-1. **Detectar drift pendiente:** Ejecuta `unchained drift --format json` para listar los commits y archivos modificados pendientes de reconciliación (`needs-spec-reconcile`).
-2. **Fail-safe guiado ante múltiples hotfixes:**
-   - Si `unchained drift --format json` reporta **más de 1 hotfix pendiente** (`>1` commit o grupo de cambio sin reconciliar), **PAUSA inmediatamente** y exige al usuario una **selección explícita de alcance** (qué hotfix o grupo reconciliar primero) antes de generar cualquier artefacto.
-   - Prohibido agrupar automáticamente hotfixes no relacionados en un mismo cambio.
-3. **Generar artefactos de reconciliación en `specs-workspace/changes/<change-id>/`:**
-   - Crea o actualiza los escenarios `.feature` que reflejan el comportamiento real corregido en producción.
-   - Genera `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon: "now"`, `must_be_true`, `impact_map`, `targets[]`).
-   - **Caso sin especificación viva previa:** Si el hotfix modificó código fuente que no tiene ningún archivo `.feature` previo en `specs-workspace/specs/`, crea un nuevo archivo objetivo `.feature` y registra explícitamente `base_sha256: null` en `delta.yaml` v2.
-4. **Validar calidad Gherkin:** Ejecuta `unchained lint --corpus specs-workspace/changes/<change-id>` sobre los `.feature` generados hasta obtener cero errores antes de continuar con verificación y archivado.
+## Mandatory Flow
+1. **Detect pending drift:** Run `unchained drift --format json` to list commits and modified files pending reconciliation (`needs-spec-reconcile`).
+2. **Guided fail-safe on multiple hotfixes:**
+   - If `unchained drift --format json` reports **more than 1 pending hotfix** (`>1` unreconciled commit or change group), **PAUSE immediately** and require an **explicit scope selection** from the user (which hotfix or group to reconcile first) before generating any artifact.
+   - Forbidden to automatically bundle unrelated hotfixes into a single change.
+3. **Generate reconciliation artifacts in `specs-workspace/changes/<change-id>/`:**
+   - Create or update `.feature` scenarios reflecting the actual behavior fixed in production.
+   - Generate `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon: "now"`, `must_be_true`, `impact_map`, `targets[]`).
+   - **No prior living spec case:** If the hotfix modified source code with no prior `.feature` file in `specs-workspace/specs/`, create a new target `.feature` file and explicitly record `base_sha256: null` in `delta.yaml` v2.
+4. **Validate Gherkin quality:** Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain before proceeding to verification and archiving.
 
-## Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Al finalizar la reconciliación, presenta un único bloque `text` copiable (` ```text `) que incluya:
-  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-verify <change-id>` o `/spec-archive <change-id>`) o `## Next Recommended Steps`.
-  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+## Closing Recommended Handoff (LLM in `text` Block)
+- Upon completing reconciliation, present a single copyable `text` block (`` ```text ``) containing:
+  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-verify <change-id>` or `/spec-archive <change-id>`) or `## Next Recommended Steps`.
+  - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
 
 ## Guardrails
-- No saltar la ventana `<24h` ni eliminar el marcador `needs-spec-reconcile` sin haber generado y validado `.feature` + `delta.yaml` v2.
-- Nunca inventar un `base_sha256` inexistente para especificaciones nuevas; usar estrictamente `base_sha256: null`.
+- Do not skip the `<24h` window or remove the `needs-spec-reconcile` marker without having generated and validated `.feature` + `delta.yaml` v2.
+- Never fabricate a non-existent `base_sha256` for new specifications; strictly use `base_sha256: null`.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

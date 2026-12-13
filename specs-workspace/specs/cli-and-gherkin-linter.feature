@@ -77,6 +77,19 @@ Feature: CLI base con linter Gherkin en capas
       And ".unchained/project-profile.yaml" actualiza la selección conservando las demás claves
       And ".unchained/hooks.yaml" actualiza sus destinos preservando el comando de guarda previo
 
+    @sc-lang-01
+    Scenario: Exposición del idioma del usuario en el estado del repositorio
+      Given un perfil ".unchained/project-profile.yaml" con idioma de usuario "es" válido
+      When el desarrollador consulta el estado con "unchained status --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta el idioma de usuario configurado como "es"
+
+    @sc-lang-02
+    Scenario: Rechazo de formato inválido en el idioma del usuario del perfil
+      Given un perfil ".unchained/project-profile.yaml" con idioma de usuario no BCP-47 "español"
+      When se valida el perfil del proyecto contra el esquema estricto
+      Then la validación rechaza el valor indicando formato BCP-47 requerido
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

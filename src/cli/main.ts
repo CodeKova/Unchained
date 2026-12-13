@@ -679,6 +679,7 @@ function handleStatus(format: 'text' | 'json'): number {
     profilePath,
     agents: profile.project?.agents ?? null,
     scriptType: profile.project?.script_type ?? null,
+    userLanguage: profile.project?.user_language ?? null,
     specsDir,
     featureFileCount,
     activeChangesCount,
@@ -691,6 +692,9 @@ function handleStatus(format: 'text' | 'json'): number {
     process.stdout.write(`root: ${status.root}\n`);
     process.stdout.write(`worktree: ${String(status.isGitWorktree)}\n`);
     process.stdout.write(`profile: ${status.hasProfile ? status.profilePath : 'none'}\n`);
+    if (status.userLanguage !== null) {
+      process.stdout.write(`userLanguage: ${status.userLanguage}\n`);
+    }
     process.stdout.write(`features: ${String(status.featureFileCount)}\n`);
     process.stdout.write(`activeChanges: ${String(status.activeChangesCount)}\n`);
   }

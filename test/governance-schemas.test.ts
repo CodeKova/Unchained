@@ -521,4 +521,50 @@ tamper_detection:
       process.chdir(prevCwd);
     }
   });
+
+  it('validates optional project.user_language as BCP-47 and rejects empty or non-BCP-47 values', () => {
+    const root = createTempWorkspace();
+
+    // Backward-compatible when omitted
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+project:
+  name: "unchained-test"
+`,
+      'utf8',
+    );
+    const omitted = loadProjectProfile(root);
+    expect(omitted.profile.project?.user_language).toBeUndefined();
+
+    // Valid BCP-47 tags
+    for (const tag of ['en', 'es', 'es-AR', 'pt-BR']) {
+      fs.writeFileSync(
+        path.join(root, '.unchained', 'project-profile.yaml'),
+        `schema_version: "2.0"
+project:
+  name: "unchained-test"
+  user_language: "${tag}"
+`,
+        'utf8',
+      );
+      const loaded = loadProjectProfile(root);
+      expect(loaded.profile.project?.user_language).toBe(tag);
+    }
+
+    // Invalid values
+    for (const invalid of ['', '   ', 'español', 'Spanish']) {
+      fs.writeFileSync(
+        path.join(root, '.unchained', 'project-profile.yaml'),
+        `schema_version: "2.0"
+project:
+  name: "unchained-test"
+  user_language: "${invalid}"
+`,
+        'utf8',
+      );
+      expect(() => loadProjectProfile(root)).toThrow(ConfigError);
+      expect(() => loadProjectProfile(root)).toThrow(/BCP-47/);
+    }
+  });
 });

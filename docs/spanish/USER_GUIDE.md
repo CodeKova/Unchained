@@ -40,14 +40,55 @@ Esta guía se divide en dos partes:
 
 ## Parte 2 — Referencia Operativa
 
-### 2.1 Compilación y Compuertas Locales
+### 2.1 Instalación, Actualización y Compuertas Locales
+
+#### Usuarios finales (`Node >= 22` + `npx` / `npm`)
+```bash
+# Arranque rápido sin instalación global
+npx @codekova/unchained init --agent antigravity --with-example
+npx @codekova/unchained sync --update-lock
+
+# O instalar como devDependency en tu proyecto
+npm install -D @codekova/unchained
+npx unchained --version
+```
+
+#### Actualización (`1.x` — Upgrading)
+Ejecuta esta secuencia determinista de 4 pasos en tu repositorio:
+1. Actualizar el paquete: `npm install -D @codekova/unchained@latest`
+2. Refrescar *skills* base preservando entradas personalizadas, `.unchained/overrides/` y `.unchained/wires/`: `npx unchained init --force`
+3. Recompilar *skills* y actualizar `.agents/skills-lock.json`: `npx unchained sync --update-lock`
+4. Verificar salud e invariantes del workspace: `npx unchained status && npx unchained check-invariants && npx unchained lint specs-workspace/specs --corpus`
+
+#### Compilación y Compuertas Locales (Contribuidores — `pnpm`)
 ```powershell
 # Windows PowerShell 5.1
 pnpm install
-pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }
+pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }; if ($LASTEXITCODE -eq 0) { pnpm test:pack }
 ```
 
-### 2.2 Referencia de Comandos CLI
+### 2.2 Checklist E2E Antigravity (Tier-1) y Harnesses *Best-Effort*
+
+**Antigravity** es el harness Tier-1 certificado E2E para `unchained` (12 *skills* de flujo: 11 operativas compiladas + `spec-init`). Verifica cada paso en un repositorio limpio:
+
+| Paso | Acción | Criterio Observable de Aprobación |
+| :--- | :--- | :--- |
+| 1 | `npx @codekova/unchained init --agent antigravity --non-interactive --with-example --format json` | Salida `0`, `ok: true`, 11 *skills* base en `.unchained/skills/`, `.agents/skills/spec-init/SKILL.md` y `specs-workspace/specs/example.feature`. |
+| 2 | `npx @codekova/unchained sync --update-lock` | Salida `0`, `.agents/skills-lock.json` (`lockfileVersion: 2`) con 11 entradas SHA-256. |
+| 3 | `npx @codekova/unchained lint specs-workspace/specs --corpus --format json` | Salida `0` con `errorCount: 0`. |
+| 4 | `npx @codekova/unchained lock --change <id>` + `npx @codekova/unchained resolve-skills --phase spec-apply --change <id> --format json` | `.unchained/.apply-lock.json` creado y resolución retorna `ok: true`. |
+| 5 | `npx @codekova/unchained tamper-check --require-lock --strict` + `npx @codekova/unchained check-invariants` | Salida `0` sin violaciones antes de ejecutar `npx @codekova/unchained unlock`. |
+
+**Harnesses *best-effort*** (adaptadores estáticos de hooks y bootstrap `spec-init` generados; sin certificación E2E completa):
+
+| Harness | Artefactos Generados | Nivel de Soporte |
+| :--- | :--- | :--- |
+| **Claude Code** | `.claude/settings.json` (`onFailure: "block"`), `.claude/skills/spec-init/SKILL.md` | *Best-effort* |
+| **Cursor** | `.cursor/hooks.json` (`failClosed: true`), `.cursor/skills/spec-init/SKILL.md` | *Best-effort* |
+| **Codex** | `.codex/hooks.json`, `.codex/hooks/unchained-guard.mjs`, `.codex/skills/spec-init/SKILL.md` | *Best-effort* |
+| **GitHub Copilot** | `.github/hooks/unchained.json`, `.github/skills/spec-init/SKILL.md` | *Best-effort* |
+
+### 2.3 Referencia de los 15 Comandos CLI
 Todos los comandos son *worktree-aware* y soportan `--format json`. Códigos de salida: **`0`** = éxito, **`1`** = fallo de compuerta/validación/conflicto, **`2`** = error de configuración o invocación.
 
 ```bash

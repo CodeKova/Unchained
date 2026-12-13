@@ -59,23 +59,40 @@ Always triage a task before creating any specification files:
 ## 2.1 Installation, Requirements & Workspace Layout
 
 ### Requirements
-- **Node.js:** `>= 22.0.0` (LTS)
-- **Package Manager:** `pnpm` (`pnpm@12.28.0`)
-- **Git:** With `git worktree` support. On Windows, clone with symlink support enabled:
+- **End Users (`npx` / `npm`):** Node.js `>= 22.0.0` (LTS) and Git (with `git worktree` support).
+- **Contributors (Local Development):** Node.js `>= 22.0.0`, `pnpm` (`pnpm@12.28.0`), and Git. On Windows, clone with symlink support enabled:
   ```powershell
   git clone -c core.symlinks=true <repo-url>
   ```
 
-### Local Build & Verification
+### Installing via npm / npx (End Users)
+```bash
+# Quick bootstrap without global install
+npx @codekova/unchained init --agent antigravity --with-example
+npx @codekova/unchained sync --update-lock
+
+# Or install as a devDependency in your project
+npm install -D @codekova/unchained
+npx unchained --version
+```
+
+### Upgrading (`1.x`)
+Follow this 4-step deterministic upgrade sequence in your repository:
+1. Update the package: `npm install -D @codekova/unchained@latest`
+2. Refresh base skills while preserving custom registry entries, `.unchained/overrides/`, and `.unchained/wires/`: `npx unchained init --force`
+3. Recompile skills and update `.agents/skills-lock.json`: `npx unchained sync --update-lock`
+4. Verify workspace health and invariants: `npx unchained status && npx unchained check-invariants && npx unchained lint specs-workspace/specs --corpus`
+
+### Local Build & Verification (Contributors)
 ```bash
 # Bash / PowerShell 7+
 pnpm install
-pnpm build && pnpm lint && pnpm test && pnpm check:arch
+pnpm build && pnpm lint && pnpm test && pnpm check:arch && pnpm test:pack
 ```
 ```powershell
 # Windows PowerShell 5.1 (no && operator)
 pnpm install
-pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }
+pnpm build; if ($LASTEXITCODE -eq 0) { pnpm lint }; if ($LASTEXITCODE -eq 0) { pnpm test }; if ($LASTEXITCODE -eq 0) { pnpm check:arch }; if ($LASTEXITCODE -eq 0) { pnpm test:pack }
 ```
 
 ### Initializing a Workspace
@@ -135,7 +152,7 @@ Organized into three concise sections:
 During `/spec-verify`, the auditor evaluates changes against `project-guidelines.md` as an **advisory judge**, outputting `PASS` or `WARN` with a `Confidence` (`high` / `medium` / `low`). Soft guidelines **never** block CI. If a soft finding recurs across multiple PRs and can be checked mechanically, promote it into `.unchained/invariants.yaml`.
 
 ### Skill Compilation & Static Hooks (`unchained sync`)
-All 11 workflow skills are authored in `skills/<name>/SKILL.md`, registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json`:
+All 12 workflow skills (`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory) are authored in `skills/<name>/SKILL.md`, registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json`:
 ```bash
 # Dry-run verification (CI / audit)
 node ./bin/unchained.js sync --dry-run --format json
@@ -322,9 +339,32 @@ Track operational outcomes — never lines of Markdown or generated LOC:
 
 ---
 
+### Antigravity (Tier-1) E2E Checklist & Best-Effort Harnesses
+
+**Antigravity** is the Tier-1 E2E-verified harness for `unchained`. Confirm each step in a clean repository:
+
+| Step | Action | Observable Pass Criterion |
+| :--- | :--- | :--- |
+| 1 | `npx @codekova/unchained init --agent antigravity --non-interactive --with-example --format json` | Exit `0`, `ok: true`, 11 base skills in `.unchained/skills/`, `.agents/skills/spec-init/SKILL.md`, and `specs-workspace/specs/example.feature`. |
+| 2 | `npx @codekova/unchained sync --update-lock` | Exit `0`, `.agents/skills-lock.json` (`lockfileVersion: 2`) with 11 SHA-256 entries. |
+| 3 | `npx @codekova/unchained lint specs-workspace/specs --corpus --format json` | Exit `0` with `errorCount: 0`. |
+| 4 | `npx @codekova/unchained lock --change <id>` + `npx @codekova/unchained resolve-skills --phase spec-apply --change <id> --format json` | `.unchained/.apply-lock.json` created and skill resolution returns `ok: true`. |
+| 5 | `npx @codekova/unchained tamper-check --require-lock --strict` + `npx @codekova/unchained check-invariants` | Exit `0` with zero tamper or invariant violations before `npx @codekova/unchained unlock`. |
+
+**Best-effort harnesses** (static hook adapters and `spec-init` bootstrap generated; not full E2E certified):
+
+| Harness | Generated Artifacts | Support Status |
+| :--- | :--- | :--- |
+| **Claude Code** | `.claude/settings.json` (`onFailure: "block"`), `.claude/skills/spec-init/SKILL.md` | *Best-effort* |
+| **Cursor** | `.cursor/hooks.json` (`failClosed: true`), `.cursor/skills/spec-init/SKILL.md` | *Best-effort* |
+| **Codex** | `.codex/hooks.json`, `.codex/hooks/unchained-guard.mjs`, `.codex/skills/spec-init/SKILL.md` | *Best-effort* |
+| **GitHub Copilot** | `.github/hooks/unchained.json`, `.github/skills/spec-init/SKILL.md` | *Best-effort* |
+
+---
+
 ## 2.10 Complete CLI Command & Exit Code Reference
 
-All 14 commands are worktree-aware and support `--format json`.
+All 15 commands are worktree-aware and support `--format json`.
 
 ### Exit Codes
 - **`0`**: Success / all gates passed.
@@ -357,6 +397,7 @@ node ./bin/unchained.js unlock [--format text|json]
 node ./bin/unchained.js guard-hook [--mode apply-lock]
 node ./bin/unchained.js impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]
 node ./bin/unchained.js tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]
+node ./bin/unchained.js next [--change <id>] [--base <ref>] [--format text|json]
 ```
 
 ---

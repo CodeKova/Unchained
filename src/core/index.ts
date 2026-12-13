@@ -1,4 +1,7 @@
-export const UNCHAINED_VERSION = '0.0.0';
+import { readPackageVersion } from './version.js';
+
+export { readPackageVersion } from './version.js';
+export const UNCHAINED_VERSION: string = readPackageVersion();
 export {
   getCurrentGitBranch,
   getGitDiffStatus,

@@ -7,6 +7,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white" alt="Node >=22" />
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="Licencia MIT" /></a>
+  <a href="https://github.com/CodeKova/Unchained/actions/workflows/ci.yml"><img src="https://github.com/CodeKova/Unchained/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://www.npmjs.com/package/@codekova/unchained"><img src="https://img.shields.io/npm/v/%40codekova%2Funchained?color=cb3837&logo=npm" alt="Versión npm" /></a>
 </p>
 
 <p align="center">
@@ -40,11 +42,28 @@
 
 ## Inicio Rápido
 
+### Usuarios (`Node >= 22` + `npx` / `npm`)
+
+Inicializa Unchained directamente en cualquier repositorio existente:
+
+```bash
+npx @codekova/unchained init --agent antigravity --with-example
+npx @codekova/unchained sync --update-lock
+npx @codekova/unchained status
+```
+
+O instálalo como dependencia de desarrollo del proyecto:
+
+```bash
+npm install -D @codekova/unchained
+npx unchained --version
+```
+
+### Desarrollo Local (Contribuidores — `pnpm`)
+
 **Prerrequisitos:** Node.js `>= 22.0.0`, `pnpm` (`12.28.0`) y Git.
 
-> **Nota:** `unchained` es actualmente de uso local (`"private": true`, versión `0.0.0` en `package.json`); la publicación en npm está pendiente. Ejecuta el CLI directamente desde un clon local con `node ./bin/unchained.js`.
-
-### Bash (macOS / Linux)
+#### Bash (macOS / Linux)
 
 ```bash
 git clone https://github.com/CodeKova/Unchained.git
@@ -55,7 +74,7 @@ node ./bin/unchained.js --version
 node ./bin/unchained.js status
 ```
 
-### Windows PowerShell 5.1
+#### Windows PowerShell 5.1
 
 ```powershell
 git clone -c core.symlinks=true https://github.com/CodeKova/Unchained.git
@@ -65,6 +84,15 @@ pnpm build
 node ./bin/unchained.js --version
 node ./bin/unchained.js status
 ```
+
+---
+
+## Soporte de Harnesses de Agente
+
+| Harness | Nivel de Soporte | Verificación y Capacidades |
+| :--- | :--- | :--- |
+| **Antigravity** | **Tier-1 (Verificado E2E)** | Flujo completo verificado E2E (`init`, `sync`, `resolve-skills`, `.agents/skills/`, `lock`, `guard-hook`, `tamper-check`, `archive`, `next`). |
+| **Claude Code, Cursor, Codex, GitHub Copilot** | ***Best-effort*** | Adaptadores estáticos de hooks generados por `unchained sync` (`.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`) y bootstrap de `spec-init`; sin certificación E2E interactiva completa. |
 
 ---
 
@@ -83,7 +111,7 @@ node ./bin/unchained.js status
 
 ## Documentación
 
-- **[`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md)** — Guía de usuario completa en español.
+- **[`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md)** — Guía de usuario completa en español (referencia de los 15 comandos CLI).
 - **[`docs/spanish/WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Auditoría empírica de 13 brechas, métricas y citas de investigación.
 - **[`docs/spanish/SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md)** — Arquitectura viva, principios Lean, contratos Zod/CLI estrictos y protocolo operativo.
 - **[`docs/spanish/EVALS_README.md`](EVALS_README.md)** — Protocolo de evaluación de Bucle Dual (CI determinista vs. agent evals bajo demanda) y métricas DORA/Lean.

@@ -1,39 +1,40 @@
 ---
 name: spec-archive
-description: Archivado el mismo día en modo fail-closed exigiendo lock liberado, previsualización con `unchained archive <change-id> --dry-run`, aborto ante conflictos de `git merge-tree` o span y validación post-archivado con `unchained lint --corpus`.
+description: Same-day fail-closed archiving requiring an unlocked workspace, preview with `unchained archive <change-id> --dry-run`, abort on `git merge-tree` or span conflicts, and post-archive validation with `unchained lint --corpus`.
 disable-model-invocation: true
 ---
 
-# Contrato de Archivado el Mismo Día (*Fail-Closed*) (`spec-archive`)
+# Same-Day Archiving Contract (*Fail-Closed*) (`spec-archive`)
 
-## Propósito
-Integrar los deltas verificados en las especificaciones vivas (`specs-workspace/specs/`) y archivar el cambio el mismo día tras aprobar `spec-verify`, evitando divergencias y corrupción de especificaciones.
+## Purpose
+Integrate verified deltas into living specifications (`specs-workspace/specs/`) and archive the change the same day after approving `spec-verify`, preventing divergence and specification corruption.
 
-## 1. Precondición Obligatoria: Lock Liberado
-- Verifica que `.unchained/.apply-lock.json` **no** exista antes de ejecutar cualquier comando de archivado.
-- Si `.unchained/.apply-lock.json` sigue activo, **aborta inmediatamente** sin ejecutar `unchained archive` y redirige al usuario a completar `spec-verify` primero.
+## 1. Mandatory Precondition: Lock Released
+- Verify that `.unchained/.apply-lock.json` does **not** exist before running any archive command.
+- If `.unchained/.apply-lock.json` is still active, **abort immediately** without running `unchained archive` and redirect the user to complete `spec-verify` first.
 
-## 2. Previsualización y Archivado *Fail-Closed*
-1. **Dry-run obligatorio:** Ejecuta `unchained archive <change-id> --dry-run` antes de aplicar cambios reales.
-2. **Aborto *fail-closed* ante conflictos:** Si `unchained archive <change-id> --dry-run` o `unchained archive <change-id>` detecta cualquier conflicto de `git merge-tree` o conflicto de rangos quirúrgicos (*span conflict*), **aborta inmediatamente** sin mutar `specs-workspace/specs/` ni mover la carpeta del cambio, y reporta el conflicto exacto al humano.
-3. **Ejecución del archivado:** Solo cuando `--dry-run` reporte fusión limpia sin conflictos, ejecuta `unchained archive <change-id>`.
+## 2. Preview and *Fail-Closed* Archiving
+1. **Mandatory dry-run:** Run `unchained archive <change-id> --dry-run` before applying real changes.
+2. **Fail-closed abort on conflicts:** If `unchained archive <change-id> --dry-run` or `unchained archive <change-id>` detects any `git merge-tree` conflict or surgical range conflict (*span conflict*), **abort immediately** without mutating `specs-workspace/specs/` or moving the change folder, and report the exact conflict to the human.
+3. **Execute archive:** Only when `--dry-run` reports a clean conflict-free merge, run `unchained archive <change-id>`.
 
-## 3. Validación Post-Archivado y Acciones Terminales Automáticas
-- Inmediatamente después de archivar, valida el corpus completo de especificaciones vivas con:
-  - `unchained lint --corpus` (por ejemplo, `unchained lint specs-workspace/specs --corpus`).
-- Si todas las compuertas del repositorio están en verde, ejecuta automáticamente las acciones terminales (merge de la rama del cambio a `main`, `pnpm build` y `unchained sync --update-lock`) y reporta el resultado exacto.
+## 3. Post-Archive Validation and Automatic Terminal Actions
+- Immediately after archiving, validate the full living specification corpus with:
+  - `unchained lint --corpus` (for example, `unchained lint specs-workspace/specs --corpus`).
+- If all repository gates are green, automatically execute terminal actions (merge the change branch into `main`, `pnpm build`, and `unchained sync --update-lock`) and report the exact result.
 
-## 4. Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Inspecciona `specs-workspace/roadmap.md` para elegir la siguiente capacidad pendiente (o `/spec-roadmap` si el roadmap está vacío).
-- **Formalización obligatoria en roadmap:** si recomiendas un *slug* nuevo que aún no figura en `specs-workspace/roadmap.md`, **formalízalo primero con su descripción detallada en `specs-workspace/roadmap.md`** antes de emitir el *handoff*; nunca emitas un *slug* inventado fuera del roadmap.
-- **Entrada obligatoria por `/spec-explore`:** tras archivar, recomienda **siempre** `/spec-explore <slug>` (o `/spec-roadmap` si el roadmap está vacío) y **nunca** `/spec-interview` directo, para que `/spec-explore` evalúe el triaje y determine si el cambio es Nivel 1 antes de iniciar entrevista o especificación.
-- Presenta un único bloque `text` copiable (` ```text `) que incluya:
-  - **Línea 1:** `/spec-explore <slug>` (o `/spec-roadmap` si no hay pendientes) sin comillas ni backticks, o `## Next Recommended Steps` si requiere decisión humana.
-  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+## 4. Closing Recommended Handoff (LLM in `text` Block)
+- Inspect `specs-workspace/roadmap.md` to select the next pending capability (or `/spec-roadmap` if the roadmap is empty).
+- **Mandatory roadmap formalization:** if you recommend a new slug not yet listed in `specs-workspace/roadmap.md`, **formalize it first with its detailed description in `specs-workspace/roadmap.md`** before emitting the handoff; never emit an invented slug outside the roadmap.
+- **Mandatory entry via `/spec-explore`:** after archiving, **always** recommend `/spec-explore <slug>` (or `/spec-roadmap` if the roadmap is empty) and **never** `/spec-interview` directly, so `/spec-explore` evaluates triage and determines whether the change is Tier 1 before starting an interview or specification.
+- Present a single copyable `text` block (`` ```text ``) containing:
+  - **Line 1:** `/spec-explore <slug>` (or `/spec-roadmap` if nothing is pending) without quotes or backticks, or `## Next Recommended Steps` if human decision is required.
+  - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
 
 ## Guardrails
-- Nunca archivar mientras `.unchained/.apply-lock.json` siga activo.
-- Nunca ejecutar `unchained archive <change-id>` sin correr antes `unchained archive <change-id> --dry-run`.
-- Nunca mutar `specs-workspace/specs/` manualmente para evadir un conflicto de `git merge-tree` o *span conflict*.
-- Nunca sugerir un *slug* inexistente en el *handoff* sin formalizarlo previamente con detalle en `specs-workspace/roadmap.md`.
-- Nunca recomendar `/spec-interview` directo tras archivar; enrutar siempre primero a `/spec-explore <slug>`.
+- Never archive while `.unchained/.apply-lock.json` is still active.
+- Never run `unchained archive <change-id>` without first running `unchained archive <change-id> --dry-run`.
+- Never manually mutate `specs-workspace/specs/` to bypass a `git merge-tree` conflict or *span conflict*.
+- Never suggest a non-existent slug in the handoff without first formalizing it in detail in `specs-workspace/roadmap.md`.
+- Never recommend `/spec-interview` directly after archiving; always route first to `/spec-explore <slug>`.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

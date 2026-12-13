@@ -1,14 +1,12 @@
----
-trigger: always_on
-description: "Exige revisar y sincronizar la documentación del repositorio (README.md, AGENTS.md, docs/USER_GUIDE.md, SOURCE_OF_TRUTH.md) tras aprobar /spec-verify."
----
-# Regla de Sincronización de Documentación Post-Verificación
+# Post-Verification Documentation Sync Rule
 
-- **Cuándo aplica:** Al aprobar `/spec-verify` (antes de `unchained unlock` o como parte del cierre verificado), revisa si el cambio alteró comandos CLI, contratos de *skills*, niveles de riesgo, flujo operativo o reglas del repositorio.
-- **Documentos objetivo:** Actualiza los que correspondan según el alcance del cambio:
-  - `README.md` (resumen público, tabla de rutas por nivel de riesgo, ejemplo de flujo).
-  - `AGENTS.md` (índice operativo para agentes, reglas obligatorias por cambio).
-  - `docs/USER_GUIDE.md` (guía rápida y referencia operativa).
-  - `SOURCE_OF_TRUTH.md` (si cambiaron contratos CLI, esquemas o protocolo operativo).
-- **Disciplina bajo lock:** Si editas documentación como ajuste sugerido seguro durante `/spec-verify`, mantén `.unchained/.apply-lock.json` activo y revalida las compuertas duras antes de ejecutar `unchained unlock`.
-- **No redundancia:** Si el cambio es puramente interno y no afecta contratos ni flujo visible, deja constancia de que no requiere actualización documental.
+- **When it applies:** Upon approving `/spec-verify` (before `unchained unlock` or as part of verified closure), review whether the change altered CLI commands, skill contracts, risk tiers, operational workflow, or repository rules.
+- **Target documents (English primary + Spanish mirror):** Update whichever apply based on the scope of the change, and **always keep the corresponding Spanish mirror under `docs/spanish/` in sync** whenever any of the 5 active English documents change:
+  - `README.md` ↔ `docs/spanish/README.md`
+  - `WHY_UNCHAINED.md` ↔ `docs/spanish/WHY_UNCHAINED.md`
+  - `SOURCE_OF_TRUTH.md` ↔ `docs/spanish/SOURCE_OF_TRUTH.md`
+  - `docs/USER_GUIDE.md` ↔ `docs/spanish/USER_GUIDE.md`
+  - `evals/README.md` ↔ `docs/spanish/EVALS_README.md`
+  - `AGENTS.md` (operational index for agents, mandatory per-change rules).
+- **Discipline under lock:** If you edit documentation as a safe suggested adjustment during `/spec-verify`, keep `.unchained/.apply-lock.json` active and re-validate all hard gates before running `unchained unlock`.
+- **No redundancy:** If the change is purely internal and does not affect contracts or visible workflow, state explicitly that no documentation update is required.

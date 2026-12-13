@@ -287,4 +287,38 @@ describe('unchained CLI E2E', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('exposes userLanguage in unchained status JSON and text output', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-lang-'));
+    try {
+      fs.mkdirSync(path.join(tmpDir, '.unchained'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpDir, '.unchained', 'project-profile.yaml'),
+        'schema_version: "2.0"\nproject:\n  name: "lang-e2e"\n',
+        'utf8',
+      );
+
+      const withoutLang = runBin(['status', '--format', 'json'], tmpDir);
+      expect(withoutLang.status).toBe(0);
+      const parsedWithout = JSON.parse(withoutLang.stdout) as { userLanguage: string | null };
+      expect(parsedWithout.userLanguage).toBeNull();
+
+      fs.writeFileSync(
+        path.join(tmpDir, '.unchained', 'project-profile.yaml'),
+        'schema_version: "2.0"\nproject:\n  name: "lang-e2e"\n  user_language: "es"\n',
+        'utf8',
+      );
+
+      const withLangJson = runBin(['status', '--format', 'json'], tmpDir);
+      expect(withLangJson.status).toBe(0);
+      const parsedWith = JSON.parse(withLangJson.stdout) as { userLanguage: string | null };
+      expect(parsedWith.userLanguage).toBe('es');
+
+      const withLangText = runBin(['status'], tmpDir);
+      expect(withLangText.status).toBe(0);
+      expect(withLangText.stdout).toContain('userLanguage: es');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

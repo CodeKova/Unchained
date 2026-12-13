@@ -439,4 +439,51 @@ testing:
     expect((caughtMode as SkillCompileError).code).toBe('INVALID_FRONTMATTER');
     expect(fs.existsSync(path.join(root, '.agents', 'skills', 'good', 'SKILL.md'))).toBe(false);
   });
+
+  it('interpolates {{profile.project.user_language}} when defined and as empty string when omitted', () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, 'skills-src', 'lang.md'),
+      `---
+name: lang
+---
+User language: [{{profile.project.user_language}}]
+`,
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'skills-registry.yaml'),
+      `skills:
+  - name: lang
+    source: skills-src/lang.md
+`,
+      'utf8',
+    );
+
+    // Omitted -> empty string
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+project:
+  name: "lang-demo"
+`,
+      'utf8',
+    );
+    compileSkills({ workspaceRoot: root, updateLock: true });
+    const outPath = path.join(root, '.agents', 'skills', 'lang', 'SKILL.md');
+    expect(fs.readFileSync(outPath, 'utf8')).toContain('User language: []');
+
+    // Defined -> interpolated value
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `schema_version: "2.0"
+project:
+  name: "lang-demo"
+  user_language: "es-AR"
+`,
+      'utf8',
+    );
+    compileSkills({ workspaceRoot: root, updateLock: true });
+    expect(fs.readFileSync(outPath, 'utf8')).toContain('User language: [es-AR]');
+  });
 });

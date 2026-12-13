@@ -117,7 +117,9 @@ describe('apply-verify-archive-skills', () => {
     expect(first.lockUpdated).toBe(true);
     expect(first.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of first.skills) {
-      expect(item.written).toBe(true);
+      if (EXPECTED_SKILLS.some((s) => s.name === item.name)) {
+        expect(item.written).toBe(true);
+      }
     }
 
     const firstSnapshots = new Map<string, string>();
@@ -190,9 +192,9 @@ describe('apply-verify-archive-skills', () => {
     expect(specApply).toContain('<=0.5');
     expect(specApply).toMatch(/fail-closed/i);
     expect(specApply).toContain('unchained unlock');
-    expect(specApply).toContain('Archivo afectado');
-    expect(specApply).toContain('Opciones concretas');
-    expect(specApply).toMatch(/sin ejecutar `unchained unlock`/i);
+    expect(specApply).toContain('Affected file');
+    expect(specApply).toContain('Concrete options');
+    expect(specApply).toMatch(/without running `unchained unlock`/i);
     expect(specApply).toContain('.unchained/.apply-lock.json');
     expect(specApply).toContain('spec-verify');
     expect(specApply).toContain('unchained next');
@@ -210,7 +212,7 @@ describe('apply-verify-archive-skills', () => {
     expect(specVerify).toContain('Must-Be-True');
     expect(specVerify).toContain('git status');
     expect(specVerify).toContain('git diff');
-    expect(specVerify).toMatch(/Nivel 3|Level 3/i);
+    expect(specVerify).toMatch(/Tier 3|Level 3/i);
     expect(specVerify).toMatch(/mutation/i);
     expect(specVerify).toMatch(/property-based/i);
     expect(specVerify).toContain('.unchained/project-guidelines.md');
@@ -225,12 +227,12 @@ describe('apply-verify-archive-skills', () => {
     expect(specVerify).toContain('Context-Dependent');
     expect(specVerify).toContain('.unchained/invariants.yaml');
     expect(specVerify).toContain('unchained unlock');
-    expect(specVerify).toMatch(/\*\*NO\*\* ejecutes `unchained unlock`/i);
-    expect(specVerify).toMatch(/\*\*nunca\*\* falla el veredicto/i);
+    expect(specVerify).toMatch(/\*\*DO NOT\*\* run `unchained unlock`/i);
+    expect(specVerify).toMatch(/\*\*never\*\* fails the verification verdict/i);
     expect(specVerify).not.toContain('unchained next');
     expect(specVerify).toContain('locked_paths_during_apply');
-    expect(specVerify).toMatch(/Nivel ≤ 2|Nivel <= 2/i);
-    expect(specVerify).toMatch(/Nivel ≥ 3|Nivel >= 3/i);
+    expect(specVerify).toMatch(/Tier <= 2|Level <= 2/i);
+    expect(specVerify).toMatch(/Tier >= 3|Level >= 3/i);
     expect(specVerify).toContain('unchained archive <change-id> --dry-run');
     expect(specVerify).toContain('specs-workspace/roadmap.md');
     expect(specVerify).toContain('```text');

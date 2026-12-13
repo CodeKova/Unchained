@@ -1,3 +1,5 @@
+> **Language:** English | [Español](spanish/USER_GUIDE.md)
+
 # Unchained User Guide
 
 > **Spec-Anchored, Brownfield-First Spec-Driven Development (SDD) + Executable BDD + Dual Governance + 3-Layer Anti-Reward-Hacking Defense.**

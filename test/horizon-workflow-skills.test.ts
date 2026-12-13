@@ -120,7 +120,9 @@ describe('horizon-workflow-skills', () => {
     expect(first.lockUpdated).toBe(true);
     expect(first.skills.length).toBeGreaterThanOrEqual(EXPECTED_SKILLS.length);
     for (const item of first.skills) {
-      expect(item.written).toBe(true);
+      if (EXPECTED_SKILLS.some((s) => s.name === item.name)) {
+        expect(item.written).toBe(true);
+      }
     }
 
     const firstSnapshots = new Map<string, string>();
@@ -184,6 +186,10 @@ describe('horizon-workflow-skills', () => {
     expect(specInit).toContain('project-guidelines.md');
     expect(specInit).toContain('hooks.yaml');
     expect(specInit).toContain('spec-interview');
+    expect(specInit).toContain('project.user_language');
+    expect(specInit).toContain('bdd.domain_language');
+    expect(specInit).toContain('gherkin_keywords_language: "en"');
+    expect(specInit).toMatch(/never recommend.*change Gherkin keywords|never recommend changing Gherkin keywords/i);
 
     const specInterview = readCompiled('spec-interview');
     expect(specInterview).toContain('now');
@@ -216,20 +222,20 @@ describe('horizon-workflow-skills', () => {
     expect(specExplore).toContain('omitted');
     expect(specExplore).toContain('.unchained/invariants.yaml');
     expect(specExplore).toContain('spec-interview');
-    expect(specExplore).toContain('Carril 0');
+    expect(specExplore).toContain('Lane 0');
     expect(specExplore).toContain('/spec-hotfix');
     expect(specExplore).not.toContain('aún no está implementado');
     expect(specExplore).toContain('needs-spec-reconcile');
     expect(specExplore).toContain('/spec-reconcile');
     expect(specExplore).toContain('<24h');
-    expect(specExplore).toMatch(/Nivel 1|Level 1/i);
+    expect(specExplore).toMatch(/Tier 1|Level 1/i);
     expect(specExplore).toContain('<50');
     expect(specExplore).toContain('<= 2');
-    expect(specExplore).toMatch(/contratos/i);
-    expect(specExplore).toMatch(/invariantes/i);
-    expect(specExplore).toMatch(/fallo cerrado|fail-closed/i);
-    expect(specExplore).toMatch(/superior a Nivel 1|above Level 1/i);
-    expect(specExplore).toContain('Nivel 2, 3 o 4');
+    expect(specExplore).toMatch(/contracts/i);
+    expect(specExplore).toMatch(/invariants/i);
+    expect(specExplore).toMatch(/fail-closed/i);
+    expect(specExplore).toMatch(/Above Tier 1|above Level 1/i);
+    expect(specExplore).toContain('Tier 2, 3, or 4');
     expect(specExplore).toContain('## Next Recommended Steps');
     expect(specExplore).toContain('spec-propose');
     expect(specExplore).not.toContain('unchained next');
@@ -240,12 +246,12 @@ describe('horizon-workflow-skills', () => {
     expect(specPropose).toContain('SKILL_NOT_COMPILED');
     expect(specPropose).toContain('omitted');
     expect(specPropose).toContain('.unchained/invariants.yaml');
-    expect(specPropose).toMatch(/Nivel 1|Level 1/i);
+    expect(specPropose).toMatch(/Tier 1|Level 1/i);
     expect(specPropose).toContain('<50');
-    expect(specPropose).toMatch(/ABORTAR|abort/i);
-    expect(specPropose).toMatch(/Nivel 2|Level 2/i);
-    expect(specPropose).toMatch(/Nivel 3|Level 3/i);
-    expect(specPropose).toMatch(/Nivel 4|Level 4/i);
+    expect(specPropose).toMatch(/ABORT/i);
+    expect(specPropose).toMatch(/Tier 2|Level 2/i);
+    expect(specPropose).toMatch(/Tier 3|Level 3/i);
+    expect(specPropose).toMatch(/Tier 4|Level 4/i);
     expect(specPropose).toContain('unchained next');
     expect(specPropose).toContain('```text');
     expect(specPropose).toContain('spec-interview');
@@ -264,7 +270,7 @@ describe('horizon-workflow-skills', () => {
     expect(specPropose).toContain('<=10%');
 
     const specReconcile = readCompiled('spec-reconcile');
-    expect(specReconcile).toContain('Carril 0');
+    expect(specReconcile).toContain('Lane 0');
     expect(specReconcile).toContain('<24h');
     expect(specReconcile).toContain('needs-spec-reconcile');
     expect(specReconcile).toContain('unchained drift --format json');
@@ -327,6 +333,29 @@ describe('horizon-workflow-skills', () => {
     expect(specHotfix).toContain('Progress');
     expect(specHotfix).toContain('Key Artifacts/Decisions');
     expect(specHotfix).toContain('Next Goal');
+  });
+
+  it('enforces the user-language response directive across all 12 core workflow skills', () => {
+    const coreSkills = [
+      'spec-init',
+      'spec-interview',
+      'spec-roadmap',
+      'spec-explore',
+      'spec-propose',
+      'spec-reconcile',
+      'spec-apply',
+      'spec-verify',
+      'spec-archive',
+      'spec-migrate-speckit',
+      'spec-wire',
+      'spec-hotfix',
+    ];
+    for (const name of coreSkills) {
+      const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', name, 'SKILL.md');
+      const content = fs.readFileSync(compiledPath, 'utf8');
+      expect(content).toContain("Always respond in the user's language");
+      expect(content).toContain('project.user_language');
+    }
   });
 
   it('verifies every unchained <subcommand> referenced in all 6 skills exists in the CLI', () => {

@@ -1,54 +1,55 @@
 ---
 name: spec-propose
-description: Triaje por riesgo (Risk-Tiered SDD) y generación de propuestas de cambio en `specs-workspace/changes/<change-id>/` con BDD ejecutable, `delta.yaml` v2 y compuertas de calidad Gherkin.
+description: Risk-Tiered SDD triage and change proposal generation in `specs-workspace/changes/<change-id>/` with executable BDD, `delta.yaml` v2, and Gherkin quality gates.
 disable-model-invocation: true
 ---
 
-# Contrato de Propuesta por Riesgo (`spec-propose`)
+# Risk-Tiered Proposal Contract (`spec-propose`)
 
-## Propósito
-Evaluar el nivel de riesgo de un cambio candidato y generar únicamente los artefactos proporcionales al riesgo bajo `specs-workspace/changes/<change-id>/`.
+## Purpose
+Evaluate the risk tier of a candidate change and generate only the artifacts proportional to that risk under `specs-workspace/changes/<change-id>/`.
 
-## 1. Triaje Obligatorio (`Risk-Tiered SDD`) y Resolución Contextual de Skills
-Antes de redactar cualquier artefacto, ejecuta `unchained resolve-skills --phase spec-propose --format json` (opcionalmente con `--files` o `--keywords`):
-- **Divulgación progresiva:** Si `skills` es `[]`, continúa sin operación; si devuelve skills, lee cada `compiled_path` bajo demanda sin incrustar cuerpos en línea.
-- **Visibilidad de truncado:** Si `truncated: true`, reporta los nombres de `omitted[]` en el resumen de la propuesta.
-- **Fallo cerrado (*fail-closed*):** Ante código de salida `1` (`SKILL_NOT_COMPILED`), detente de inmediato e instruye ejecutar `unchained sync --update-lock`; ante código `2`, detente y reporta el error exacto de CLI/configuración para remediación humana.
+## 1. Mandatory Triage (`Risk-Tiered SDD`) and Contextual Skill Resolution
+Before authoring any artifact, run `unchained resolve-skills --phase spec-propose --format json` (optionally with `--files` or `--keywords`):
+- **Progressive disclosure:** If `skills` is `[]`, continue as a no-op; if skills are returned, read each `compiled_path` on demand without embedding bodies inline.
+- **Truncation visibility:** If `truncated: true`, report the names in `omitted[]` in the proposal summary.
+- **Fail-closed:** On exit code `1` (`SKILL_NOT_COMPILED`), stop immediately and instruct running `unchained sync --update-lock`; on exit code `2`, stop and report the exact CLI/config error for human remediation.
 
-Clasifica el cambio antes de escribir cualquier artefacto (`spec-propose` gobierna **Niveles 2, 3 y 4**; Nivel 1 se enruta desde `spec-explore` y Carril 0 corresponde a la *skill* planificada `/spec-hotfix`):
+Classify the change before writing any artifact (`spec-propose` governs **Tiers 2, 3, and 4**; Tier 1 is routed from `spec-explore` and Lane 0 belongs to `/spec-hotfix`):
 
-- **Nivel 1 — Trivial (`<50` líneas inequívocas, typo o ajuste acotado):**
-  - **ABORTAR ceremonia SDD inmediatamente.**
-  - No crear carpeta en `specs-workspace/changes/`.
-  - Redirigir al usuario a aplicar un **fix directo + test de regresión** y correr los gates del repositorio.
-- **Nivel 2 — Interno (flujo ligero: refactor técnico o feature interna sin negocio/QA):**
-  - Crear `specs-workspace/changes/<change-id>/` con:
-    - `proposal.md` (`<500` palabras, secciones obligatorias: `Why`, `What Changes`, `Non-goals`, `Falsified by`, `Open Questions` con owner + trigger).
-    - Escenarios declarativos de aceptación.
-    - `tasks.md` con comandos ejecutables `Verify:` por tarea y sección `Must-Be-True`.
+- **Tier 1 — Trivial (`<50` unambiguous lines, typo, or tightly bounded tweak):**
+  - **ABORT SDD ceremony immediately.**
+  - Do not create a folder in `specs-workspace/changes/`.
+  - Redirect the user to apply a **direct fix + regression test** and run repository gates.
+- **Tier 2 — Internal (lightweight flow: technical refactor or internal feature without business/QA stakeholders):**
+  - Create `specs-workspace/changes/<change-id>/` with:
+    - `proposal.md` (`<500` words, mandatory sections: `Why`, `What Changes`, `Non-goals`, `Falsified by`, `Open Questions` with owner + trigger).
+    - Declarative acceptance scenarios.
+    - `tasks.md` with executable `Verify:` commands per task and a `Must-Be-True` section.
     - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`).
-- **Nivel 3 — Crítico / Negocio (flujo híbrido completo: lógica de negocio compleja, multi-módulo, regulada o con Product/QA):**
-  1. **Grilling previo:** Ejecutar `spec-interview` si existen incógnitas de alto impacto.
-  2. **Example Mapping:** Descomponer reglas de negocio, ejemplos concretos, casos límite/negativos y preguntas abiertas antes de redactar Gherkin.
-  3. **Reutilización de vocabulario:** Ejecutar `unchained steps --format json` para reutilizar pasos existentes y evitar duplicados o paráfrasis.
-  4. **Artefactos obligatorios en `specs-workspace/changes/<change-id>/`:**
-     - `proposal.md` (`<500` palabras; incluye `Why`, `What Changes`, `Non-goals`, `Falsified by`, `Open Questions` con owner + trigger).
-     - `design.md` (decisiones técnicas, contratos y trade-offs).
-     - Especificaciones `.feature` ejecutables y declarativas.
-     - `tasks.md` con comandos ejecutables `Verify:` en cada tarea y sección `Must-Be-True`.
+- **Tier 3 — Critical / Business (full hybrid flow: complex business logic, multi-module, regulated, or involving Product/QA):**
+  1. **Prior grilling:** Run `spec-interview` if high-impact unknowns exist.
+  2. **Example Mapping:** Break down business rules, concrete examples, edge/negative cases, and open questions before writing Gherkin.
+  3. **Vocabulary reuse:** Run `unchained steps --format json` to reuse existing steps and avoid duplicates or paraphrases.
+  4. **Mandatory artifacts in `specs-workspace/changes/<change-id>/`:**
+     - `proposal.md` (`<500` words; includes `Why`, `What Changes`, `Non-goals`, `Falsified by`, `Open Questions` with owner + trigger).
+     - `design.md` (technical decisions, contracts, and trade-offs).
+     - Executable, declarative `.feature` specifications.
+     - `tasks.md` with executable `Verify:` commands on every task and a `Must-Be-True` section.
      - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`).
-  5. **Validación Gherkin:** Ejecutar `unchained lint --corpus specs-workspace/changes/<change-id>` sobre los `.feature` generados hasta obtener cero errores.
-- **Nivel 4 — Alto Riesgo / Arquitectónico o Regulatorio:**
-  - Aplica todos los artefactos y compuertas de Nivel 3 más revisión humana explícita de `design.md`, invariantes y contratos antes de aprobar `/spec-apply`, y requiere `/spec-archive <change-id>` manual tras verificación (sin auto-archivado).
+  5. **Gherkin validation:** Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain.
+- **Tier 4 — High Risk / Architectural or Regulatory:**
+  - Applies all Tier 3 artifacts and gates plus explicit human review of `design.md`, invariants, and contracts before approving `/spec-apply`, and requires manual `/spec-archive <change-id>` after verification (no auto-archive).
 
-## 2. Pirámide de Pruebas
-- Mantener una pirámide de pruebas saludable con **`<=10%` de tests UI E2E**; priorizar pruebas unitarias, de integración y BDD a nivel de dominio/API/CLI sobre automatización frágil de interfaz gráfica.
+## 2. Test Pyramid
+- Maintain a healthy test pyramid with **`<=10%` UI E2E tests**; prioritize unit, integration, and domain/API/CLI-level BDD tests over brittle UI automation.
 
-## 3. Cierre con Handoff Factual (`unchained next`)
-- `spec-propose` (junto con `spec-apply`) es una de las dos únicas *skills* que invocan `unchained next`.
-- Al finalizar la propuesta, ejecuta `unchained next` (o `unchained next --change <change-id>`) y presenta su salida tal cual dentro de un **único bloque `text` copiable** (````text`) que inicie en la línea 1 con el comando sin comillas ni backticks (por ejemplo `/spec-apply <change-id>`), listo para pegar tras `/clear` hacia la sesión limpia de `spec-apply`.
+## 3. Closing Factual Handoff (`unchained next`)
+- `spec-propose` (together with `spec-apply`) is one of the only two skills that invoke `unchained next`.
+- Upon finishing the proposal, run `unchained next` (or `unchained next --change <change-id>`) and present its output verbatim inside a **single copyable `text` block** (`` ```text ``) starting on line 1 with the command without quotes or backticks (for example `/spec-apply <change-id>`), ready to paste after `/clear` into the clean `spec-apply` session.
 
 ## Guardrails
-- Nunca exceder 500 palabras en `proposal.md`.
-- **Precedencia de invariantes duras:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json` y los *guardrails* de `spec-propose` prevalecen siempre sobre cualquier skill de dominio resuelta.
-- Nunca omitir `Non-goals`, `Falsified by`, `Open Questions`, `Verify:` ni `Must-Be-True`.
+- Never exceed 500 words in `proposal.md`.
+- **Hard invariant precedence:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json`, and `spec-propose` guardrails always prevail over any resolved domain skill.
+- Never omit `Non-goals`, `Falsified by`, `Open Questions`, `Verify:`, or `Must-Be-True`.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

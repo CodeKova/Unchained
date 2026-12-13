@@ -1,30 +1,31 @@
 ---
 name: spec-roadmap
-description: Gestiona `specs-workspace/roadmap.md` en tres horizontes (`now`, `next`, `future`), evitando sobre-especificación especulativa y rastreando la promoción de `Open Questions`.
+description: Manages `specs-workspace/roadmap.md` across three horizons (`now`, `next`, `future`), preventing speculative over-specification and tracking `Open Questions` promotion.
 disable-model-invocation: true
 ---
 
-# Contrato de Roadmap por Horizontes (`spec-roadmap`)
+# Horizon Roadmap Contract (`spec-roadmap`)
 
-## Propósito
-Mantener `specs-workspace/roadmap.md` alineado con el estado real del repositorio usando tres horizontes temporales estrictos (`now`, `next`, `future`).
+## Purpose
+Keep `specs-workspace/roadmap.md` aligned with the real state of the repository using three strict time horizons (`now`, `next`, `future`).
 
-## Flujo Obligatorio
-1. **Verificar estado del workspace:** Ejecuta `unchained status --format json` y lee `specs-workspace/roadmap.md` junto con los cambios activos en `specs-workspace/changes/`.
-2. **Clasificar cada capacidad en exactamente un horizonte:**
-   - **`now` (Incremento activo):** Especificación exacta, alcance cerrado y criterios de aceptación ejecutables listos para `/spec-propose`.
-   - **`next` (Próximo incremento):** Alcance acotado con lista explícita de `Open Questions` asignadas con **propietario (`owner`)** y **disparador de resolución (`trigger`)**.
-   - **`future` (Posibilidades futuras):** Solo intención de alto nivel (1–2 líneas por capacidad). **Prohibido** crear archivos `.feature` especulativos, contratos detallados o abstracciones arquitectónicas en `future` hasta que la capacidad sea promovida a `next` o `now`.
-3. **Promoción y `Open Questions`:**
-   - Antes de promover un elemento de `future` a `next`, define su alcance acotado y sus `Open Questions` (owner + trigger).
-   - Antes de promover de `next` a `now`, resuelve las `Open Questions` bloqueantes; si persisten ambigüedades de alto impacto, invoca `spec-interview`.
-4. **Actualizar `specs-workspace/roadmap.md`:** Mantén las secciones claras, concisas y trazables sin duplicar texto de `proposal.md` ni `design.md`.
+## Mandatory Flow
+1. **Verify workspace state:** Run `unchained status --format json` and read `specs-workspace/roadmap.md` along with active changes in `specs-workspace/changes/`.
+2. **Classify each capability into exactly one horizon:**
+   - **`now` (Active increment):** Exact specification, closed scope, and executable acceptance criteria ready for `/spec-propose`.
+   - **`next` (Upcoming increment):** Bounded scope with an explicit list of `Open Questions` assigned with **owner (`owner`)** and **resolution trigger (`trigger`)**.
+   - **`future` (Future possibilities):** High-level intent only (1–2 lines per capability). **Forbidden** to create speculative `.feature` files, detailed contracts, or architectural abstractions in `future` until the capability is promoted to `next` or `now`.
+3. **Promotion and `Open Questions`:**
+   - Before promoting an item from `future` to `next`, define its bounded scope and `Open Questions` (owner + trigger).
+   - Before promoting from `next` to `now`, resolve blocking `Open Questions`; if high-impact ambiguities remain, invoke `spec-interview`.
+4. **Update `specs-workspace/roadmap.md`:** Keep sections clear, concise, and traceable without duplicating text from `proposal.md` or `design.md`.
 
-## Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Al actualizar el roadmap, presenta un único bloque `text` copiable (` ```text `) que incluya:
-  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-explore <next-item>` o `/spec-propose <change-id>`) o `## Next Recommended Steps`.
-  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
+## Closing Recommended Handoff (LLM in `text` Block)
+- Upon updating the roadmap, present a single copyable `text` block (`` ```text ``) containing:
+  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-explore <next-item>` or `/spec-propose <change-id>`) or `## Next Recommended Steps`.
+  - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
 
 ## Guardrails
-- Nunca redactar escenarios `.feature` ni `delta.yaml` para elementos clasificados en `future`.
-- Cada `Open Question` en `next` debe tener `owner` y `trigger` explícitos.
+- Never author `.feature` scenarios or `delta.yaml` for items classified in `future`.
+- Every `Open Question` in `next` must have explicit `owner` and `trigger`.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

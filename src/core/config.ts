@@ -23,12 +23,15 @@ export const SCRIPT_TYPES = ['sh', 'ps'] as const;
 export type ScriptType = (typeof SCRIPT_TYPES)[number];
 export const ScriptTypeSchema = z.enum(SCRIPT_TYPES);
 
+const USER_LANGUAGE_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
 export interface ProjectMetadataConfig {
   name?: string;
   repo_type?: 'greenfield' | 'brownfield';
   worktree_isolation?: boolean;
   agents?: AgentId[];
   script_type?: ScriptType;
+  user_language?: string;
 }
 
 export interface BddProfileConfig {
@@ -90,6 +93,13 @@ export const ProjectMetadataSchema = z
     worktree_isolation: z.boolean().optional(),
     agents: z.array(AgentIdSchema).min(1).optional(),
     script_type: ScriptTypeSchema.optional(),
+    user_language: z
+      .string()
+      .regex(
+        USER_LANGUAGE_RE,
+        'project.user_language must be a valid BCP-47 language tag (e.g., "en", "es", "es-AR")',
+      )
+      .optional(),
   })
   .strict();
 
@@ -188,6 +198,7 @@ function normalizeProjectMetadata(
   if (raw.worktree_isolation !== undefined) out.worktree_isolation = raw.worktree_isolation;
   if (raw.agents !== undefined) out.agents = [...raw.agents];
   if (raw.script_type !== undefined) out.script_type = raw.script_type;
+  if (raw.user_language !== undefined) out.user_language = raw.user_language;
   return out;
 }
 

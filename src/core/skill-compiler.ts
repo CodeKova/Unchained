@@ -84,6 +84,7 @@ function buildProfileTemplateVars(profile: ProjectProfile): Record<string, strin
     'project.name': profile.project?.name ?? '',
     'project.repo_type': profile.project?.repo_type ?? '',
     'project.script_type': profile.project?.script_type ?? '',
+    'project.user_language': profile.project?.user_language ?? '',
     'bdd.mode': profile.bdd.mode ?? '',
     'bdd.gherkin_keywords_language': profile.bdd.gherkin_keywords_language,
     'bdd.domain_language': profile.bdd.domain_language ?? '',

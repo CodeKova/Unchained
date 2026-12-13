@@ -1,47 +1,48 @@
 ---
 name: spec-wire
-description: Gestión explícita y aislada por fase de cables de skills externas en `.unchained/wires/<phase>.yaml` (`wire`, `unwire`, `list`) con verificación determinista.
+description: Explicit, phase-isolated management of external skill wires in `.unchained/wires/<phase>.yaml` (`wire`, `unwire`, `list`) with deterministic verification.
 disable-model-invocation: true
 ---
 
-# Contrato de Cableado Explícito por Fase (`spec-wire`)
+# Explicit Phase-Isolated Wiring Contract (`spec-wire`)
 
-## Propósito
-Conectar, desconectar o listar skills externas en los manifiestos aislados por fase bajo `.unchained/wires/<phase>.yaml` únicamente bajo solicitud explícita del humano, evitando inyección implícita o filtración entre fases.
+## Purpose
+Connect, disconnect, or list external skills in phase-isolated manifests under `.unchained/wires/<phase>.yaml` only upon explicit human request, preventing implicit injection or cross-phase leakage.
 
-## Fases Cableables Permitidas
-Únicamente las 4 fases cableables (`WIRABLE_SKILL_PHASES`) admiten manifiestos en `.unchained/wires/`:
+## Allowed Wirable Phases
+Only the 4 wirable phases (`WIRABLE_SKILL_PHASES`) accept manifests under `.unchained/wires/`:
 - `spec-explore` → `.unchained/wires/spec-explore.yaml`
 - `spec-propose` → `.unchained/wires/spec-propose.yaml`
 - `spec-apply` → `.unchained/wires/spec-apply.yaml`
 - `spec-verify` → `.unchained/wires/spec-verify.yaml`
 
-Cualquier otra fase (`spec-init`, `spec-interview`, `spec-roadmap`, `spec-reconcile`, `spec-archive`, `spec-migrate-speckit`, `spec-wire`) es **no cableable** y debe rechazarse en modo *fail-closed*.
+Any other phase (`spec-init`, `spec-interview`, `spec-roadmap`, `spec-reconcile`, `spec-archive`, `spec-migrate-speckit`, `spec-wire`) is **non-wirable** and must be rejected *fail-closed*.
 
-## Operaciones Soportadas
-1. **`wire <skill> --to <phase>` o `wire <skill> --to all`:**
-   - Para una sola fase, edita únicamente `.unchained/wires/<phase>.yaml`.
-   - Para `--to all`, actualiza explícitamente los 4 archivos `.unchained/wires/<phase>.yaml` (nunca escribas comodines `*`).
-   - Verifica que `<skill>` exista en `.unchained/skills-registry.yaml` y que su `SKILL.md` local exista antes de cablear; si falta en el registro, agrégalo primero con su `source` local.
-   - Operación idempotente ante `(skill, phase)` duplicado: actualiza sus señales opcionales (`paths`, `tags`, `keywords`) o no realiza cambios sin duplicar la entrada.
+## Supported Operations
+1. **`wire <skill> --to <phase>` or `wire <skill> --to all`:**
+   - For a single phase, edit only `.unchained/wires/<phase>.yaml`.
+   - For `--to all`, explicitly update all 4 `.unchained/wires/<phase>.yaml` files (never write wildcards `*`).
+   - Verify that `<skill>` exists in `.unchained/skills-registry.yaml` and that its local `SKILL.md` exists before wiring; if missing from the registry, add it first with its local `source`.
+   - Idempotent on duplicate `(skill, phase)`: update optional signals (`paths`, `tags`, `keywords`) or leave unchanged without duplicating the entry.
 2. **`unwire <skill> --from <phase|all>`:**
-   - Elimina la entrada `<skill>` del manifiesto objetivo `.unchained/wires/<phase>.yaml` (o de los 4 archivos si `--from all`).
+   - Remove the `<skill>` entry from the target manifest `.unchained/wires/<phase>.yaml` (or all 4 files if `--from all`).
 3. **`list`:**
-   - Inspecciona los 4 archivos `.unchained/wires/<phase>.yaml` y presenta un resumen de los cables activos por fase (y sus señales opcionales).
+   - Inspect all 4 `.unchained/wires/<phase>.yaml` files and present a summary of active wires per phase (and their optional signals).
 
-## Verificación Obligatoria Post-Mutación
-Tras cualquier operación `wire` o `unwire`, ejecuta siempre:
+## Mandatory Post-Mutation Verification
+After any `wire` or `unwire` operation, always run:
 1. `unchained sync --update-lock`
-2. `unchained resolve-skills --phase <target> --format json` (para cada fase modificada)
+2. `unchained resolve-skills --phase <target> --format json` (for each modified phase)
 
-## Cierre con Handoff Recomendado (LLM en Bloque `text`)
-- Presenta un único bloque `text` copiable (` ```text `) cuyo formato es:
-  - **Línea 1:** comando `/spec-...` sin comillas ni backticks (por ejemplo `/spec-explore <slug>` o `/spec-propose <change-id>`) o `## Next Recommended Steps`.
-  - **Cuerpo:** `Progress`, `Key Artifacts/Decisions` y `Next Goal`.
-- Esta *skill* emite un *handoff* LLM recomendado; no delega el cierre a automatización externa de *handoff*.
+## Closing Recommended Handoff (LLM in `text` Block)
+- Present a single copyable `text` block (`` ```text ``) formatted as:
+  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-explore <slug>` or `/spec-propose <change-id>`) or `## Next Recommended Steps`.
+  - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
+- This skill emits a recommended LLM handoff; it does not delegate closing to external handoff automation.
 
 ## Guardrails
-- **Bloqueo activo (`apply-lock`):** Si `.unchained/.apply-lock.json` existe y está activo, **aborta inmediatamente** cualquier mutación (`wire` o `unwire`) sin tocar archivos.
-- **Rechazo *fail-closed*:** Rechaza fases no cableables, archivos `SKILL.md` locales inexistentes y auto-cableado (`skill === phase`).
-- **Sin comodines ni fuentes remotas:** Nunca escribas `*` en `.unchained/wires/` ni descargues skills desde URLs remotas.
-- **Precedencia de invariantes duras:** `.unchained/invariants.yaml` y `.unchained/.apply-lock.json` prevalecen siempre sobre cualquier skill cableada.
+- **Active lock (`apply-lock`):** If `.unchained/.apply-lock.json` exists and is active, **abort immediately** any mutation (`wire` or `unwire`) without touching files.
+- **Fail-closed rejection:** Reject non-wirable phases, missing local `SKILL.md` files, and self-wiring (`skill === phase`).
+- **No wildcards or remote sources:** Never write `*` in `.unchained/wires/` or download skills from remote URLs.
+- **Hard invariant precedence:** `.unchained/invariants.yaml` and `.unchained/.apply-lock.json` always prevail over any wired skill.
+- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

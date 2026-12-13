@@ -251,9 +251,16 @@ skills: []
   it('stays compatible with the existing repository skills-registry.yaml', () => {
     const res = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], process.cwd());
     expect(res.status).toBe(0);
-    const parsed = JSON.parse(res.stdout) as { ok: boolean; skills: unknown[] };
+    const parsed = JSON.parse(res.stdout) as {
+      ok: boolean;
+      skills: Array<{ name: string; compiled_path: string }>;
+    };
     expect(parsed.ok).toBe(true);
-    expect(parsed.skills).toEqual([]);
+    expect(Array.isArray(parsed.skills)).toBe(true);
+    expect(parsed.skills.some((s) => s.name === 'codemode-graphify')).toBe(true);
+    for (const skill of parsed.skills) {
+      expect(fs.existsSync(path.join(process.cwd(), skill.compiled_path))).toBe(true);
+    }
   });
 
   it('loads isolated .unchained/wires/<phase>.yaml and exits 2 on self-wiring manifest', () => {

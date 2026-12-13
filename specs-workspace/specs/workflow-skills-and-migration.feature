@@ -60,6 +60,21 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then exige prueba de regresión con "unchained check-invariants" antes de confirmar con "needs-spec-reconcile"
       And aborta con fallo cerrado ante bloqueo activo emitiendo handoff hacia "spec-reconcile"
 
+    @sc-lang-04
+    Scenario: Directiva de idioma de usuario en las doce skills compiladas en inglés
+      Given las doce skills de flujo compiladas en ".agents/skills/"
+      When se audita el contrato de idioma en cada skill compilada
+      Then todas las skills están redactadas en inglés
+      And cada skill exige responder en el idioma del usuario
+      And "spec-init" define "project.user_language" sin recomendar nunca cambiar las keywords Gherkin
+
+    @sc-lang-05
+    Scenario: Documentación activa en inglés con copias espejo en español
+      Given los cinco documentos principales del repositorio traducidos al inglés
+      When se verifica la estructura de espejo bajo "docs/spanish/"
+      Then cada documento activo cuenta con su copia en español
+      And ambos idiomas mantienen enlaces mutuos relativos
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

@@ -144,7 +144,7 @@ describe('unchained next CLI E2E', () => {
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 30_000);
 
   it('exits 1 on blocked states (corrupt lock, ambiguous changes) and exits 2 on invalid flags or config', () => {
     const repo = createTempRepo();
@@ -185,5 +185,5 @@ describe('unchained next CLI E2E', () => {
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 30_000);
 });

@@ -37,3 +37,4 @@
 - [x] spec-hotfix-reconcile (archived 2026-12-11)
 - [x] interactive-init-installer (archived 2026-12-11)
 - [x] live-llm-eval-runner (archived 2026-12-11)
+- [x] english-docs-skills-and-user-language (archived 2026-12-13)

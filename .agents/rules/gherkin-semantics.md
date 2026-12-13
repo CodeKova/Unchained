@@ -1,14 +1,14 @@
 ---
 trigger: glob
 globs: "**/*.feature, specs-workspace/changes/**/*.md"
-description: "Reglas semánticas BDD (Capa 2, <80 líneas) aplicadas al redactar o revisar escenarios Gherkin y especificaciones."
+description: "BDD semantic rules (Layer 2, <80 lines) applied when authoring or reviewing Gherkin scenarios and specifications."
 ---
-# Reglas Semánticas BDD (Capa 2)
+# BDD Semantic Rules (Layer 2)
 
-- **Declarativo sobre imperativo:** describe estado y regla de negocio, nunca clics, selectores CSS/XPath ni sentencias SQL.
-- **Un comportamiento por escenario:** si necesitas más de un `When`, divide en escenarios separados.
-- **Precondiciones `Given`:** asume preparación vía API, CLI o *fixtures*, nunca navegando la UI.
-- **Resultados `Then` observables:** toda verificación debe expresar un cambio verificable en salida, estado o código de retorno.
-- **Datos realistas:** evita placeholders vacíos (`foo`, `bar`, `test123`); usa nombres y valores del dominio.
-- **Reutilización de pasos:** antes de inventar un paso nuevo, revisa el vocabulario existente (`unchained steps`) para evitar paráfrasis duplicadas.
-- **Regla segura `Background + Rule`:** jamás coloques `Background` a nivel de `Feature` si el archivo contiene bloques `Rule`.
+- **Declarative over imperative:** describe state and business rules, never clicks, CSS/XPath selectors, or SQL statements.
+- **One behavior per scenario:** if you need more than one `When`, split into separate scenarios.
+- **`Given` preconditions:** assume setup via API, CLI, or fixtures, never by navigating the UI.
+- **Observable `Then` outcomes:** every verification must express a verifiable change in output, state, or return code.
+- **Realistic data:** avoid empty placeholders (`foo`, `bar`, `test123`); use domain names and values.
+- **Step reuse:** before inventing a new step, inspect the existing vocabulary (`unchained steps`) to avoid duplicate paraphrases.
+- **Safe `Background + Rule` rule:** never place a `Feature`-level `Background` if the file contains `Rule` blocks.

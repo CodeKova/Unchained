@@ -381,6 +381,13 @@ npx unchained --version
 npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--laya|--no-laya] [--laya-model <laya|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text|json]
 npx unchained status [--format json]
 
+# Sidecar local opcional de Laya (opt-in, solo loopback 127.0.0.1)
+npx unchained laya setup [--venv <path>] [--model <laya|laya-multilingual>] [--laya-version <ver>] [--skip-model-download] [--force] [--format text|json]
+npx unchained laya start [--daemon] [--port <port>] [--format text|json]
+npx unchained laya stop [--format text|json]
+npx unchained laya status [--format text|json]
+npx unchained laya doctor [--format text|json]
+
 # Linter Gherkin de 0 tokens y catálogo de pasos
 npx unchained lint [path] [--corpus] [--format json]
 npx unchained steps [path] [--unused] [--format json]

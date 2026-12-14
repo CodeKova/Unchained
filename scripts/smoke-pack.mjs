@@ -145,6 +145,18 @@ function main() {
       'Tarball missing skills/ artifacts',
     );
     assert(
+      packedPaths.includes('scripts/laya-sidecar.sh'),
+      'Tarball missing scripts/laya-sidecar.sh',
+    );
+    assert(
+      packedPaths.includes('scripts/laya-sidecar.ps1'),
+      'Tarball missing scripts/laya-sidecar.ps1',
+    );
+    assert(
+      !packedPaths.includes('scripts/smoke-pack.mjs'),
+      'Tarball leaked scripts/smoke-pack.mjs',
+    );
+    assert(
       !packedPaths.some((p) => p.startsWith('dist/evals/')),
       'Tarball leaked dist/evals/ artifacts',
     );
@@ -162,6 +174,21 @@ function main() {
     const installedPkgDir = path.join(sandboxDir, 'node_modules', ...expectedName.split('/'));
     const installedBinBuffer = fs.readFileSync(path.join(installedPkgDir, 'bin', 'unchained.js'));
     assert(!installedBinBuffer.includes(13), 'Installed bin/unchained.js contains CRLF (\\r)');
+    const installedLayaShBuffer = fs.readFileSync(
+      path.join(installedPkgDir, 'scripts', 'laya-sidecar.sh'),
+    );
+    assert(
+      !installedLayaShBuffer.includes(13),
+      'Installed scripts/laya-sidecar.sh contains CRLF (\\r)',
+    );
+    assert(
+      fs.existsSync(path.join(installedPkgDir, 'scripts', 'laya-sidecar.ps1')),
+      'Installed package missing scripts/laya-sidecar.ps1',
+    );
+    assert(
+      !fs.existsSync(path.join(installedPkgDir, 'scripts', 'smoke-pack.mjs')),
+      'Installed package leaked scripts/smoke-pack.mjs',
+    );
     assert(
       !fs.existsSync(path.join(installedPkgDir, 'dist', 'evals')),
       'Installed package contains dist/evals/',
@@ -236,6 +263,18 @@ function main() {
     assert(
       lintJson.errorCount === 0,
       `Expected lint errorCount === 0, got ${String(lintJson.errorCount)}`,
+    );
+
+    const layaStatusJson = JSON.parse(
+      runInstalledBin(sandboxDir, ['laya', 'status', '--format', 'json']),
+    );
+    assert(
+      typeof layaStatusJson.installed === 'boolean' && typeof layaStatusJson.running === 'boolean',
+      'Expected laya status --format json to expose boolean installed and running fields',
+    );
+    assert(
+      ['running', 'stale', 'missing'].includes(layaStatusJson.pidState),
+      `Unexpected laya status pidState: ${String(layaStatusJson.pidState)}`,
     );
 
     console.log(

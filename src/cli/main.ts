@@ -50,6 +50,12 @@ import {
   isInteractiveTerminal,
   runInitPrompts,
 } from './init-prompt.js';
+import {
+  getLayaSidecarStatus,
+  runLayaDoctor,
+  runLayaSidecarAction,
+} from '../integrations/laya/index.js';
+import type { LayaSidecarActionOptions } from '../integrations/laya/index.js';
 
 function collectFeatureFiles(targetPath: string): string[] {
   const stat = fs.statSync(targetPath);
@@ -92,6 +98,12 @@ interface ParsedFlags {
   noLaya: boolean;
   layaModel?: string;
   layaUrl?: string;
+  venv?: string;
+  model?: string;
+  layaVersion?: string;
+  skipModelDownload: boolean;
+  daemon: boolean;
+  port?: string;
   agents: string[];
   script?: string;
   platform?: 'win32' | 'linux' | 'darwin';
@@ -147,6 +159,12 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let noLaya = false;
   let layaModel: string | undefined;
   let layaUrl: string | undefined;
+  let venv: string | undefined;
+  let model: string | undefined;
+  let layaVersion: string | undefined;
+  let skipModelDownload = false;
+  let daemon = false;
+  let port: string | undefined;
   const agents: string[] = [];
   let script: string | undefined;
   let platform: 'win32' | 'linux' | 'darwin' | undefined;
@@ -177,6 +195,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     withExample,
     laya,
     noLaya,
+    skipModelDownload,
+    daemon,
     agents,
     files,
     tags,
@@ -225,6 +245,38 @@ function parseFlags(args: readonly string[]): ParsedFlags {
         return fail(parsed.error ?? 'Missing value for --laya-url');
       }
       layaUrl = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--venv' || arg.startsWith('--venv=')) {
+      const parsed = readFlagValue(args, i, '--venv');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --venv');
+      }
+      venv = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--model' || arg.startsWith('--model=')) {
+      const parsed = readFlagValue(args, i, '--model');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --model');
+      }
+      model = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--laya-version' || arg.startsWith('--laya-version=')) {
+      const parsed = readFlagValue(args, i, '--laya-version');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --laya-version');
+      }
+      layaVersion = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--skip-model-download') {
+      skipModelDownload = true;
+    } else if (arg === '--daemon') {
+      daemon = true;
+    } else if (arg === '--port' || arg.startsWith('--port=')) {
+      const parsed = readFlagValue(args, i, '--port');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --port');
+      }
+      port = parsed.value;
       i = parsed.nextIndex;
     } else if (arg === '--agent' || arg.startsWith('--agent=') || arg === '--ai' || arg.startsWith('--ai=')) {
       const flagName = arg.startsWith('--ai') ? '--ai' : '--agent';
@@ -431,6 +483,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     withExample,
     laya,
     noLaya,
+    skipModelDownload,
+    daemon,
     agents,
     files,
     tags,
@@ -439,6 +493,10 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   };
   if (layaModel !== undefined) result.layaModel = layaModel;
   if (layaUrl !== undefined) result.layaUrl = layaUrl;
+  if (venv !== undefined) result.venv = venv;
+  if (model !== undefined) result.model = model;
+  if (layaVersion !== undefined) result.layaVersion = layaVersion;
+  if (port !== undefined) result.port = port;
   if (script !== undefined) result.script = script;
   if (platform !== undefined) result.platform = platform;
   if (baseRef !== undefined) result.baseRef = baseRef;
@@ -470,6 +528,7 @@ function printHelp(): void {
     '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
     '  unchained next [--change <id>] [--base <ref>] [--format text|json]',
     '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
+    '  unchained laya <setup|start|stop|status|doctor> [--venv <path>] [--model <name>] [--laya-version <ver>] [--skip-model-download] [--force] [--daemon] [--port <port>] [--format text|json]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -1313,6 +1372,127 @@ function handleResolveSkills(parsed: ParsedFlags): number {
   }
 }
 
+async function handleLaya(parsed: ParsedFlags): Promise<number> {
+  const subcommand = parsed.positional[0];
+  const emitError = (code: string, message: string): number => {
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ ok: false, code, error: message }, null, 2)}\n`);
+    } else {
+      process.stderr.write(`Error (${code}): ${message}\n`);
+    }
+    return 2;
+  };
+
+  if (!subcommand) {
+    return emitError(
+      'MISSING_SUBCOMMAND',
+      'Missing laya subcommand. Expected one of: setup, start, stop, status, doctor.',
+    );
+  }
+
+  let parsedPort: number | undefined;
+  if (parsed.port !== undefined) {
+    if (!/^\d+$/.test(parsed.port)) {
+      return emitError(
+        'INVALID_PORT',
+        `Invalid --port value "${parsed.port}". Expected an integer between 1 and 65535.`,
+      );
+    }
+    const num = Number.parseInt(parsed.port, 10);
+    if (num < 1 || num > 65535) {
+      return emitError(
+        'INVALID_PORT',
+        `Invalid --port value "${parsed.port}". Expected an integer between 1 and 65535.`,
+      );
+    }
+    parsedPort = num;
+  }
+
+  const cwd = process.cwd();
+
+  if (subcommand === 'status') {
+    const statusOpts: { cwd: string; port?: number; venvPath?: string } = { cwd };
+    if (parsedPort !== undefined) statusOpts.port = parsedPort;
+    if (parsed.venv !== undefined) statusOpts.venvPath = parsed.venv;
+    const status = await getLayaSidecarStatus(statusOpts);
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
+    } else {
+      process.stdout.write(
+        [
+          `Laya Sidecar Status:`,
+          `  enabled: ${String(status.enabled)}`,
+          `  installed: ${String(status.installed)}`,
+          `  running: ${String(status.running)}`,
+          `  endpoint: ${status.endpoint}`,
+          `  model: ${status.model}`,
+          `  venv: ${status.venvPath}`,
+          `  pid: ${status.pid !== null ? String(status.pid) : 'none'} (${status.pidState})`,
+        ].join('\n') + '\n',
+      );
+    }
+    return 0;
+  }
+
+  if (subcommand === 'doctor') {
+    const doctorOpts: { cwd: string; port?: number; venvPath?: string; model?: string } = { cwd };
+    if (parsedPort !== undefined) doctorOpts.port = parsedPort;
+    if (parsed.venv !== undefined) doctorOpts.venvPath = parsed.venv;
+    if (parsed.model !== undefined) doctorOpts.model = parsed.model;
+    const report = await runLayaDoctor(doctorOpts);
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    } else {
+      process.stdout.write(
+        `Laya Doctor (${String(report.summary.pass)} pass, ${String(report.summary.warn)} warn, ${String(report.summary.fail)} fail):\n`,
+      );
+      for (const check of report.checks) {
+        process.stdout.write(`  [${check.status.toUpperCase()}] ${check.id}: ${check.message}\n`);
+        if (check.remediation) {
+          process.stdout.write(`         -> ${check.remediation}\n`);
+        }
+      }
+    }
+    return 0;
+  }
+
+  if (subcommand === 'setup' || subcommand === 'start' || subcommand === 'stop') {
+    const actionOpts: LayaSidecarActionOptions = {
+      cwd,
+      skipModelDownload: parsed.skipModelDownload,
+      force: parsed.force,
+      daemon: parsed.daemon,
+    };
+    if (parsed.venv !== undefined) actionOpts.venvPath = parsed.venv;
+    if (parsed.model !== undefined) actionOpts.model = parsed.model;
+    if (parsed.layaVersion !== undefined) actionOpts.layaVersion = parsed.layaVersion;
+    if (parsedPort !== undefined) actionOpts.port = parsedPort;
+    if (parsed.script !== undefined) {
+      actionOpts.scriptType = parseScriptType(parsed.script);
+    }
+
+    const res = runLayaSidecarAction(subcommand, actionOpts);
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+    } else {
+      for (const w of res.warnings) {
+        process.stderr.write(`[WARN] ${w}\n`);
+      }
+      if (res.stdout) process.stdout.write(res.stdout.endsWith('\n') ? res.stdout : `${res.stdout}\n`);
+      if (res.stderr) process.stderr.write(res.stderr.endsWith('\n') ? res.stderr : `${res.stderr}\n`);
+      if (!res.ok && res.error && !res.stderr.includes(res.error)) {
+        process.stderr.write(`Error (${res.code ?? 'SIDECAR_ERROR'}): ${res.error}\n`);
+      }
+    }
+    return res.exitCode;
+  }
+
+  return emitError(
+    'UNKNOWN_SUBCOMMAND',
+    `Unknown laya subcommand "${subcommand}". Expected one of: setup, start, stop, status, doctor.`,
+  );
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -1365,6 +1545,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleNext(parsed);
       case 'resolve-skills':
         return handleResolveSkills(parsed);
+      case 'laya':
+        return await handleLaya(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:

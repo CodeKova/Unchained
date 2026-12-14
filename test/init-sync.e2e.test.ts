@@ -41,7 +41,13 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
       files?: string[];
     };
-    expect(pkg.files).toEqual(['bin/', 'dist/', 'skills/']);
+    expect(pkg.files).toEqual([
+      'bin/',
+      'dist/',
+      'skills/',
+      'scripts/laya-sidecar.sh',
+      'scripts/laya-sidecar.ps1',
+    ]);
   });
 
   it('bootstraps 11 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', () => {

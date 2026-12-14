@@ -468,4 +468,47 @@ describe('unchained CLI E2E', () => {
       fs.rmSync(badDir, { recursive: true, force: true });
     }
   });
+
+  it('unchained laya status/doctor return exit 0 with structured JSON and fail-closed on invalid subcommand/port', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-laya-cli-'));
+    try {
+      const statusRes = runBin(['laya', 'status', '--format', 'json'], tmpDir);
+      expect(statusRes.status).toBe(0);
+      const statusJson = JSON.parse(statusRes.stdout) as {
+        installed: boolean;
+        running: boolean;
+        pidState: string;
+        endpoint: string;
+      };
+      expect(typeof statusJson.installed).toBe('boolean');
+      expect(typeof statusJson.running).toBe('boolean');
+      expect(['running', 'stale', 'missing']).toContain(statusJson.pidState);
+      expect(statusJson.endpoint).toContain('127.0.0.1');
+
+      const doctorRes = runBin(['laya', 'doctor', '--format', 'json'], tmpDir);
+      expect(doctorRes.status).toBe(0);
+      const doctorJson = JSON.parse(doctorRes.stdout) as {
+        checks: Array<{ id: string; status: string }>;
+      };
+      const checkIds = doctorJson.checks.map((c) => c.id);
+      expect(checkIds).toContain('python');
+      expect(checkIds).toContain('disk_space');
+      expect(checkIds).toContain('env_permissions');
+      expect(checkIds).toContain('license');
+
+      const badSub = runBin(['laya', 'bogus', '--format', 'json'], tmpDir);
+      expect(badSub.status).toBe(2);
+      const badSubJson = JSON.parse(badSub.stdout) as { ok: boolean; code: string };
+      expect(badSubJson.ok).toBe(false);
+      expect(badSubJson.code).toBe('UNKNOWN_SUBCOMMAND');
+
+      const badPort = runBin(['laya', 'start', '--port', '70000', '--format', 'json'], tmpDir);
+      expect(badPort.status).toBe(2);
+      const badPortJson = JSON.parse(badPort.stdout) as { ok: boolean; code: string };
+      expect(badPortJson.ok).toBe(false);
+      expect(badPortJson.code).toBe('INVALID_PORT');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

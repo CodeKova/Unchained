@@ -6,6 +6,9 @@ dist-evals/
 coverage/
 *.tsbuildinfo
 .unchained/.apply-lock.json
+.unchained/laya.env
+.unchained/laya.pid
+.unchained/laya.log
 .DS_Store
 Thumbs.db
 graphify-out/

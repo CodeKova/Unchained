@@ -51,7 +51,66 @@ Flags CLI soportados (`src/evals/cli.ts`):
    - **Step budget**: llamadas a herramientas vs `step_budget.max_tool_calls`.
 3. Compara contra la línea base previa antes de promover cambios a `skills/` o `.unchained/project-guidelines.md`.
 
-## 3. Plantilla de Métricas DORA y Lean
+## 3. Calibración One-Shot de Laya y Benchmark de Entrenamiento en Vivo (GPU)
+
+`unchained` incluye un kit autónomo *one-shot* de calibración y entrenamiento (`pnpm laya:calibrate`) para el sidecar local opcional de Laya (`laya==0.6.0`), manteniendo todos los checkpoints pesados estrictamente fuera de Git y npm (`~/.unchained/laya-models/`).
+
+### Arquitectura del Pipeline y Dataset
+- **Minero de datasets (`scripts/laya-dataset-miner.mjs`):** mina propuestas archivadas + diffs de `specs-workspace/changes/archive/` (`risk_triage`, `soft_guidelines`), hasta 8 escenarios por archivo `.feature` de `specs-workspace/specs/` formateados como trazas de cumplimiento (`loop2_evals`), y los combina con el corpus bilingüe curado en `evals/datasets/laya-calibration-review.jsonl` (**285** muestras balanceadas ES/EN entre `risk_triage`, `soft_guidelines` y `loop2_evals`, incluyendo propuestas completas `Proposal + Delta` y casos frontera). Todos los splits (`train`, `calibration`, `holdout`) se particionan por `change_id` sin *leakage*, con redacción de secretos y topes UTF-8.
+- **Orquestador y worker Python (`scripts/laya-calibrate.mjs`, `scripts/laya-calibrate-worker.py`):**
+  - Convierte las filas JSONL de Unchained al formato nativo `{state, questions, expected}` de Laya 0.6.0 e invoca `laya.train.finetune(data, model_dir, output_dir, config=TrainConfig(...), device=...)`.
+  - Ajusta `abstention_thresholds` por caso de uso sobre el split `calibration` y evalúa el checkpoint recién entrenado directamente sobre `--holdout`.
+  - **Perfil adaptativo CPU vs. NVIDIA CUDA:**
+    - **GPU CUDA (`effective_device: "cuda"`):** `freeze_encoder=False`, `amp=True`, `max_len=512`, `encoder_lr=2.5e-5`, `head_lr=2e-4`, `label_smoothing=0.05`, `micro_batch=4`, `grad_accum=4`.
+    - **Respaldo CPU (`effective_device: "cpu"`):** `freeze_encoder=True`, `max_len=256`, `head_lr=3e-4`, `micro_batch=8`, `grad_accum=2`.
+
+### Activación de NVIDIA CUDA en `~/.unchained/laya-venv`
+Si dispones de una GPU NVIDIA y `torch.cuda.is_available()` devuelve `False` (wheel solo CPU instalado por defecto), instala la compilación CUDA dentro del venv aislado:
+```powershell
+node bin/unchained.js laya stop
+& "$env:USERPROFILE\.unchained\laya-venv\Scripts\python.exe" -m pip install --force-reinstall --no-deps torch --index-url https://download.pytorch.org/whl/cu128
+```
+
+### Benchmark Verificado en Vivo (NVIDIA GeForce RTX 3060 12 GB, `torch 2.11.0+cu128`, `laya 0.6.0`, 8 épocas, 5m 52s)
+Comando: `pnpm laya:calibrate --finetune --max-epochs 8 --timeout-s 600 --format json` (`train: 230`, `calibration: 109`, `holdout: 41`).
+
+#### Métricas Held-Out de Calibración (`laya.train.finetune`, `eval_items: 109`)
+| Métrica | Antes | Después | Delta |
+| :--- | ---: | ---: | ---: |
+| **Precisión (Accuracy)** | `51.4%` | **`86.2%`** | **`+34.9 pp`** |
+| **Loss** | `0.8729` | **`0.3850`** | **`-0.4879`** |
+| **ECE** | `0.2640` | **`0.0713`** | **`-0.1927`** |
+| **Brier** | `0.5999` | **`0.2341`** | **`-0.3658`** |
+| **Confianza Media** | `0.7603` | `0.7989` | `+0.0386` |
+| **Temperatura Calibrada (`choice`)** | `1.0000` | **`1.8359`** | — |
+
+#### Holdout Real Puro: Pre vs. Post (`41` muestras)
+| Caso de uso | Pre Decididos | Pre Precisión | Pre Abstención | Post Decididos | Post Precisión | Post Abstención |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`risk_triage`** (9) | `0/9` | `0.0%` | `100.0%` | **`6/9`** | **`100.0%`** (`6/6`) | `33.3%` |
+| **`loop2_evals`** (32) | `0/32` | `0.0%` | `100.0%` | **`32/32`** | **`100.0%`** (`32/32`) | **`0.0%`** |
+| **Total** (41) | **`0/41`** | **`0.0%`** | **`100.0%`** | **`38/41`** | **`100.0%`** (`38/38`) | **`7.3%`** |
+
+- **Decisión automática de la compuerta:** **`ACCEPT`** (`regressions: 0`, `netImprovement: +1.00`).
+- **Umbrales de abstención aprendidos:** `risk_triage: 0.80`, `soft_guidelines: 0.54`, `loop2_evals: 0.58`.
+
+#### Progresión en 4 Iteraciones
+| Iteración | `train` | Dispositivo | Precisión Global | `risk_triage` | `loop2_evals` | Abstención | Decisión |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1. Inicial (2 épocas, congelado) | `54` | `cpu` | `20.0%` | `40.0%` | `13.3%` | `20.0%` | `ITERATE` |
+| 2. Expandido (6 épocas, congelado) | `190` | `cuda` | `83.8%` | `40.0%` | `90.6%` | `9.8%` | `ITERATE` |
+| 3. Full GPU + formato Proposal (6 épocas) | `216` | `cuda` | `95.0%` | `75.0%` | `100.0%` | `2.4%` | `ITERATE` |
+| **4. Frontera + `label_smoothing=0.05` (8 épocas)** | **`230`** | **`cuda`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`7.3%`** | **`ACCEPT`** |
+
+### Promoción, Verificación y Activación del Cabezal Entrenado
+```bash
+node bin/unchained.js laya heads promote --from-report evals/results/laya-calibration/calibration-report.json --task risk_triage
+node bin/unchained.js laya heads verify
+node bin/unchained.js laya heads list
+node bin/unchained.js laya start --daemon
+```
+
+## 4. Plantilla de Métricas DORA y Lean
 
 Registrar mensualmente (nunca medir líneas de Markdown ni líneas de código generado):
 
@@ -65,7 +124,7 @@ Registrar mensualmente (nunca medir líneas de Markdown ni líneas de código ge
 | **`<24h` hotfix reconcile %** | % de commits Carril 0 (`needs-spec-reconcile`) reconciliados en `<24h` | `100%` | — |
 | **Duplicate BDD step rate** | % de pasos duplicados o casi duplicados reportados por `unchained lint --corpus` | `0%` | — |
 
-## 4. Checklist Mensual de Poda Lean (Monthly Lean Pruning)
+## 5. Checklist Mensual de Poda Lean (Monthly Lean Pruning)
 
 Ejecutar el primer día hábil de cada mes:
 

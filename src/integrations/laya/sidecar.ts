@@ -15,7 +15,13 @@ import {
   resolveLayaConfig,
 } from '../../core/index.js';
 import type { ResolvedLayaConfig, ScriptType } from '../../core/index.js';
+import {
+  loadLocalHeadsManifestSafe,
+  resolveLayaModelsDir,
+  type LayaCalibrationTask,
+} from './calibration-registry.js';
 import { createLayaClient } from './client.js';
+import { computeArtifactSha256, isPathConfinedToDir, MAX_ACTIVE_HEADS } from './heads.js';
 
 export const DEFAULT_LAYA_VERSION = '0.6.0';
 export const DEFAULT_LAYA_REVISION = 'reviewed';
@@ -53,6 +59,17 @@ export interface SidecarDependencies {
 
 export type LayaPidState = 'running' | 'stale' | 'missing';
 
+export interface LayaSidecarCalibratedHeadsSummary {
+  active: Array<{
+    name: string;
+    task: LayaCalibrationTask;
+    path: string;
+    existsOnDisk: boolean;
+  }>;
+  available: number;
+  warning?: string;
+}
+
 export interface LayaSidecarStatus {
   enabled: boolean;
   configured: boolean;
@@ -63,6 +80,7 @@ export interface LayaSidecarStatus {
   venvPath: string;
   pid: number | null;
   pidState: LayaPidState;
+  calibratedHeads: LayaSidecarCalibratedHeadsSummary;
   health: {
     status: 'ok' | 'unavailable';
     latencyMs?: number;
@@ -338,6 +356,30 @@ function readPidFile(pidPath: string): number | null {
   }
 }
 
+function buildCalibratedHeadsSummary(homeDir: string): LayaSidecarCalibratedHeadsSummary {
+  const modelsDir = resolveLayaModelsDir(homeDir);
+  const loaded = loadLocalHeadsManifestSafe({ homeDir });
+  if (loaded.manifest === null) {
+    return {
+      active: [],
+      available: 0,
+      ...(loaded.warning !== undefined ? { warning: loaded.warning } : {}),
+    };
+  }
+  const active = loaded.manifest.heads
+    .filter((h) => h.active)
+    .map((h) => ({
+      name: h.name,
+      task: h.task,
+      path: h.path,
+      existsOnDisk: isPathConfinedToDir(h.path, modelsDir) && fs.existsSync(h.path),
+    }));
+  return {
+    active,
+    available: loaded.manifest.heads.length,
+  };
+}
+
 export async function getLayaSidecarStatus(
   options: { cwd?: string; port?: number; venvPath?: string } = {},
   deps: SidecarDependencies = {},
@@ -354,6 +396,7 @@ export async function getLayaSidecarStatus(
   const installed = fs.existsSync(paths.layaServeBin);
   const pid = readPidFile(paths.pidPath);
   const pidState: LayaPidState = pid === null ? 'missing' : isAlive(pid) ? 'running' : 'stale';
+  const calibratedHeads = buildCalibratedHeadsSummary(homeDir);
 
   const probeConfig: ResolvedLayaConfig = {
     ...profileRes.laya,
@@ -375,6 +418,7 @@ export async function getLayaSidecarStatus(
       venvPath: paths.venvPath,
       pid,
       pidState,
+      calibratedHeads,
       health: {
         status: 'ok',
         latencyMs: healthRes.latencyMs,
@@ -392,6 +436,7 @@ export async function getLayaSidecarStatus(
     venvPath: paths.venvPath,
     pid,
     pidState,
+    calibratedHeads,
     health: {
       status: 'unavailable',
       reason: healthRes.reason,
@@ -654,6 +699,57 @@ export async function runLayaDoctor(
     });
   }
 
+  // 9. Calibrated local fitted heads registry (~/.unchained/laya-models/manifest.json)
+  const modelsDir = resolveLayaModelsDir(homeDir);
+  const localHeads = loadLocalHeadsManifestSafe({ homeDir });
+  if (!localHeads.exists) {
+    checks.push({
+      id: 'calibrated-heads',
+      status: 'pass',
+      message: 'No local fitted heads registered; using packaged calibrated-defaults.json.',
+    });
+  } else if (localHeads.manifest === null) {
+    checks.push({
+      id: 'calibrated-heads',
+      status: 'warn',
+      message: localHeads.warning ?? 'Local calibrated heads manifest is corrupt or invalid.',
+      remediation: 'Inspect or repair ~/.unchained/laya-models/manifest.json and run `unchained laya heads verify`.',
+    });
+  } else {
+    const issues: string[] = [];
+    for (const head of localHeads.manifest.heads) {
+      if (!isPathConfinedToDir(head.path, modelsDir)) {
+        issues.push(`${head.name} (path escapes laya-models)`);
+      } else if (!fs.existsSync(head.path)) {
+        issues.push(`${head.name} (missing on disk)`);
+      } else {
+        try {
+          const actualSha = computeArtifactSha256(head.path);
+          if (actualSha.toLowerCase() !== head.sha256.toLowerCase()) {
+            issues.push(`${head.name} (SHA-256 mismatch)`);
+          }
+        } catch {
+          issues.push(`${head.name} (unreadable)`);
+        }
+      }
+    }
+    if (issues.length > 0) {
+      checks.push({
+        id: 'calibrated-heads',
+        status: 'warn',
+        message: `Calibrated heads issues detected: ${issues.join(', ')}.`,
+        remediation: 'Run `unchained laya heads verify` or re-install affected fitted heads.',
+      });
+    } else {
+      const activeCount = localHeads.manifest.heads.filter((h) => h.active).length;
+      checks.push({
+        id: 'calibrated-heads',
+        status: 'pass',
+        message: `Local fitted heads verified (${String(activeCount)} active, ${String(localHeads.manifest.heads.length)} registered).`,
+      });
+    }
+  }
+
   const summary = {
     pass: checks.filter((c) => c.status === 'pass').length,
     warn: checks.filter((c) => c.status === 'warn').length,
@@ -794,6 +890,48 @@ export function runLayaSidecarAction(
     }
   }
 
+  const extraModelEntries: string[] = [];
+  if (baseEnv['LAYA_EXTRA_MODELS']?.trim()) {
+    for (const part of baseEnv['LAYA_EXTRA_MODELS'].split(',')) {
+      const trimmed = part.trim();
+      if (trimmed.length > 0) extraModelEntries.push(trimmed);
+    }
+  }
+
+  if (action === 'start') {
+    const modelsDir = resolveLayaModelsDir(homeDir);
+    const localHeads = loadLocalHeadsManifestSafe({ homeDir });
+    if (localHeads.warning !== undefined) {
+      warnings.push(localHeads.warning);
+    } else if (localHeads.manifest !== null) {
+      const seenTasks = new Set<string>();
+      let injected = 0;
+      for (const head of localHeads.manifest.heads) {
+        if (!head.active || seenTasks.has(head.task) || injected >= MAX_ACTIVE_HEADS) {
+          continue;
+        }
+        seenTasks.add(head.task);
+        if (!isPathConfinedToDir(head.path, modelsDir)) {
+          warnings.push(
+            `Skipping active fitted head "${head.name}" because its path escapes ~/.unchained/laya-models/.`,
+          );
+          continue;
+        }
+        if (!fs.existsSync(head.path)) {
+          warnings.push(
+            `Skipping active fitted head "${head.name}" because "${head.path}" does not exist on disk.`,
+          );
+          continue;
+        }
+        const entry = `${head.name}=${head.path}`;
+        if (!extraModelEntries.includes(entry)) {
+          extraModelEntries.push(entry);
+        }
+        injected += 1;
+      }
+    }
+  }
+
   const childEnv: NodeJS.ProcessEnv = {
     ...baseEnv,
     UNCHAINED_LAYA_VENV: paths.venvPath,
@@ -807,6 +945,7 @@ export function runLayaSidecarAction(
     LAYA_ENV_FILE: paths.envPath,
     LAYA_PID_FILE: paths.pidPath,
     LAYA_LOG_FILE: paths.logPath,
+    ...(extraModelEntries.length > 0 ? { LAYA_EXTRA_MODELS: extraModelEntries.join(',') } : {}),
   };
 
   const runnerCmd = scriptType === 'ps' ? 'powershell.exe' : 'bash';

@@ -262,6 +262,7 @@ export interface LayaRunMetadata {
   mode: EvalLayaMode;
   head?: string;
   minConfidence: number;
+  warning?: string;
 }
 
 export interface EvalRunReport {

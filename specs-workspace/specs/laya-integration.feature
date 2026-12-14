@@ -300,3 +300,51 @@ Feature: Fundación opt-in de integración local con Laya
       When el agente solicita calibración en vivo o valida la tubería con "--dry-run --format json"
       Then la ejecución en vivo aborta con código de salida 2 entregando diagnóstico estructurado accionable
       And la validación con "--dry-run" retorna código de salida cero sin abrir conexiones ni invocar Python real
+
+  Rule: El manifiesto calibrado distribuido, la precedencia y el escalado de temperatura operan con degradación limpia
+
+    @sc-laya-37
+    Scenario: Resolución determinista con precedencia entre flag CLI, perfil, cabezal local y defaults calibrados
+      Given un repositorio con "laya.enabled" activo junto a "calibrated-defaults.json" empaquetado
+      When se resuelve la configuración efectiva para "risk_triage" con distintas fuentes de sobrescritura
+      Then el orden de precedencia prioriza "--laya-head", perfil, registro local sobre defaults empaquetados
+      And los perfiles antiguos sin "laya.heads" mantienen retrocompatibilidad bajo "schema_version" en "2.0"
+
+    @sc-laya-38
+    Scenario: Escalado de temperatura determinista sobre probabilidades con respaldo ante respuesta sin distribución
+      Given una respuesta de "/v1/systemone" con temperatura calibrada mayor a uno en el cliente HTTP
+      When se aplica la calibración sobre una respuesta con "probabilities" junto a otra solo con "confidence"
+      Then el cliente reescala las probabilidades con temperatura antes de aplicar "min_confidence"
+      And la respuesta sin distribución degrada limpiamente a la confianza cruda sin fallar
+
+    @sc-laya-39
+    Scenario: Degradación limpia en runtime ante manifiesto local corrupto preservando aislamiento del núcleo
+      Given un archivo "~/.unchained/laya-models/manifest.json" con JSON corrupto durante una evaluación
+      When el desarrollador ejecuta "unchained triage --format json" junto con "pnpm check:arch"
+      Then el comando retorna código de salida cero
+      And el reporte emite una advertencia estructurada usando el modelo base con "src/core/" aislado
+
+  Rule: El registro local de fitted heads gestiona promoción, instalación verificada y autocarga en el sidecar
+
+    @sc-laya-40
+    Scenario: Promoción atómica con compuerta cuantitativa y autocarga acotada en LAYA_EXTRA_MODELS
+      Given un reporte "ACCEPT" de calibración que supera "0.80" de precisión con abstención menor a "0.35"
+      When el desarrollador ejecuta "unchained laya heads promote" antes de "unchained laya start --daemon"
+      Then el comando retorna código de salida cero
+      And escribe "~/.unchained/laya-models/manifest.json" de forma atómica con tope de tres cabezales activos
+      And "unchained laya start" inyecta únicamente los cabezales activos existentes en "LAYA_EXTRA_MODELS"
+
+    @sc-laya-41
+    Scenario: Instalación verificada por SHA-256 desde origen local o GitHub Releases y diagnóstico en doctor
+      Given un artefacto de cabezal con resumen "SHA-256" válido junto a un registro con un directorio faltante
+      When el desarrollador ejecuta "unchained laya heads install" seguido de "unchained laya doctor --format json"
+      Then el comando retorna código de salida cero
+      And registra el cabezal tras validar su "SHA-256" sin exigir red externa en pruebas deterministas
+      And "unchained laya doctor" reporta la entrada faltante omitida en disco sin abortar el arranque
+
+    @sc-laya-42
+    Scenario: Rechazo cerrado ante SHA-256 inválido, ruta externa, versión incompatible o compuerta rechazada
+      Given una solicitud de "unchained laya heads install" con hash incorrecto frente a un intento con "path traversal"
+      When el desarrollador invoca "unchained laya heads verify" sobre un artefacto alterado fuera de "laya-models"
+      Then la ejecución aborta con código de salida 2
+      And preserva el registro previo intacto sin empaquetar checkpoints pesados en Git ni en el tarball npm

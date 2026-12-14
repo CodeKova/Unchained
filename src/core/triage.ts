@@ -27,6 +27,7 @@ export const RiskTriageResultSchema = z
     latencyMs: z.number().nonnegative(),
     head: z.string().nullable(),
     skipReason: z.string().min(1).optional(),
+    warning: z.string().min(1).optional(),
   })
   .strict();
 

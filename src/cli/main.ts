@@ -56,8 +56,12 @@ import {
   evaluateRiskTriage,
   formatRiskTriageText,
   getLayaSidecarStatus,
+  installLayaHead,
+  listLayaHeads,
+  promoteLayaHead,
   runLayaDoctor,
   runLayaSidecarAction,
+  verifyLayaHeads,
   verifySoftGuidelines,
 } from '../integrations/laya/index.js';
 import type {
@@ -119,6 +123,15 @@ interface ParsedFlags {
   skipModelDownload: boolean;
   daemon: boolean;
   port?: string;
+  fromReport?: string;
+  task?: string;
+  minAccuracy?: string;
+  maxAbstention?: string;
+  name?: string;
+  from?: string;
+  url?: string;
+  sha256?: string;
+  activate: boolean;
   agents: string[];
   script?: string;
   platform?: 'win32' | 'linux' | 'darwin';
@@ -185,6 +198,15 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let skipModelDownload = false;
   let daemon = false;
   let port: string | undefined;
+  let fromReport: string | undefined;
+  let task: string | undefined;
+  let minAccuracy: string | undefined;
+  let maxAbstention: string | undefined;
+  let name: string | undefined;
+  let from: string | undefined;
+  let url: string | undefined;
+  let sha256: string | undefined;
+  let activate = false;
   const agents: string[] = [];
   let script: string | undefined;
   let platform: 'win32' | 'linux' | 'darwin' | undefined;
@@ -220,6 +242,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     resetHistory,
     skipModelDownload,
     daemon,
+    activate,
     agents,
     files,
     tags,
@@ -321,6 +344,64 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       }
       port = parsed.value;
       i = parsed.nextIndex;
+    } else if (arg === '--from-report' || arg.startsWith('--from-report=')) {
+      const parsed = readFlagValue(args, i, '--from-report');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --from-report');
+      }
+      fromReport = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--task' || arg.startsWith('--task=')) {
+      const parsed = readFlagValue(args, i, '--task');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --task');
+      }
+      task = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--min-accuracy' || arg.startsWith('--min-accuracy=')) {
+      const parsed = readFlagValue(args, i, '--min-accuracy');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --min-accuracy');
+      }
+      minAccuracy = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--max-abstention' || arg.startsWith('--max-abstention=')) {
+      const parsed = readFlagValue(args, i, '--max-abstention');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --max-abstention');
+      }
+      maxAbstention = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--name' || arg.startsWith('--name=')) {
+      const parsed = readFlagValue(args, i, '--name');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --name');
+      }
+      name = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--from' || arg.startsWith('--from=')) {
+      const parsed = readFlagValue(args, i, '--from');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --from');
+      }
+      from = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--url' || arg.startsWith('--url=')) {
+      const parsed = readFlagValue(args, i, '--url');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --url');
+      }
+      url = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--sha256' || arg.startsWith('--sha256=')) {
+      const parsed = readFlagValue(args, i, '--sha256');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --sha256');
+      }
+      sha256 = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--activate') {
+      activate = true;
     } else if (arg === '--agent' || arg.startsWith('--agent=') || arg === '--ai' || arg.startsWith('--ai=')) {
       const flagName = arg.startsWith('--ai') ? '--ai' : '--agent';
       const parsed = readFlagValue(args, i, flagName);
@@ -531,6 +612,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     resetHistory,
     skipModelDownload,
     daemon,
+    activate,
     agents,
     files,
     tags,
@@ -545,6 +627,14 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   if (model !== undefined) result.model = model;
   if (layaVersion !== undefined) result.layaVersion = layaVersion;
   if (port !== undefined) result.port = port;
+  if (fromReport !== undefined) result.fromReport = fromReport;
+  if (task !== undefined) result.task = task;
+  if (minAccuracy !== undefined) result.minAccuracy = minAccuracy;
+  if (maxAbstention !== undefined) result.maxAbstention = maxAbstention;
+  if (name !== undefined) result.name = name;
+  if (from !== undefined) result.from = from;
+  if (url !== undefined) result.url = url;
+  if (sha256 !== undefined) result.sha256 = sha256;
   if (script !== undefined) result.script = script;
   if (platform !== undefined) result.platform = platform;
   if (baseRef !== undefined) result.baseRef = baseRef;
@@ -1451,7 +1541,7 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
   if (!subcommand) {
     return emitError(
       'MISSING_SUBCOMMAND',
-      'Missing laya subcommand. Expected one of: setup, start, stop, status, doctor.',
+      'Missing laya subcommand. Expected one of: setup, start, stop, status, doctor, heads.',
     );
   }
 
@@ -1552,9 +1642,120 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
     return res.exitCode;
   }
 
+  if (subcommand === 'heads') {
+    const action = parsed.positional[1];
+    if (!action) {
+      return emitError(
+        'MISSING_HEADS_ACTION',
+        'Missing laya heads action. Expected one of: list, verify, promote, install.',
+      );
+    }
+
+    if (action === 'list') {
+      const res = listLayaHeads();
+      if (parsed.format === 'json') {
+        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+      } else {
+        process.stdout.write(`Laya Calibrated Heads (${res.manifestPath}):\n`);
+        if (res.warning) {
+          process.stderr.write(`[WARN] ${res.warning}\n`);
+        }
+        if (res.heads.length === 0) {
+          process.stdout.write('  (no local fitted heads registered; using packaged defaults)\n');
+        } else {
+          for (const h of res.heads) {
+            process.stdout.write(
+              `  - ${h.name} [${h.task}] active=${String(h.active)} exists=${String(h.existsOnDisk)} verified=${String(h.verified)}\n`,
+            );
+          }
+        }
+      }
+      return 0;
+    }
+
+    if (action === 'verify') {
+      const targetName = parsed.positional[2] ?? parsed.name;
+      const res = verifyLayaHeads(targetName !== undefined ? { name: targetName } : {});
+      if (parsed.format === 'json') {
+        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+      } else if (res.ok) {
+        process.stdout.write(`Verified ${String(res.verifiedCount)} Laya head(s) OK.\n`);
+      } else {
+        process.stderr.write(`Error (${res.code}): ${res.error}\n`);
+      }
+      return res.exitCode;
+    }
+
+    if (action === 'promote') {
+      if (!parsed.fromReport) {
+        return emitError('MISSING_FLAG', 'Missing required flag --from-report <path>.');
+      }
+      let minAccuracyNum: number | undefined;
+      if (parsed.minAccuracy !== undefined) {
+        minAccuracyNum = Number(parsed.minAccuracy);
+      }
+      let maxAbstentionNum: number | undefined;
+      if (parsed.maxAbstention !== undefined) {
+        maxAbstentionNum = Number(parsed.maxAbstention);
+      }
+      const res = promoteLayaHead({
+        fromReport: parsed.fromReport,
+        ...(parsed.task !== undefined ? { task: parsed.task } : {}),
+        ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+        ...(minAccuracyNum !== undefined ? { minAccuracy: minAccuracyNum } : {}),
+        ...(maxAbstentionNum !== undefined ? { maxAbstention: maxAbstentionNum } : {}),
+      });
+      if (parsed.format === 'json') {
+        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+      } else if (res.ok) {
+        process.stdout.write(
+          `Promoted head "${res.promoted.name}" (${res.promoted.task}) -> ${res.manifestPath} (active: ${String(res.activeCount)}).\n`,
+        );
+      } else {
+        process.stderr.write(`Error (${res.code}): ${res.error}\n`);
+      }
+      return res.exitCode;
+    }
+
+    if (action === 'install') {
+      if (!parsed.name) {
+        return emitError('MISSING_FLAG', 'Missing required flag --name <name>.');
+      }
+      if (!parsed.task) {
+        return emitError('MISSING_FLAG', 'Missing required flag --task <risk_triage|soft_guidelines|loop2_evals>.');
+      }
+      if (!parsed.sha256) {
+        return emitError('MISSING_FLAG', 'Missing required flag --sha256 <hex64>.');
+      }
+      const res = await installLayaHead({
+        name: parsed.name,
+        task: parsed.task,
+        sha256: parsed.sha256,
+        activate: parsed.activate,
+        ...(parsed.from !== undefined ? { from: parsed.from } : {}),
+        ...(parsed.url !== undefined ? { url: parsed.url } : {}),
+      });
+      if (parsed.format === 'json') {
+        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+      } else if (res.ok) {
+        process.stdout.write(
+          `Installed head "${res.installed.name}" (${res.installed.task}, active=${String(res.installed.active)}) -> ${res.manifestPath}.\n`,
+        );
+      } else {
+        process.stderr.write(`Error (${res.code}): ${res.error}\n`);
+      }
+      return res.exitCode;
+    }
+
+    return emitError(
+      'UNKNOWN_HEADS_ACTION',
+      `Unknown laya heads action "${action}". Expected one of: list, verify, promote, install.`,
+    );
+  }
+
   return emitError(
     'UNKNOWN_SUBCOMMAND',
-    `Unknown laya subcommand "${subcommand}". Expected one of: setup, start, stop, status, doctor.`,
+    `Unknown laya subcommand "${subcommand}". Expected one of: setup, start, stop, status, doctor, heads.`,
   );
 }
 

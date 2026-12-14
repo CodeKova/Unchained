@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "laya_version": "0.6.0",
+  "tasks": {
+    "risk_triage": {
+      "min_confidence": 0.75,
+      "temperature": 1.0,
+      "criteria": {
+        "tier-2": "Localized internal change with moderate scope and no public contract, security, or architectural impact.",
+        "tier-3": "Critical change affecting architecture, security, authentication, persistence, or public CLI/API contracts."
+      },
+      "recommended_head": null
+    },
+    "soft_guidelines": {
+      "min_confidence": 0.75,
+      "temperature": 1.0,
+      "criteria": {
+        "PASS": "The diff complies with the guideline or does not violate it.",
+        "WARN": "The diff clearly violates or contradicts the guideline."
+      },
+      "recommended_head": null
+    },
+    "loop2_evals": {
+      "min_confidence": 0.75,
+      "temperature": 1.0,
+      "criteria": {
+        "PASS": "The evidence and trace clearly satisfy the assertion.",
+        "FAIL": "The evidence and trace violate, omit, or contradict the assertion."
+      },
+      "recommended_head": null
+    }
+  }
+}

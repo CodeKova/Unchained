@@ -41,8 +41,8 @@
   },
   "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "build:evals": "node -e \"require('node:fs').rmSync('dist-evals',{recursive:true,force:true})\" && tsc -p tsconfig.evals.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/integrations/laya',{recursive:true});fs.copyFileSync('src/integrations/laya/calibrated-defaults.json','dist/integrations/laya/calibrated-defaults.json')\"",
+    "build:evals": "node -e \"require('node:fs').rmSync('dist-evals',{recursive:true,force:true})\" && tsc -p tsconfig.evals.json && node -e \"const fs=require('node:fs');fs.mkdirSync('dist-evals/integrations/laya',{recursive:true});fs.copyFileSync('src/integrations/laya/calibrated-defaults.json','dist-evals/integrations/laya/calibrated-defaults.json')\"",
     "lint": "tsc --noEmit && eslint .",
     "test": "vitest run",
     "test:pack": "node scripts/smoke-pack.mjs",

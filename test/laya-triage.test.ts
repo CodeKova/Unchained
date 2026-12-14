@@ -237,4 +237,42 @@ describe('evaluateRiskTriage (Laya consultative classifier)', () => {
     expect(detTier3.route).toBe('tier-3');
     expect(stub.requests).toHaveLength(0);
   });
+
+  it('degrades cleanly with a structured warning when ~/.unchained/laya-models/manifest.json is corrupt', async () => {
+    const stub = await startStubServer(async () => ({
+      json: {
+        answers: {
+          choice: {
+            type: 'choice',
+            choice: 'tier-2',
+            answer_confidence: 0.9,
+            probabilities: { 'tier-2': 0.9, 'tier-3': 0.1 },
+          },
+        },
+      },
+    }));
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-triage-corrupt-home-'));
+    tempDirs.push(fakeHome);
+    const modelsDir = path.join(fakeHome, '.unchained', 'laya-models');
+    fs.mkdirSync(modelsDir, { recursive: true });
+    fs.writeFileSync(path.join(modelsDir, 'manifest.json'), '{broken-json', 'utf8');
+
+    const repo = createTempRepo(`laya:
+  enabled: true
+  endpoint: "${stub.url}"
+  features:
+    risk_triage: true
+`);
+
+    const result = await evaluateRiskTriage({
+      cwd: repo,
+      description: 'Refactor internal helper module',
+      files: ['src/a.ts', 'src/b.ts', 'src/c.ts'],
+      homeDir: fakeHome,
+    });
+
+    expect(result.decisionSource).toBe('laya');
+    expect(result.route).toBe('tier-2');
+    expect(result.warning).toContain('Corrupt local Laya heads manifest');
+  });
 });

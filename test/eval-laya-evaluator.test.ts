@@ -44,6 +44,7 @@ function makeConfig(overrides: Partial<ResolvedLayaConfig> = {}): ResolvedLayaCo
     min_confidence: 0.75,
     timeout_ms: 2000,
     venv_path: '~/.unchained/laya-venv',
+    use_calibrated_defaults: true,
     features: { loop2_evals: true, soft_guidelines: true, risk_triage: true },
     ...overrides,
   };

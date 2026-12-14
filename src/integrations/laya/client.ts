@@ -37,14 +37,76 @@ export interface LayaClient {
 
 const DISABLED_REASON = 'Laya integration is disabled in project configuration.';
 
+export function applyTemperatureScaling(
+  scores: Record<string, number>,
+  temperature: number,
+): { label: string; confidence: number; scores: Record<string, number> } | null {
+  if (!Number.isFinite(temperature) || temperature <= 0) {
+    return null;
+  }
+  const entries = Object.entries(scores).filter(
+    ([, p]) => Number.isFinite(p) && p >= 0,
+  );
+  if (entries.length === 0) {
+    return null;
+  }
+
+  const invTemp = 1 / temperature;
+  const powered: Array<[string, number]> = entries.map(([label, p]) => [
+    label,
+    p > 0 ? Math.pow(p, invTemp) : 0,
+  ]);
+  const total = powered.reduce((acc, [, v]) => acc + v, 0);
+  if (!Number.isFinite(total) || total <= 0) {
+    return null;
+  }
+
+  const rescaled: Record<string, number> = {};
+  let bestLabel = powered[0]?.[0] ?? '';
+  let bestProb = -1;
+  for (const [label, v] of powered) {
+    const prob = v / total;
+    rescaled[label] = prob;
+    if (prob > bestProb) {
+      bestProb = prob;
+      bestLabel = label;
+    }
+  }
+
+  return {
+    label: bestLabel,
+    confidence: bestProb,
+    scores: rescaled,
+  };
+}
+
 function calibrate(
   response: LayaChoiceResponse,
   minConfidence: number,
+  temperature?: number,
 ): LayaChoiceClassification {
-  const calibrated = applyConfidenceAbstention(response.label, response.confidence, minConfidence);
-  const data: LayaChoiceClassification = { label: response.label, ...calibrated };
-  if (response.scores !== undefined) {
-    data.scores = response.scores;
+  let effectiveLabel = response.label;
+  let effectiveConfidence = response.confidence;
+  let effectiveScores = response.scores;
+
+  if (
+    temperature !== undefined &&
+    temperature > 0 &&
+    response.scores !== undefined &&
+    Object.keys(response.scores).length > 0
+  ) {
+    const scaled = applyTemperatureScaling(response.scores, temperature);
+    if (scaled !== null) {
+      effectiveLabel = scaled.label;
+      effectiveConfidence = scaled.confidence;
+      effectiveScores = scaled.scores;
+    }
+  }
+
+  const calibrated = applyConfidenceAbstention(effectiveLabel, effectiveConfidence, minConfidence);
+  const data: LayaChoiceClassification = { label: effectiveLabel, ...calibrated };
+  if (effectiveScores !== undefined) {
+    data.scores = effectiveScores;
   }
   return data;
 }
@@ -280,7 +342,7 @@ export function createLayaClient(
 
       return {
         status: 'ok',
-        data: calibrate(normalized, config.min_confidence),
+        data: calibrate(normalized, config.min_confidence, validRequest.data.temperature),
         latencyMs: res.latencyMs,
       };
     },
@@ -349,7 +411,7 @@ export function createLayaClient(
             code: 'INVALID_RESPONSE',
           };
         }
-        data[name] = calibrate(normalized, config.min_confidence);
+        data[name] = calibrate(normalized, config.min_confidence, validRequest.data.temperature);
       }
 
       return { status: 'ok', data, latencyMs: res.latencyMs };

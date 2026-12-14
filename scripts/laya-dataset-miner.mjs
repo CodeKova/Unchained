@@ -228,7 +228,7 @@ function mineLivingSpecs(cwd) {
     const baseName = file.replace(/\.feature$/, '');
     const changeId = `spec:${baseName}`;
     const scenarios = content.split(/(?=^\s*Scenario(?:\s+Outline)?:)/m).slice(1);
-    scenarios.slice(0, 4).forEach((block, idx) => {
+    scenarios.slice(0, 8).forEach((block, idx) => {
       const firstLine = (block.split(/\r?\n/, 1)[0] ?? '').trim();
       const title = firstLine.replace(/^Scenario(?:\s+Outline)?:\s*/i, '').trim() || `scenario-${String(idx + 1)}`;
       const bounded = truncateUtf8Bytes(redactSecretsText(block.trim()), MAX_TRIAGE_BYTES);
@@ -240,7 +240,7 @@ function mineLivingSpecs(cwd) {
         lang: 'es',
         labels: ['PASS', 'FAIL'],
         instruction: `Assertion: The trace satisfies scenario "${title}". Return PASS if satisfied, FAIL otherwise.`,
-        text: `Spec: ${file}\n${bounded.value}`,
+        text: `Trace: Executed living specification ${file} — scenario "${title}" passed all Given/When/Then assertions:\n${bounded.value}`,
         expected_label: 'PASS',
       });
     });

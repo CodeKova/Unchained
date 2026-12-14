@@ -215,4 +215,89 @@ describe('integrations/laya runLayaSidecarAction', () => {
       expect(content).toContain('cpu');
     }
   });
+
+  it('injects only active existing heads into LAYA_EXTRA_MODELS on start, warns on missing dirs, and reports in status/doctor', async () => {
+    const repoDir = makeTempDir('unchained-sidecar-heads-repo-');
+    const homeDir = makeTempDir('unchained-sidecar-heads-home-');
+    fs.mkdirSync(path.join(repoDir, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'scripts', 'laya-sidecar.sh'), '#!/usr/bin/env bash\n', 'utf8');
+
+    const modelsDir = path.join(homeDir, '.unchained', 'laya-models');
+    const existingHead = path.join(modelsDir, 'triage-v1');
+    const missingHead = path.join(modelsDir, 'guidelines-missing');
+    fs.mkdirSync(existingHead, { recursive: true });
+    fs.writeFileSync(path.join(existingHead, 'head.json'), '{"v":1}', 'utf8');
+
+    fs.writeFileSync(
+      path.join(modelsDir, 'manifest.json'),
+      JSON.stringify({
+        schema_version: '1.0',
+        laya_version: '0.6.0',
+        heads: [
+          {
+            name: 'triage-v1',
+            task: 'risk_triage',
+            path: existingHead,
+            sha256: 'a'.repeat(64),
+            laya_version: '0.6.0',
+            active: true,
+            source: 'local',
+            updated_at: '2026-12-14T00:00:00.000Z',
+          },
+          {
+            name: 'guidelines-missing',
+            task: 'soft_guidelines',
+            path: missingHead,
+            sha256: 'b'.repeat(64),
+            laya_version: '0.6.0',
+            active: true,
+            source: 'local',
+            updated_at: '2026-12-14T00:00:00.000Z',
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const calls: Array<{ env?: NodeJS.ProcessEnv | undefined }> = [];
+    const runner: SidecarCommandRunner = (_cmd, _args, opts) => {
+      calls.push({ env: opts?.env });
+      return { exitCode: 0, stdout: 'started', stderr: '' };
+    };
+
+    const startRes = runLayaSidecarAction(
+      'start',
+      { cwd: repoDir, scriptType: 'sh', daemon: true },
+      { homeDir, platform: 'linux', runCommand: runner, env: {} },
+    );
+    expect(startRes.ok).toBe(true);
+    expect(calls[0]?.env?.['LAYA_EXTRA_MODELS']).toBe(`triage-v1=${existingHead}`);
+    expect(startRes.warnings.some((w) => w.includes('guidelines-missing'))).toBe(true);
+
+    const status = await getLayaSidecarStatus(
+      { cwd: repoDir },
+      {
+        homeDir,
+        platform: 'linux',
+        fetchImpl: async () => new Response(JSON.stringify({ status: 'ok' }), { status: 200 }),
+      },
+    );
+    expect(status.calibratedHeads.available).toBe(2);
+    expect(status.calibratedHeads.active).toHaveLength(2);
+    expect(status.calibratedHeads.active.find((h) => h.name === 'triage-v1')?.existsOnDisk).toBe(true);
+    expect(status.calibratedHeads.active.find((h) => h.name === 'guidelines-missing')?.existsOnDisk).toBe(false);
+
+    const doctor = await runLayaDoctor(
+      { cwd: repoDir },
+      {
+        homeDir,
+        platform: 'linux',
+        runCommand: () => ({ exitCode: 0, stdout: 'Python 3.12.2', stderr: '' }),
+        fetchImpl: async () => new Response(JSON.stringify({ status: 'ok' }), { status: 200 }),
+      },
+    );
+    const headsCheck = doctor.checks.find((c) => c.id === 'calibrated-heads');
+    expect(headsCheck?.status).toBe('warn');
+    expect(headsCheck?.message).toContain('guidelines-missing');
+  });
 });

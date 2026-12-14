@@ -76,9 +76,12 @@ Unchained/
 │       └── tamper-check.ts              # Anti-tamper gate (lock + git diff + TS/JS AST)
 │   ├── integrations/
 │   │   └── laya/                        # Opt-in loopback HTTP client & contracts (fetch Node >=22, 0 extra deps)
-│   │       ├── contracts.ts             # Zod schemas (optional semantic criteria), LayaClientResult<T>, applyConfidenceAbstention
-│   │       ├── client.ts                # createLayaClient() (/v1/systemone, head->model, AbortSignal.timeout & clean degradation)
-│   │       └── index.ts                 # Public barrel for src/integrations/laya/ (paired with scripts/laya-{sidecar,dataset-miner,calibrate}.* for 2-layer CUDA auto-detection, LAYA_EXTRA_MODELS, and one-shot pnpm laya:calibrate)
+│   │       ├── contracts.ts             # Zod schemas (optional semantic criteria & temperature), LayaClientResult<T>, applyConfidenceAbstention
+│   │       ├── client.ts                # createLayaClient() (/v1/systemone, head->model, temperature scaling, AbortSignal.timeout & clean degradation)
+│   │       ├── calibrated-defaults.json # Packaged calibrated defaults (copied to dist/ & dist-evals/ on build, 0 heavy checkpoints)
+│   │       ├── calibration-registry.ts  # Zod validation + 4-level deterministic precedence (--laya-head > profile > local registry > packaged defaults)
+│   │       ├── heads.ts                 # Atomic ~/.unchained/laya-models/manifest.json, SHA-256 verification, promote/install fail-closed (exit 2)
+│   │       └── index.ts                 # Public barrel for src/integrations/laya/ (paired with scripts/laya-{sidecar,dataset-miner,calibrate}.* for 2-layer CUDA auto-detection, bounded LAYA_EXTRA_MODELS autoload, 285-sample bilingual calibration corpus, and verified GPU ACCEPT benchmark in evals/README.md)
 │   └── evals/                           # Internal Loop 2 on-demand runner (compiled to dist-evals/)
 │       ├── cli.ts                       # pnpm eval:agent CLI entry point
 │       ├── drivers.ts                   # mock | cli | http execution drivers

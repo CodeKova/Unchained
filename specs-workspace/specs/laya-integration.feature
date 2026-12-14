@@ -102,3 +102,53 @@ Feature: Fundación opt-in de integración local con Laya
       When se ejecuta el smoke test empaquetado con "unchained laya status --format json"
       Then el paquete incluye "scripts/laya-sidecar.sh" en LF junto con "scripts/laya-sidecar.ps1"
       And el tarball omite "scripts/smoke-pack.mjs" preservando la regla "no-core-to-integrations"
+
+  Rule: El evaluador Laya opera de forma opt-in con abstención calibrada, lotes noul y preflight fail-closed
+
+    @sc-laya-13
+    Scenario: Operación por defecto sin Laya y planificación en seco con evaluador Laya sin llamadas de red
+      Given un repositorio con "evals/agent-evals.yaml" junto al perfil ".unchained/project-profile.yaml" deshabilitado
+      When el desarrollador ejecuta "pnpm eval:agent --driver mock --task T1 --format json"
+      And planifica "pnpm eval:agent --dry-run --evaluator laya --format json"
+      Then el comando retorna código de salida cero
+      And el ejecutor por defecto completa sin abrir conexiones hacia Laya
+      And la planificación en seco reporta cero llamadas de red sin exigir servicio activo
+
+    @sc-laya-14
+    Scenario: Evaluación por lotes noul con cabezal calibrado, abstención fail-closed y degradación puntual
+      Given un servidor local de Laya autenticado con "LAYA_API_KEY" con umbral "min_confidence" en "0.75"
+      When el desarrollador ejecuta "pnpm eval:agent --driver mock --evaluator laya --laya-head evals-v1"
+      And una aserción recibe confianza "0.60" mientras otra sufre un corte de red puntual
+      Then el cliente envía lotes "noul" de hasta "32" propiedades con cabezal "evals-v1" junto a Bearer
+      And ambas aserciones emiten veredicto "ABSTAIN" marcando revisión humana con intento fallido sin excepciones
+
+    @sc-laya-15
+    Scenario: Rechazo cerrado ante flags contradictorios, Laya deshabilitado o preflight de salud fallido
+      Given una invocación de "pnpm eval:agent" con flags incompatibles o Laya inactivo
+      When el desarrollador combina "--evaluator laya --no-judge"
+      And solicita "--evaluator laya" con "laya.enabled" en falso
+      Then la ejecución aborta con código de salida 2
+      And reporta la remediación exacta sin ejecutar intentos de evaluación
+
+  Rule: Las trazas sanitizadas, la comparación estadística y los baselines detectan regresiones con aislamiento
+
+    @sc-laya-16
+    Scenario: Persistencia de trazas sanitizadas y re-evaluación offline desde JSON o JSONL
+      Given una corrida ejecutada con "--save-results" cuya salida contiene "Bearer secret-token"
+      When el ejecutor persiste en "evals/results/" antes de re-evaluar con "--from-trace"
+      Then la traza escrita redacta el secreto acotando el tamaño de salidas junto con comandos
+      And la re-evaluación desde "JSON" o "JSONL" califica sin invocar controlador de agente
+
+    @sc-laya-17
+    Scenario: Comparación entre evaluadores con acuerdo, abstención y casos borde de kappa sin valores inválidos
+      Given un conjunto de intentos evaluados en paralelo mediante "--compare-evaluators"
+      When ambos evaluadores deciden o Laya se abstiene en todas las aserciones
+      Then el reporte calcula acuerdo, tasa de abstención con "cohenKappa" excluyendo "ABSTAIN"
+      And los casos sin decisiones o con acuerdo perfecto degenerado evitan "NaN"
+
+    @sc-laya-18
+    Scenario: Detección de regresiones confirmadas contra baseline y aislamiento arquitectónico del núcleo
+      Given un archivo de referencia previo donde una aserción obtuvo estado "PASS"
+      When el desarrollador ejecuta "--baseline" con la aserción en "FAIL" sobre el umbral de confianza
+      Then la ejecución retorna código de salida uno reportando la regresión confirmada
+      And el analizador de arquitectura impide importaciones desde "src/core/" hacia "src/evals/"

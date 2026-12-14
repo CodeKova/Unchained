@@ -4,12 +4,16 @@ import {
   LayaChoiceRequestSchema,
   LayaChoiceResponseSchema,
   LayaHealthResponseSchema,
+  LayaNoulRequestSchema,
+  LayaNoulResponseSchema,
 } from './contracts.js';
 import type {
   CalibratedChoiceVerdict,
   LayaChoiceRequest,
+  LayaChoiceResponse,
   LayaClientResult,
   LayaHealthResponse,
+  LayaNoulRequest,
   LayaUnavailableCode,
 } from './contracts.js';
 
@@ -23,9 +27,26 @@ export interface LayaChoiceClassification extends CalibratedChoiceVerdict {
   scores?: Record<string, number>;
 }
 
+export type LayaNoulClassification = Record<string, LayaChoiceClassification>;
+
 export interface LayaClient {
   checkHealth(): Promise<LayaClientResult<LayaHealthResponse>>;
   classifyChoice(request: LayaChoiceRequest): Promise<LayaClientResult<LayaChoiceClassification>>;
+  classifyNoul(request: LayaNoulRequest): Promise<LayaClientResult<LayaNoulClassification>>;
+}
+
+const DISABLED_REASON = 'Laya integration is disabled in project configuration.';
+
+function calibrate(
+  response: LayaChoiceResponse,
+  minConfidence: number,
+): LayaChoiceClassification {
+  const calibrated = applyConfidenceAbstention(response.label, response.confidence, minConfidence);
+  const data: LayaChoiceClassification = { label: response.label, ...calibrated };
+  if (response.scores !== undefined) {
+    data.scores = response.scores;
+  }
+  return data;
 }
 
 function isConnRefusedError(err: unknown): boolean {
@@ -118,6 +139,16 @@ export function createLayaClient(
     }
   }
 
+  function authHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (trimmedApiKey) {
+      headers['Authorization'] = `Bearer ${trimmedApiKey}`;
+    }
+    return headers;
+  }
+
   return {
     async checkHealth(): Promise<LayaClientResult<LayaHealthResponse>> {
       if (!config.enabled) {
@@ -167,16 +198,9 @@ export function createLayaClient(
         };
       }
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (trimmedApiKey) {
-        headers['Authorization'] = `Bearer ${trimmedApiKey}`;
-      }
-
       const res = await requestJson('/v1/classify/choice', {
         method: 'POST',
-        headers,
+        headers: authHeaders(),
         body: JSON.stringify(validRequest.data),
       });
       if (!res.ok) {
@@ -192,24 +216,53 @@ export function createLayaClient(
         };
       }
 
-      const calibrated = applyConfidenceAbstention(
-        parsed.data.label,
-        parsed.data.confidence,
-        config.min_confidence,
-      );
-      const data: LayaChoiceClassification = {
-        label: parsed.data.label,
-        ...calibrated,
-      };
-      if (parsed.data.scores !== undefined) {
-        data.scores = parsed.data.scores;
-      }
-
       return {
         status: 'ok',
-        data,
+        data: calibrate(parsed.data, config.min_confidence),
         latencyMs: res.latencyMs,
       };
+    },
+
+    async classifyNoul(
+      request: LayaNoulRequest,
+    ): Promise<LayaClientResult<LayaNoulClassification>> {
+      if (!config.enabled) {
+        return { status: 'disabled', reason: DISABLED_REASON };
+      }
+
+      const validRequest = LayaNoulRequestSchema.safeParse(request);
+      if (!validRequest.success) {
+        return {
+          status: 'unavailable',
+          reason: 'Invalid Laya noul classification request payload.',
+          code: 'INVALID_RESPONSE',
+        };
+      }
+
+      const res = await requestJson('/v1/classify/noul', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify(validRequest.data),
+      });
+      if (!res.ok) {
+        return res.result;
+      }
+
+      const parsed = LayaNoulResponseSchema.safeParse(res.payload);
+      if (!parsed.success) {
+        return {
+          status: 'unavailable',
+          reason: 'Laya /v1/classify/noul response did not match expected schema.',
+          code: 'INVALID_RESPONSE',
+        };
+      }
+
+      const data: LayaNoulClassification = {};
+      for (const [name, response] of Object.entries(parsed.data.results)) {
+        data[name] = calibrate(response, config.min_confidence);
+      }
+
+      return { status: 'ok', data, latencyMs: res.latencyMs };
     },
   };
 }

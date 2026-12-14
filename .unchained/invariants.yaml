@@ -37,3 +37,9 @@ invariants:
     mode: "binary"
     timeout_ms: 15000
     enabled: true
+  - id: "inv-evals-hygiene-01"
+    description: "evals/results/ debe permanecer en .gitignore y dist-evals/ fuera de package.json#files."
+    command: "node -e \"const fs=require('fs');const gi=fs.readFileSync('.gitignore','utf8').split(/\\r?\\n/).map(s=>s.trim());if(!gi.includes('evals/results/')){console.error('Missing evals/results/ in .gitignore');process.exit(1);}const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));if(Array.isArray(pkg.files)&&pkg.files.some(f=>/dist-evals/.test(f))){console.error('dist-evals must not be in package.json#files');process.exit(1);}\""
+    mode: "binary"
+    timeout_ms: 15000
+    enabled: true

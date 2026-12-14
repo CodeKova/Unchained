@@ -2,6 +2,7 @@ archive/
 node_modules/
 dist/
 dist-evals/
+evals/results/
 *.tgz
 coverage/
 *.tsbuildinfo

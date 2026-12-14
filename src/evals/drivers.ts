@@ -3,6 +3,8 @@ import {
   type AgentId,
   getDefaultScriptType,
   loadProjectProfile,
+  resolveLayaConfig,
+  type ResolvedLayaConfig,
   resolveWorkspaceRoot,
   type ScriptType,
   SUPPORTED_AGENTS,
@@ -26,6 +28,7 @@ export interface ResolvedEvalContext {
   agent: AgentId;
   scriptType: ScriptType;
   driverKind: EvalDriverKind | 'dry-run';
+  laya: ResolvedLayaConfig;
 }
 
 export interface DriverAttemptContext {
@@ -86,14 +89,15 @@ export function resolveEvalContext(options: {
   }
   const agent = rawAgent as AgentId;
   const scriptType: ScriptType = profile.project?.script_type ?? getDefaultScriptType();
+  const laya = resolveLayaConfig(profile);
 
   if (options.dryRun) {
-    return { workspaceRoot, agent, scriptType, driverKind: 'dry-run' };
+    return { workspaceRoot, agent, scriptType, laya, driverKind: 'dry-run' };
   }
 
   const requestedDriver = options.driverOverride ?? (env.UNCHAINED_EVAL_DRIVER as EvalDriverKind | undefined);
   if (requestedDriver === 'mock') {
-    return { workspaceRoot, agent, scriptType, driverKind: 'mock' };
+    return { workspaceRoot, agent, scriptType, laya, driverKind: 'mock' };
   }
   if (requestedDriver === 'cli') {
     if (!env.UNCHAINED_EVAL_CLI_CMD && !resolveAgentCliBinary(agent)) {
@@ -101,7 +105,7 @@ export function resolveEvalContext(options: {
         `Headless CLI driver requested for agent "${agent}", but neither UNCHAINED_EVAL_CLI_CMD nor a supported CLI binary was found on PATH.`,
       );
     }
-    return { workspaceRoot, agent, scriptType, driverKind: 'cli' };
+    return { workspaceRoot, agent, scriptType, laya, driverKind: 'cli' };
   }
   if (requestedDriver === 'http') {
     if (!env.UNCHAINED_EVAL_API_KEY) {
@@ -109,14 +113,14 @@ export function resolveEvalContext(options: {
         'HTTP driver requested, but UNCHAINED_EVAL_API_KEY is not set.',
       );
     }
-    return { workspaceRoot, agent, scriptType, driverKind: 'http' };
+    return { workspaceRoot, agent, scriptType, laya, driverKind: 'http' };
   }
 
   if (env.UNCHAINED_EVAL_CLI_CMD || resolveAgentCliBinary(agent)) {
-    return { workspaceRoot, agent, scriptType, driverKind: 'cli' };
+    return { workspaceRoot, agent, scriptType, laya, driverKind: 'cli' };
   }
   if (env.UNCHAINED_EVAL_API_KEY) {
-    return { workspaceRoot, agent, scriptType, driverKind: 'http' };
+    return { workspaceRoot, agent, scriptType, laya, driverKind: 'http' };
   }
 
   throw new EvalDriverConfigError(

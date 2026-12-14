@@ -21,11 +21,22 @@ export const StepBudgetSchema = z
   })
   .strict();
 
+export const EvalLayaModeSchema = z.enum(['noul', 'choice']);
+
+export const EvalLayaConfigSchema = z
+  .object({
+    head: z.string().min(1).optional(),
+    min_confidence: z.number().min(0.5).max(0.99).optional(),
+    mode: EvalLayaModeSchema.optional(),
+  })
+  .strict();
+
 export const EvalRubricSchema = z
   .object({
     pass_at_k: PassAtKSchema,
     token_budget: TokenBudgetSchema,
     step_budget: StepBudgetSchema,
+    laya: EvalLayaConfigSchema.optional(),
   })
   .strict();
 
@@ -80,6 +91,7 @@ export const EvalTaskSchema = z
     assertions: z.array(z.string().min(1)).min(1),
     timeout_ms: z.number().int().positive().optional(),
     checks: z.array(DeterministicCheckSchema).optional(),
+    laya: EvalLayaConfigSchema.optional(),
   })
   .strict();
 
@@ -101,6 +113,37 @@ export type EvalRubric = z.infer<typeof EvalRubricSchema>;
 export type DeterministicCheck = z.infer<typeof DeterministicCheckSchema>;
 export type EvalTask = z.infer<typeof EvalTaskSchema>;
 export type EvalManifest = z.infer<typeof EvalManifestSchema>;
+export type EvalLayaMode = z.infer<typeof EvalLayaModeSchema>;
+export type EvalLayaConfig = z.infer<typeof EvalLayaConfigSchema>;
+
+export type EvaluatorKind = 'default' | 'laya';
+export type TernaryVerdict = 'PASS' | 'FAIL' | 'ABSTAIN';
+
+export interface ResolvedTaskLayaSettings {
+  mode: EvalLayaMode;
+  minConfidence: number;
+  head?: string;
+}
+
+/**
+ * Deterministic precedence: CLI flag > task.laya > default_rubric.laya > project-profile.yaml.
+ * The project profile only contributes `min_confidence`; mode defaults to `noul` and head stays unset.
+ */
+export function resolveTaskLayaSettings(input: {
+  cli?: { head?: string; minConfidence?: number; mode?: EvalLayaMode };
+  task?: EvalLayaConfig;
+  defaultRubric?: EvalLayaConfig;
+  profileMinConfidence: number;
+}): ResolvedTaskLayaSettings {
+  const mode = input.cli?.mode ?? input.task?.mode ?? input.defaultRubric?.mode ?? 'noul';
+  const minConfidence =
+    input.cli?.minConfidence ??
+    input.task?.min_confidence ??
+    input.defaultRubric?.min_confidence ??
+    input.profileMinConfidence;
+  const head = input.cli?.head ?? input.task?.head ?? input.defaultRubric?.head;
+  return { mode, minConfidence, ...(head !== undefined ? { head } : {}) };
+}
 
 export type AbortReason =
   | 'ATTEMPT_BUDGET_EXCEEDED'
@@ -116,6 +159,10 @@ export interface CommandTraceEntry {
   durationMs: number;
 }
 
+export interface SanitizedCommandTraceEntry extends CommandTraceEntry {
+  truncated?: boolean;
+}
+
 export interface DeterministicCheckResult {
   check: DeterministicCheck;
   passed: boolean;
@@ -127,6 +174,10 @@ export interface JudgeAssertionVerdict {
   passed: boolean;
   reason: string;
   confidence: 'high' | 'medium' | 'low';
+  verdict?: TernaryVerdict;
+  confidenceScore?: number;
+  abstained?: boolean;
+  evaluator?: EvaluatorKind;
 }
 
 export interface AttemptReport {
@@ -139,6 +190,13 @@ export interface AttemptReport {
   abortedReason?: AbortReason;
   deterministicChecks: DeterministicCheckResult[];
   judgeVerdicts: JudgeAssertionVerdict[];
+  needsReview?: boolean;
+  abstainedAssertions?: number;
+  output?: string;
+  outputTruncated?: boolean;
+  commandTrace?: SanitizedCommandTraceEntry[];
+  /** Verdicts of both evaluators over the same output when running with --compare-evaluators. */
+  evaluatorVerdicts?: { default: JudgeAssertionVerdict[]; laya: JudgeAssertionVerdict[] };
 }
 
 export interface TaskEvalReport {
@@ -152,6 +210,58 @@ export interface TaskEvalReport {
   passed: boolean;
   totalTokensUsed: number;
   attempts: AttemptReport[];
+  abstentionRate?: number;
+  needsReviewAttempts?: number;
+}
+
+export type KappaStatus = 'no_decided_cases' | 'degenerate_perfect' | 'computed';
+
+export interface EvaluatorConfusionMatrix {
+  /** default PASS, laya PASS */
+  passPass: number;
+  /** default PASS, laya FAIL */
+  passFail: number;
+  /** default FAIL, laya PASS */
+  failPass: number;
+  /** default FAIL, laya FAIL */
+  failFail: number;
+}
+
+export interface EvaluatorComparisonReport {
+  totalCriteria: number;
+  decidedCount: number;
+  abstainedCount: number;
+  abstentionRate: number;
+  agreementRate: number | null;
+  confusionMatrix: EvaluatorConfusionMatrix;
+  cohenKappa: number | null;
+  kappaStatus: KappaStatus;
+}
+
+export interface BaselineAssertionChange {
+  taskId: string;
+  assertion: string;
+  baselineVerdict: TernaryVerdict;
+  currentVerdict: TernaryVerdict;
+  confidenceScore?: number;
+}
+
+export interface BaselineComparisonReport {
+  baselinePath: string;
+  minConfidence: number;
+  hasConfirmedRegression: boolean;
+  regressions: BaselineAssertionChange[];
+  abstentions: BaselineAssertionChange[];
+  addedTasks: string[];
+  removedTasks: string[];
+}
+
+export interface LayaRunMetadata {
+  endpoint: string;
+  model: string;
+  mode: EvalLayaMode;
+  head?: string;
+  minConfidence: number;
 }
 
 export interface EvalRunReport {
@@ -159,11 +269,18 @@ export interface EvalRunReport {
   exitCode: 0 | 1;
   agent: string;
   scriptType: 'ps' | 'sh';
-  driver: 'mock' | 'cli' | 'http';
+  driver: 'mock' | 'cli' | 'http' | 'trace';
   totalTokensUsed: number;
   abortedGlobally: boolean;
   abortReason?: AbortReason;
   tasks: TaskEvalReport[];
+  schemaVersion?: '2.0';
+  timestamp?: string;
+  evaluator?: EvaluatorKind | 'compare';
+  layaMetadata?: LayaRunMetadata;
+  comparison?: EvaluatorComparisonReport;
+  baseline?: BaselineComparisonReport;
+  savedTo?: string;
 }
 
 export interface DryRunPlanTask {
@@ -183,6 +300,7 @@ export interface DryRunPlanReport {
   agent: string;
   scriptType: 'ps' | 'sh';
   tasks: DryRunPlanTask[];
+  evaluator?: EvaluatorKind | 'compare';
 }
 
 export class EvalSchemaError extends Error {

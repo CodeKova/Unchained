@@ -24,6 +24,17 @@ module.exports = {
       },
     },
     {
+      name: 'no-core-to-evals',
+      comment: 'src/core/ must not import from src/evals/ (INV-ARCH-01)',
+      severity: 'error',
+      from: {
+        path: '^src/core(/|$)',
+      },
+      to: {
+        path: '^src/evals(/|$)',
+      },
+    },
+    {
       name: 'no-circular',
       comment: 'Do not allow circular dependencies between modules',
       severity: 'error',

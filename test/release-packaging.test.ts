@@ -236,7 +236,13 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     expect(pkg.repository.url).toContain('CodeKova/Unchained');
     expect(pkg.bugs.url).toContain('CodeKova/Unchained/issues');
     expect(pkg.keywords.length).toBeGreaterThanOrEqual(5);
-    expect(pkg.files).toEqual(['bin/', 'dist/', 'skills/']);
+    expect(pkg.files).toEqual([
+      'bin/',
+      'dist/',
+      'skills/',
+      'scripts/laya-sidecar.sh',
+      'scripts/laya-sidecar.ps1',
+    ]);
     expect(pkg.main).toBeUndefined();
     expect(pkg.exports).toBeUndefined();
     expect(pkg.scripts['prepack']).toBe('npm run build');

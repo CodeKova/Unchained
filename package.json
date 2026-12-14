@@ -28,7 +28,9 @@
   "files": [
     "bin/",
     "dist/",
-    "skills/"
+    "skills/",
+    "scripts/laya-sidecar.sh",
+    "scripts/laya-sidecar.ps1"
   ],
   "private": false,
   "publishConfig": {

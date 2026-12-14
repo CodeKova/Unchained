@@ -51,3 +51,54 @@ Feature: Fundación opt-in de integración local con Laya
       And se verifica la frontera arquitectónica mediante "pnpm check:arch"
       Then la evaluación emite veredicto "ABSTAIN" en lugar de forzar una etiqueta
       And el analizador de arquitectura prohíbe importaciones desde "src/core/" hacia "src/integrations/"
+
+  Rule: Los scripts nativos y subcomandos gestionan provisión segura y ciclo de vida en loopback
+
+    @sc-laya-07
+    Scenario: Provisión idempotente con pin verificado, pesos Apache-2.0 y secretos protegidos fuera de Git
+      Given un entorno de usuario sin instalación previa del sidecar local de Laya
+      When el desarrollador invoca "unchained laya setup --skip-model-download"
+      And ejecuta nuevamente la provisión sin el flag "--force"
+      Then el comando retorna código de salida cero
+      And la provisión fija "0.6.0" con "LAYA_REVISION=reviewed" en "~/.unchained/laya-venv"
+      And la clave generada en "~/.unchained/laya.env" se conserva sin rotación
+
+    @sc-laya-08
+    Scenario: Arranque en modo daemon sobre loopback, autenticación Bearer y detención validada por PID
+      Given un sidecar local de Laya aprovisionado con clave en "~/.unchained/laya.env"
+      When el desarrollador inicia el servicio con "unchained laya start --daemon"
+      And autentica una clasificación antes de ejecutar "unchained laya stop"
+      Then el comando retorna código de salida cero
+      And el cliente envía "Authorization: Bearer" sobre "127.0.0.1"
+      And la detención limpia "~/.unchained/laya.pid" tras validar el proceso
+
+    @sc-laya-09
+    Scenario: Rechazo cerrado ante Python incompatible, host fuera de loopback o puerto ocupado
+      Given una invocación del sidecar con parámetros inválidos de entorno
+      When el entorno presenta Python fuera de "3.10-3.13" con puerto no disponible
+      Then la ejecución aborta con código de salida 2
+      And el repositorio Git permanece sin archivos temporales del sidecar
+
+  Rule: El diagnóstico, la degradación determinista y el empaquetado npm operan sin exigir Python
+
+    @sc-laya-10
+    Scenario: Estado JSON determinista y detección de PID obsoleto sin Python ni perfil configurado
+      Given un repositorio sin perfil de Laya con "~/.unchained/laya.pid" apuntando a un proceso inexistente
+      When el desarrollador consulta el estado mediante "unchained laya status --format json"
+      Then el comando retorna código de salida cero
+      And el reporte JSON expone "installed" en falso con "running" en falso
+      And el campo "pidState" reporta el valor "stale"
+
+    @sc-laya-11
+    Scenario: Diagnóstico estructurado de doctor con chequeos de entorno, disco, permisos y licencia
+      Given un entorno evaluado por el diagnóstico local del sidecar de Laya
+      When se solicita el diagnóstico con "unchained laya doctor --format json"
+      Then el comando retorna código de salida cero
+      And el reporte JSON incluye "checks" para Python, disco libre, permisos de "laya.env" junto con licencia
+
+    @sc-laya-12
+    Scenario: Empaquetado npm de scripts Laya con portabilidad LF y aislamiento arquitectónico preservado
+      Given el tarball generado por "npm pack" instalado en un repositorio temporal sin Python
+      When se ejecuta el smoke test empaquetado con "unchained laya status --format json"
+      Then el paquete incluye "scripts/laya-sidecar.sh" en LF junto con "scripts/laya-sidecar.ps1"
+      And el tarball omite "scripts/smoke-pack.mjs" preservando la regla "no-core-to-integrations"

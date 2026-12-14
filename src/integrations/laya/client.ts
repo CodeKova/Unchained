@@ -15,6 +15,7 @@ import type {
 
 export interface LayaClientDependencies {
   fetchImpl?: typeof fetch;
+  apiKey?: string;
 }
 
 export interface LayaChoiceClassification extends CalibratedChoiceVerdict {
@@ -61,6 +62,7 @@ export function createLayaClient(
 ): LayaClient {
   const fetchFn = deps.fetchImpl ?? globalThis.fetch;
   const baseUrl = normalizeBaseUrl(config.endpoint);
+  const trimmedApiKey = deps.apiKey?.trim();
 
   async function requestJson(
     urlPath: string,
@@ -165,9 +167,16 @@ export function createLayaClient(
         };
       }
 
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (trimmedApiKey) {
+        headers['Authorization'] = `Bearer ${trimmedApiKey}`;
+      }
+
       const res = await requestJson('/v1/classify/choice', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(validRequest.data),
       });
       if (!res.ok) {

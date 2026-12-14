@@ -1,0 +1,201 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  DEFAULT_LAYA_REVISION,
+  DEFAULT_LAYA_VERSION,
+  getLayaSidecarStatus,
+  resolveLayaSidecarScript,
+  runLayaDoctor,
+  runLayaSidecarAction,
+} from '../src/integrations/laya/index.js';
+import type { SidecarCommandRunner } from '../src/integrations/laya/index.js';
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('integrations/laya resolveLayaSidecarScript', () => {
+  it('prefers local repository script when present and falls back to packageRoot otherwise', () => {
+    const repoDir = makeTempDir('unchained-laya-repo-');
+    const pkgDir = makeTempDir('unchained-laya-pkg-');
+    fs.mkdirSync(path.join(repoDir, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(pkgDir, 'scripts'), { recursive: true });
+
+    const localSh = path.join(repoDir, 'scripts', 'laya-sidecar.sh');
+    fs.writeFileSync(localSh, '#!/usr/bin/env bash\n', 'utf8');
+
+    expect(
+      resolveLayaSidecarScript('sh', { cwd: repoDir, platform: 'linux', packageRoot: pkgDir }),
+    ).toBe(localSh);
+
+    const pkgPs = path.join(pkgDir, 'scripts', 'laya-sidecar.ps1');
+    expect(
+      resolveLayaSidecarScript('ps', { cwd: repoDir, platform: 'win32', packageRoot: pkgDir }),
+    ).toBe(pkgPs);
+  });
+});
+
+describe('integrations/laya getLayaSidecarStatus', () => {
+  it('reports installed: false, running: false, pidState: stale without profile or Python', async () => {
+    const repoDir = makeTempDir('unchained-laya-status-repo-');
+    const homeDir = makeTempDir('unchained-laya-status-home-');
+    fs.mkdirSync(path.join(homeDir, '.unchained'), { recursive: true });
+    fs.writeFileSync(path.join(homeDir, '.unchained', 'laya.pid'), '999999\n', 'utf8');
+
+    const status = await getLayaSidecarStatus(
+      { cwd: repoDir },
+      {
+        homeDir,
+        platform: 'linux',
+        isProcessAlive: () => false,
+        fetchImpl: () => Promise.reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })),
+      },
+    );
+
+    expect(status.configured).toBe(false);
+    expect(status.enabled).toBe(false);
+    expect(status.installed).toBe(false);
+    expect(status.running).toBe(false);
+    expect(status.pid).toBe(999999);
+    expect(status.pidState).toBe('stale');
+    expect(status.health.status).toBe('unavailable');
+  });
+
+  it('reports installed: true, running: true, pidState: running when venv and /health are healthy', async () => {
+    const repoDir = makeTempDir('unchained-laya-healthy-repo-');
+    const homeDir = makeTempDir('unchained-laya-healthy-home-');
+    const binDir = path.join(homeDir, '.unchained', 'laya-venv', 'bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(path.join(binDir, 'laya-serve'), '#!/bin/sh\n', 'utf8');
+    fs.writeFileSync(path.join(homeDir, '.unchained', 'laya.pid'), '12345\n', 'utf8');
+
+    const status = await getLayaSidecarStatus(
+      { cwd: repoDir },
+      {
+        homeDir,
+        platform: 'linux',
+        isProcessAlive: (pid) => pid === 12345,
+        fetchImpl: () =>
+          Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok', model: 'laya-multilingual' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          ),
+      },
+    );
+
+    expect(status.installed).toBe(true);
+    expect(status.running).toBe(true);
+    expect(status.pidState).toBe('running');
+    expect(status.health.status).toBe('ok');
+  });
+});
+
+describe('integrations/laya runLayaDoctor', () => {
+  it('evaluates python, package_manager, venv, health, profile, disk_space, env_permissions and license', async () => {
+    const repoDir = makeTempDir('unchained-laya-doc-repo-');
+    const homeDir = makeTempDir('unchained-laya-doc-home-');
+    fs.mkdirSync(path.join(homeDir, '.unchained'), { recursive: true });
+    fs.writeFileSync(path.join(homeDir, '.unchained', 'laya.env'), 'LAYA_API_KEY=secret\n', 'utf8');
+
+    const runner: SidecarCommandRunner = (cmd) => {
+      if (cmd === 'python3') {
+        return { exitCode: 0, stdout: 'Python 3.9.18\n', stderr: '' };
+      }
+      if (cmd === 'uv') {
+        return { exitCode: 0, stdout: 'uv 0.5.0\n', stderr: '' };
+      }
+      return { exitCode: 127, stdout: '', stderr: 'not found' };
+    };
+
+    const report = await runLayaDoctor(
+      { cwd: repoDir, model: 'custom-non-apache-model' },
+      {
+        homeDir,
+        platform: 'linux',
+        runCommand: runner,
+        isProcessAlive: () => false,
+        getFreeDiskBytes: () => 1 * 1024 * 1024 * 1024, // 1 GiB (< 3 GiB)
+        getFileMode: () => 0o644, // overly permissive
+        fetchImpl: () => Promise.reject(Object.assign(new Error('ECONNREFUSED'), { code: 'ECONNREFUSED' })),
+      },
+    );
+
+    expect(report.ok).toBe(false);
+    const byId = Object.fromEntries(report.checks.map((c) => [c.id, c]));
+    expect(byId['python']?.status).toBe('fail');
+    expect(byId['package_manager']?.status).toBe('pass');
+    expect(byId['disk_space']?.status).toBe('warn');
+    expect(byId['env_permissions']?.status).toBe('fail');
+    expect(byId['license']?.status).toBe('warn');
+    expect(report.summary.fail).toBe(2);
+  });
+});
+
+describe('integrations/laya runLayaSidecarAction', () => {
+  it('fails closed with exitCode 2 on invalid port or non-loopback LAYA_HOST', () => {
+    const repoDir = makeTempDir('unchained-laya-action-fail-');
+    const homeDir = makeTempDir('unchained-laya-action-home-');
+
+    const badPort = runLayaSidecarAction('start', { cwd: repoDir, port: 70000 }, { homeDir });
+    expect(badPort.ok).toBe(false);
+    expect(badPort.exitCode).toBe(2);
+    expect(badPort.code).toBe('INVALID_PORT');
+
+    const badHost = runLayaSidecarAction(
+      'start',
+      { cwd: repoDir },
+      { homeDir, env: { LAYA_HOST: '0.0.0.0' } },
+    );
+    expect(badHost.ok).toBe(false);
+    expect(badHost.exitCode).toBe(2);
+    expect(badHost.code).toBe('NON_LOOPBACK_HOST');
+  });
+
+  it('delegates setup --skip-model-download to injected runner with pinned version and loopback defaults', () => {
+    const repoDir = makeTempDir('unchained-laya-action-ok-');
+    const homeDir = makeTempDir('unchained-laya-action-ok-home-');
+    fs.mkdirSync(path.join(repoDir, 'scripts'), { recursive: true });
+    const scriptPath = path.join(repoDir, 'scripts', 'laya-sidecar.sh');
+    fs.writeFileSync(scriptPath, '#!/usr/bin/env bash\n', 'utf8');
+
+    const calls: Array<{ cmd: string; args: string[]; env?: NodeJS.ProcessEnv | undefined }> = [];
+    const runner: SidecarCommandRunner = (cmd, args, opts) => {
+      calls.push({ cmd, args, env: opts?.env });
+      return { exitCode: 0, stdout: 'setup ok', stderr: '' };
+    };
+
+    const res = runLayaSidecarAction(
+      'setup',
+      { cwd: repoDir, scriptType: 'sh', skipModelDownload: true },
+      { homeDir, platform: 'linux', runCommand: runner, env: {} },
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.exitCode).toBe(0);
+    expect(res.warnings.length).toBeGreaterThan(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.cmd).toBe('bash');
+    expect(calls[0]?.args).toEqual([scriptPath, 'setup', '--skip-model-download']);
+    expect(calls[0]?.env?.['LAYA_VERSION']).toBe(DEFAULT_LAYA_VERSION);
+    expect(calls[0]?.env?.['LAYA_REVISION']).toBe(DEFAULT_LAYA_REVISION);
+    expect(calls[0]?.env?.['LAYA_HOST']).toBe('127.0.0.1');
+    expect(calls[0]?.env?.['LAYA_IDLE_UNLOAD_SECONDS']).toBe('300');
+  });
+});

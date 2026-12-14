@@ -1,10 +1,14 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ResolvedLayaConfig } from '../src/core/index.js';
 import {
   applyConfidenceAbstention,
   createLayaClient,
+  loadLayaEnvFile,
 } from '../src/integrations/laya/index.js';
 
 const activeServers: http.Server[] = [];
@@ -185,6 +189,79 @@ describe('integrations/laya createLayaClient', () => {
     expect(choice.status).toBe('unavailable');
     if (choice.status === 'unavailable') {
       expect(choice.code).toBe('INVALID_RESPONSE');
+    }
+  });
+
+  it('sends Authorization: Bearer on /v1/classify/choice when apiKey is set, omits it on /health and when unset', async () => {
+    const receivedAuth: Record<string, string | undefined> = {};
+    const { url } = await startTestServer((req, res) => {
+      if (req.url === '/health') {
+        receivedAuth['/health'] = req.headers['authorization'];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok' }));
+        return;
+      }
+      if (req.url === '/v1/classify/choice') {
+        receivedAuth['/v1/classify/choice'] = req.headers['authorization'];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ label: 'PASS', confidence: 0.92 }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    const authClient = createLayaClient(makeConfig({ endpoint: url }), {
+      apiKey: 'secret-laya-token-123',
+    });
+    const health = await authClient.checkHealth();
+    expect(health.status).toBe('ok');
+    expect(receivedAuth['/health']).toBeUndefined();
+
+    const choice = await authClient.classifyChoice({ text: 'auth check', labels: ['PASS', 'FAIL'] });
+    expect(choice.status).toBe('ok');
+    expect(receivedAuth['/v1/classify/choice']).toBe('Bearer secret-laya-token-123');
+
+    delete receivedAuth['/v1/classify/choice'];
+    const noAuthClient = createLayaClient(makeConfig({ endpoint: url }));
+    const noAuthChoice = await noAuthClient.classifyChoice({
+      text: 'no auth check',
+      labels: ['PASS', 'FAIL'],
+    });
+    expect(noAuthChoice.status).toBe('ok');
+    expect(receivedAuth['/v1/classify/choice']).toBeUndefined();
+  });
+});
+
+describe('integrations/laya loadLayaEnvFile', () => {
+  it('parses KEY=VALUE lines safely and returns empty object for missing files', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-laya-env-'));
+    try {
+      const missing = loadLayaEnvFile(path.join(tmpDir, 'does-not-exist.env'));
+      expect(missing).toEqual({});
+
+      const envPath = path.join(tmpDir, 'laya.env');
+      fs.writeFileSync(
+        envPath,
+        [
+          '# Laya sidecar secrets',
+          'LAYA_API_KEY="abc123token"',
+          "export LAYA_PORT='8000'",
+          'LAYA_HOST=127.0.0.1',
+          'INVALID LINE WITHOUT EQUALS',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const parsed = loadLayaEnvFile(envPath);
+      expect(parsed).toEqual({
+        LAYA_API_KEY: 'abc123token',
+        LAYA_PORT: '8000',
+        LAYA_HOST: '127.0.0.1',
+      });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

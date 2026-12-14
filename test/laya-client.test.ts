@@ -233,6 +233,131 @@ describe('integrations/laya createLayaClient', () => {
   });
 });
 
+function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>);
+    });
+  });
+}
+
+describe('integrations/laya fitted heads and noul', () => {
+  it('forwards optional head on /v1/classify/choice', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const { url } = await startTestServer(async (req, res) => {
+      bodies.push(await readJsonBody(req));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ label: 'FAIL', confidence: 0.88 }));
+    });
+
+    const client = createLayaClient(makeConfig({ endpoint: url }));
+    const result = await client.classifyChoice({
+      text: 'evidence',
+      labels: ['PASS', 'FAIL'],
+      head: 'evals-v1',
+    });
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') {
+      expect(result.data.verdict).toBe('FAIL');
+    }
+    expect(bodies[0]?.['head']).toBe('evals-v1');
+  });
+
+  it('classifyNoul posts <=32 properties with Bearer auth and abstains per property', async () => {
+    let receivedAuth: string | undefined;
+    let receivedPath: string | undefined;
+    let receivedBody: Record<string, unknown> | undefined;
+    const { url } = await startTestServer(async (req, res) => {
+      receivedPath = req.url;
+      receivedAuth = req.headers['authorization'];
+      receivedBody = await readJsonBody(req);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: {
+            a0: { label: 'PASS', confidence: 0.93 },
+            a1: { label: 'FAIL', confidence: 0.6, scores: { PASS: 0.4, FAIL: 0.6 } },
+          },
+        }),
+      );
+    });
+
+    const client = createLayaClient(makeConfig({ endpoint: url, min_confidence: 0.75 }), {
+      apiKey: 'noul-token',
+    });
+    const result = await client.classifyNoul({
+      text: 'combined evidence',
+      head: 'evals-v1',
+      properties: [
+        { name: 'a0', labels: ['PASS', 'FAIL'], instruction: 'first assertion' },
+        { name: 'a1', labels: ['PASS', 'FAIL'], instruction: 'second assertion' },
+      ],
+    });
+
+    expect(receivedPath).toBe('/v1/classify/noul');
+    expect(receivedAuth).toBe('Bearer noul-token');
+    expect(receivedBody?.['head']).toBe('evals-v1');
+    expect(Array.isArray(receivedBody?.['properties'])).toBe(true);
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') {
+      expect(result.data['a0']?.verdict).toBe('PASS');
+      expect(result.data['a0']?.abstained).toBe(false);
+      expect(result.data['a1']?.verdict).toBe('ABSTAIN');
+      expect(result.data['a1']?.abstained).toBe(true);
+      expect(result.data['a1']?.rawLabel).toBe('FAIL');
+      expect(result.data['a1']?.scores).toEqual({ PASS: 0.4, FAIL: 0.6 });
+    }
+  });
+
+  it('rejects noul requests with more than 32 properties without sending them', async () => {
+    let requestCount = 0;
+    const { url } = await startTestServer((_req, res) => {
+      requestCount += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ results: {} }));
+    });
+
+    const client = createLayaClient(makeConfig({ endpoint: url }));
+    const properties = Array.from({ length: 33 }, (_, i) => ({
+      name: `a${String(i)}`,
+      labels: ['PASS', 'FAIL'],
+    }));
+    const result = await client.classifyNoul({ text: 'too many', properties });
+    expect(result.status).toBe('unavailable');
+    expect(requestCount).toBe(0);
+  });
+
+  it('degrades classifyNoul cleanly when disabled or on malformed responses', async () => {
+    let requestCount = 0;
+    const { url } = await startTestServer((_req, res) => {
+      requestCount += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ unexpected: true }));
+    });
+
+    const disabled = createLayaClient(makeConfig({ enabled: false, endpoint: url }));
+    const off = await disabled.classifyNoul({
+      text: 'x',
+      properties: [{ name: 'a0', labels: ['PASS', 'FAIL'] }],
+    });
+    expect(off.status).toBe('disabled');
+    expect(requestCount).toBe(0);
+
+    const enabled = createLayaClient(makeConfig({ endpoint: url }));
+    const bad = await enabled.classifyNoul({
+      text: 'x',
+      properties: [{ name: 'a0', labels: ['PASS', 'FAIL'] }],
+    });
+    expect(bad.status).toBe('unavailable');
+    if (bad.status === 'unavailable') {
+      expect(bad.code).toBe('INVALID_RESPONSE');
+    }
+    expect(requestCount).toBe(1);
+  });
+});
+
 describe('integrations/laya loadLayaEnvFile', () => {
   it('parses KEY=VALUE lines safely and returns empty object for missing files', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-laya-env-'));

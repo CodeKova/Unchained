@@ -36,6 +36,7 @@ export const LayaChoiceRequestSchema = z
     text: z.string().min(1),
     labels: z.array(z.string().min(1)).min(1),
     instruction: z.string().min(1).optional(),
+    head: z.string().min(1).optional(),
   })
   .strict();
 
@@ -48,6 +49,35 @@ export const LayaChoiceResponseSchema = z.object({
 });
 
 export type LayaChoiceResponse = z.infer<typeof LayaChoiceResponseSchema>;
+
+export const LAYA_NOUL_MAX_PROPERTIES = 32;
+
+export const LayaNoulPropertySchema = z
+  .object({
+    name: z.string().min(1),
+    labels: z.array(z.string().min(1)).min(1),
+    instruction: z.string().min(1).optional(),
+  })
+  .strict();
+
+export type LayaNoulProperty = z.infer<typeof LayaNoulPropertySchema>;
+
+export const LayaNoulRequestSchema = z
+  .object({
+    text: z.string().min(1),
+    properties: z.array(LayaNoulPropertySchema).min(1).max(LAYA_NOUL_MAX_PROPERTIES),
+    head: z.string().min(1).optional(),
+    instruction: z.string().min(1).optional(),
+  })
+  .strict();
+
+export type LayaNoulRequest = z.infer<typeof LayaNoulRequestSchema>;
+
+export const LayaNoulResponseSchema = z.object({
+  results: z.record(z.string(), LayaChoiceResponseSchema),
+});
+
+export type LayaNoulResponse = z.infer<typeof LayaNoulResponseSchema>;
 
 export interface CalibratedChoiceVerdict {
   verdict: string;

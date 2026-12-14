@@ -28,11 +28,20 @@ pnpm eval:agent --driver mock --task T1 --format json
 ```
 
 Supported CLI flags (`src/evals/cli.ts`):
-- `--dry-run`: plan evals without network calls or mutations.
+- `--dry-run`: plan evals without network calls or mutations (also valid with `--evaluator laya` returning `networkCalls: 0`).
 - `--driver <mock|cli|http>`: select the execution driver.
 - `--task <id>`: run only the specified task ID (e.g., `T1`–`T6`).
 - `--format <text|json>`: output format (default: `text`).
 - Optional overrides: `--agent <id>`, `--max-total-tokens <n>`, `--no-judge`, `--manifest <path>`, `--help`.
+- Laya evaluator & offline trace flags (opt-in):
+  - `--evaluator <default|laya>`: select the prose evaluator (`default` keeps 100% of runs without Laya; `laya` requires `laya.enabled: true`, `laya.features.loop2_evals: true`, and a healthy `/health` endpoint).
+  - `--laya-mode <noul|choice>`: classification mode (`noul` batches up to 32 properties; `choice` classifies one assertion at a time).
+  - `--laya-head <id>`: optional fitted head ID forwarded to Laya.
+  - `--min-confidence <n>`: abstention threshold in `[0.5, 0.99]` (assertions below threshold emit `ABSTAIN`, `needsReview: true`, `passed: false`).
+  - `--compare-evaluators`: run the default judge and Laya on the same outputs and report agreement, `abstentionRate`, and Cohen's kappa (excluding `ABSTAIN`).
+  - `--baseline <path>`: compare against a baseline JSON report by `(taskId, assertion)` and fail with exit code `1` on confirmed `PASS -> FAIL` regressions (`confidence >= min_confidence`).
+  - `--save-results` / `--out <path>`: persist secret-redacted, size-bounded (`64 KiB` output, `16 KiB` stdout/stderr) reports under `evals/results/` (gitignored) or `<path>`.
+  - `--from-trace <path>`: re-evaluate offline from a saved JSON report or JSONL attempt trace without invoking an agent driver (cannot be combined with `--driver`).
 
 ### Evaluation Protocol
 1. Select a candidate model/agent and run `pnpm build:evals` followed by `pnpm eval:agent` (or execute tasks `T1`–`T6` in clean sessions from `evals/agent-evals.yaml`).

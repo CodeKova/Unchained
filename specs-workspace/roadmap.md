@@ -26,16 +26,12 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 | **4** | `laya-soft-guidelines-pre-evaluator` | `laya-opt-in-foundation` | `unchained verify-guidelines` e integración consultiva no bloqueante en Sección 5 de `/spec-verify` (`PASS \| WARN \| ABSTAIN`, `<=32` propiedades sobre `git diff`, sugerencia de promoción a `.unchained/invariants.yaml` tras `>=3` `WARN`). | Siempre no bloqueante; si `laya.enabled: false` o el sidecar está apagado, omite limpiamente sin impedir `unchained unlock`. |
 | **5** | `laya-risk-triage-assistant` | `laya-opt-in-foundation` | Asistente consultivo de triaje en zona gris (`Nivel 2` vs `Nivel 3`) para `/spec-explore`, `/spec-propose` y `unchained next`, subordinado a reglas deterministas previas (`needs-spec-reconcile`, `<50` líneas Nivel 1, contratos públicos Nivel 3). | Subordinado a reglas deterministas; omitido silenciosamente cuando Laya está deshabilitado o inactivo. |
 
-- `laya-loop2-eval-evaluator`: Adaptador `--evaluator laya` y `--compare-evaluators` sobre `pnpm eval:agent` con rúbricas estructuradas, `ABSTAIN` y *fitted heads*.
 - `laya-soft-guidelines-pre-evaluator`: `unchained verify-guidelines` y pre-evaluación consultiva no bloqueante en `/spec-verify` con promoción sugerida a invariantes.
 - `laya-risk-triage-assistant`: Asistente consultivo de triaje en zona gris (`Nivel 2` vs `Nivel 3`) subordinado a reglas deterministas previas.
 
 ### Open Questions
 
-1. **Contrato exacto de trazas del *live LLM eval runner* (`evals/`):**
-   - `owner`: Maintainer
-   - `trigger`: Antes de ejecutar `/spec-propose laya-loop2-eval-evaluator`.
-   - Evidencia esperada: esquema JSON/JSONL real emitido por una ejecución de `pnpm eval:agent`.
+1. ~~**Contrato exacto de trazas del *live LLM eval runner* (`evals/`):**~~ *(Resuelto en `/spec-explore` e interview de `laya-loop2-eval-evaluator`: esquema `EvalRunReport` v2 con `output` truncado a `64 KiB`, `commandTrace` a `16 KiB` redactado y lectura JSON/JSONL en `--from-trace`).*
 2. **Conjunto mínimo de calibración bilingüe (`es` / `en`) para *fitted heads*:**
    - `owner`: Maintainer
    - `trigger`: Antes de activar cada evaluador fuera del modo sombra/calibración.
@@ -63,3 +59,4 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 - [x] post-release-docs-refresh (archived 2026-12-13)
 - [x] laya-opt-in-foundation (archived 2026-12-14)
 - [x] laya-sidecar-provisioning-scripts (archived 2026-12-14)
+- [x] laya-loop2-eval-evaluator (archived 2026-12-14)

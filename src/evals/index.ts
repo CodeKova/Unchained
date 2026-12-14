@@ -2,4 +2,8 @@ export * from './schema.js';
 export * from './sandbox.js';
 export * from './drivers.js';
 export * from './judge.js';
+export * from './traces.js';
+export * from './laya-evaluator.js';
+export * from './compare.js';
+export * from './baseline.js';
 export * from './runner.js';

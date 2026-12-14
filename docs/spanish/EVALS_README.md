@@ -28,11 +28,20 @@ pnpm eval:agent --driver mock --task T1 --format json
 ```
 
 Flags CLI soportados (`src/evals/cli.ts`):
-- `--dry-run`: planifica las evaluaciones sin llamadas de red ni mutaciones.
+- `--dry-run`: planifica las evaluaciones sin llamadas de red ni mutaciones (también válido con `--evaluator laya` retornando `networkCalls: 0`).
 - `--driver <mock|cli|http>`: selecciona el driver de ejecución.
 - `--task <id>`: ejecuta únicamente el ID de tarea especificado (ej. `T1`–`T6`).
 - `--format <text|json>`: formato de salida (por defecto: `text`).
 - Opcionales: `--agent <id>`, `--max-total-tokens <n>`, `--no-judge`, `--manifest <path>`, `--help`.
+- Flags del evaluador Laya y trazas offline (opt-in):
+  - `--evaluator <default|laya>`: selecciona el evaluador de aserciones (`default` mantiene el 100% de las corridas sin Laya; `laya` exige `laya.enabled: true`, `laya.features.loop2_evals: true` y `/health` saludable).
+  - `--laya-mode <noul|choice>`: modo de clasificación (`noul` agrupa hasta 32 propiedades por lote; `choice` clasifica una aserción por llamada).
+  - `--laya-head <id>`: ID opcional de cabezal calibrado (*fitted head*) enviado a Laya.
+  - `--min-confidence <n>`: umbral de abstención en `[0.5, 0.99]` (aserciones por debajo emiten `ABSTAIN`, `needsReview: true`, `passed: false`).
+  - `--compare-evaluators`: ejecuta el juez por defecto y Laya sobre las mismas salidas y reporta acuerdo, `abstentionRate` y kappa de Cohen (excluyendo `ABSTAIN`).
+  - `--baseline <path>`: compara contra un reporte JSON de referencia por `(taskId, assertion)` y falla con código `1` ante regresiones confirmadas `PASS -> FAIL` (`confidence >= min_confidence`).
+  - `--save-results` / `--out <path>`: persiste reportes con secretos redactados y tamaños acotados (`64 KiB` output, `16 KiB` stdout/stderr) en `evals/results/` (ignorado por Git) o en `<path>`.
+  - `--from-trace <path>`: re-evalúa offline desde un JSON o JSONL guardado sin invocar driver de agente (incompatible con `--driver`).
 
 ### Protocolo de Evaluación
 1. Selecciona un modelo/agente candidato y ejecuta `pnpm build:evals` seguido de `pnpm eval:agent` (o ejecuta las tareas `T1`–`T6` en sesiones limpias desde `evals/agent-evals.yaml`).

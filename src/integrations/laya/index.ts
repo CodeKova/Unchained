@@ -2,7 +2,11 @@ export {
   applyConfidenceAbstention,
   LayaChoiceRequestSchema,
   LayaChoiceResponseSchema,
+  LAYA_NOUL_MAX_PROPERTIES,
   LayaHealthResponseSchema,
+  LayaNoulPropertySchema,
+  LayaNoulRequestSchema,
+  LayaNoulResponseSchema,
 } from './contracts.js';
 export type {
   CalibratedChoiceVerdict,
@@ -10,6 +14,9 @@ export type {
   LayaChoiceResponse,
   LayaClientResult,
   LayaHealthResponse,
+  LayaNoulProperty,
+  LayaNoulRequest,
+  LayaNoulResponse,
   LayaUnavailableCode,
 } from './contracts.js';
 export { createLayaClient } from './client.js';
@@ -17,6 +24,7 @@ export type {
   LayaChoiceClassification,
   LayaClient,
   LayaClientDependencies,
+  LayaNoulClassification,
 } from './client.js';
 export {
   DEFAULT_LAYA_HOST,

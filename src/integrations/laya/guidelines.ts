@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { loadProjectProfile, resolveLayaConfig } from '../../core/index.js';
+import { resolveTaskCalibration } from './calibration-registry.js';
 import { createLayaClient } from './client.js';
 import type { LayaChoiceClassification, LayaClient } from './client.js';
 import { LAYA_NOUL_MAX_PROPERTIES } from './contracts.js';
@@ -76,6 +77,7 @@ export interface VerifyGuidelinesReport {
   results: GuidelineEvaluationResult[];
   promotionCandidates: PromotionCandidate[];
   historyWarning?: string;
+  warning?: string;
   historyUpdated: boolean;
 }
 
@@ -89,6 +91,8 @@ export interface VerifyGuidelinesOptions {
   client?: LayaClient;
   fetchImpl?: typeof fetch;
   apiKey?: string;
+  homeDir?: string;
+  calibratedDefaultsPath?: string;
   now?: Date;
 }
 
@@ -551,11 +555,25 @@ export async function verifySoftGuidelines(
     });
   }
 
+  const calibration = resolveTaskCalibration({
+    task: 'soft_guidelines',
+    config: layaConfig,
+    ...(options.head !== undefined ? { cliHead: options.head } : {}),
+    ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+    ...(options.calibratedDefaultsPath !== undefined
+      ? { calibratedDefaultsPath: options.calibratedDefaultsPath }
+      : {}),
+  });
+  const effectiveMinConfidence = calibration.minConfidence;
+  const effectiveCriteria = calibration.criteria ?? GUIDELINE_SEMANTIC_CRITERIA;
+
   const clientDeps: { apiKey?: string; fetchImpl?: typeof fetch } = {};
   const resolvedKey = options.apiKey ?? resolveLayaApiKey();
   if (resolvedKey !== undefined) clientDeps.apiKey = resolvedKey;
   if (options.fetchImpl !== undefined) clientDeps.fetchImpl = options.fetchImpl;
-  const client = options.client ?? createLayaClient(layaConfig, clientDeps);
+  const client =
+    options.client ??
+    createLayaClient({ ...layaConfig, min_confidence: effectiveMinConfidence }, clientDeps);
 
   const health = await client.checkHealth();
   if (health.status !== 'ok') {
@@ -593,17 +611,18 @@ export async function verifySoftGuidelines(
         properties: batch.map((g) => ({
           name: g.id,
           labels: ['PASS', 'WARN'],
-          criteria: GUIDELINE_SEMANTIC_CRITERIA,
+          criteria: effectiveCriteria,
           instruction: `${g.category}: ${g.text}`,
         })),
-        ...(options.head !== undefined ? { head: options.head } : {}),
+        ...(calibration.head !== undefined ? { head: calibration.head } : {}),
+        ...(calibration.temperature !== undefined ? { temperature: calibration.temperature } : {}),
       });
 
       if (res.status === 'ok') {
         for (const g of batch) {
           const evidence = extractEvidence(g, diff.fileBlocks);
           results.push(
-            classificationToResult(g, res.data[g.id], layaConfig.min_confidence, evidence),
+            classificationToResult(g, res.data[g.id], effectiveMinConfidence, evidence),
           );
         }
       } else {
@@ -696,8 +715,9 @@ export async function verifySoftGuidelines(
     historyUpdated,
   };
   if (diff.baseRef !== undefined) report.baseRef = diff.baseRef;
-  if (options.head !== undefined) report.head = options.head;
+  if (calibration.head !== undefined) report.head = calibration.head;
   if (historyWarning !== undefined) report.historyWarning = historyWarning;
+  if (calibration.warning !== undefined) report.warning = calibration.warning;
 
   return report;
 }

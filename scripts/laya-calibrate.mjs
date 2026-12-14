@@ -218,7 +218,7 @@ async function evaluateSplit(endpoint, records, config) {
     }
 
     const body = {
-      state: { text: rec.text },
+      state: { text: String(rec.text ?? '').slice(0, 4000) },
       questions: {
         choice: {
           type: 'choice',
@@ -232,6 +232,7 @@ async function evaluateSplit(endpoint, records, config) {
     }
 
     const minConf = config.abstentionThresholds?.[uc] ?? config.minConfidence ?? 0.75;
+    const temp = config.temperatures?.[uc];
     let verdict = 'ABSTAIN';
     try {
       const res = await globalThis.fetch(`${base}/v1/systemone`, {
@@ -243,9 +244,40 @@ async function evaluateSplit(endpoint, records, config) {
       if (res.ok) {
         const json = await res.json();
         const ans = json?.answers?.choice;
-        const conf = ans?.answer_confidence ?? ans?.confidence ?? 0;
-        if (typeof ans?.choice === 'string' && conf >= minConf) {
-          verdict = ans.choice;
+        let choice = ans?.choice;
+        let conf = ans?.answer_confidence ?? ans?.confidence ?? 0;
+        if (
+          typeof temp === 'number' &&
+          Number.isFinite(temp) &&
+          temp > 0 &&
+          temp !== 1 &&
+          ans?.probabilities &&
+          typeof ans.probabilities === 'object'
+        ) {
+          const entries = Object.entries(ans.probabilities).filter(
+            ([, p]) => typeof p === 'number' && Number.isFinite(p) && p >= 0,
+          );
+          if (entries.length > 0) {
+            const invT = 1 / temp;
+            const powered = entries.map(([lbl, p]) => [lbl, p > 0 ? Math.pow(p, invT) : 0]);
+            const sum = powered.reduce((acc, [, v]) => acc + v, 0);
+            if (Number.isFinite(sum) && sum > 0) {
+              let bestLbl = choice;
+              let bestProb = -1;
+              for (const [lbl, v] of powered) {
+                const prob = v / sum;
+                if (prob > bestProb) {
+                  bestProb = prob;
+                  bestLbl = lbl;
+                }
+              }
+              choice = bestLbl;
+              conf = bestProb;
+            }
+          }
+        }
+        if (typeof choice === 'string' && conf >= minConf) {
+          verdict = choice;
         }
       }
     } catch {
@@ -463,6 +495,8 @@ export async function runCalibrationPipeline(argv, envOptions = {}) {
     splitFiles.train,
     '--calibration',
     splitFiles.calibration,
+    '--holdout',
+    splitFiles.holdout,
     '--output-json',
     workerOutPath,
     '--checkpoint-dir',
@@ -501,24 +535,34 @@ export async function runCalibrationPipeline(argv, envOptions = {}) {
     };
   }
 
-  const calibrated = await evaluateSplit(opts.endpoint, splits.holdout, {
-    useSemanticCriteria: true,
-    criteria: workerResult.criteria ?? DEFAULT_SEMANTIC_CRITERIA,
-    abstentionThresholds: workerResult.abstention_thresholds,
-    head: workerResult.head ?? undefined,
-    minConfidence: opts.minConfidence,
-    timeoutMs: Math.min(opts.timeoutS * 1000, 15000),
-  });
+  const calibrated =
+    workerResult.holdout_eval && typeof workerResult.holdout_eval.total === 'number'
+      ? workerResult.holdout_eval
+      : await evaluateSplit(opts.endpoint, splits.holdout, {
+          useSemanticCriteria: true,
+          criteria: workerResult.criteria ?? DEFAULT_SEMANTIC_CRITERIA,
+          temperatures: workerResult.temperatures,
+          abstentionThresholds: workerResult.abstention_thresholds,
+          head: workerResult.head ?? undefined,
+          minConfidence: opts.minConfidence,
+          timeoutMs: Math.min(opts.timeoutS * 1000, 15000),
+        });
 
   const decision = evaluateDecisionGate(baseline, calibrated);
   const report = {
     schema_version: '1.0',
     ok: true,
     mode: opts.mode,
+    layaVersion: workerResult.laya_version ?? health.data?.version ?? '0.6.0',
     effectiveDevice: workerResult.effective_device ?? 'cpu',
     gpuName: workerResult.gpu_name ?? null,
     checkpointPath: workerResult.checkpoint_path ?? null,
     head: workerResult.head ?? null,
+    metrics: {
+      decidedAccuracy: calibrated.decidedAccuracy,
+      abstentionRate: calibrated.abstentionRate,
+      perUseCase: calibrated.perUseCase,
+    },
     counts: {
       train: splits.train.length,
       calibration: splits.calibration.length,

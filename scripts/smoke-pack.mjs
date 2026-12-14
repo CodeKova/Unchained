@@ -161,6 +161,14 @@ function main() {
       'Tarball leaked dist/evals/ artifacts',
     );
     assert(
+      packedPaths.includes('dist/integrations/laya/calibrated-defaults.json'),
+      'Tarball missing dist/integrations/laya/calibrated-defaults.json',
+    );
+    assert(
+      !packedPaths.some((p) => /\.(safetensors|pt|pth|bin|onnx|ckpt)$/i.test(p)),
+      'Tarball leaked heavy model checkpoint weights',
+    );
+    assert(
       !packedPaths.some((p) => p.endsWith('.js.map')),
       'Tarball leaked *.js.map source maps',
     );
@@ -192,6 +200,12 @@ function main() {
     assert(
       !fs.existsSync(path.join(installedPkgDir, 'dist', 'evals')),
       'Installed package contains dist/evals/',
+    );
+    assert(
+      fs.existsSync(
+        path.join(installedPkgDir, 'dist', 'integrations', 'laya', 'calibrated-defaults.json'),
+      ),
+      'Installed package missing dist/integrations/laya/calibrated-defaults.json',
     );
     const installedDistMaps = collectFilesRecursively(path.join(installedPkgDir, 'dist')).filter(
       (file) => file.endsWith('.js.map'),

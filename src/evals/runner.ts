@@ -187,6 +187,7 @@ export async function runAgentEvals(
       config: context.laya,
       ...(apiKey !== undefined ? { apiKey } : {}),
       ...(options.layaFetchImpl !== undefined ? { fetchImpl: options.layaFetchImpl } : {}),
+      ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
     });
     const health = await runLayaPreflight(context.laya, layaEvaluator.client);
     layaMetadata = {
@@ -195,6 +196,7 @@ export async function runAgentEvals(
       mode: runSettings.mode,
       ...(runSettings.head !== undefined ? { head: runSettings.head } : {}),
       minConfidence: runSettings.minConfidence,
+      ...(layaEvaluator.warning !== undefined ? { warning: layaEvaluator.warning } : {}),
     };
   }
 

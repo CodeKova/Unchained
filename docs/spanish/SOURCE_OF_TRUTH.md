@@ -76,9 +76,12 @@ Unchained/
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
 │   ├── integrations/
 │   │   └── laya/                        # Cliente HTTP loopback opt-in y contratos (fetch Node >=22, 0 deps extra)
-│   │       ├── contracts.ts             # Esquemas Zod (criteria semánticas opcionales), LayaClientResult<T>, applyConfidenceAbstention
-│   │       ├── client.ts                # createLayaClient() (/v1/systemone, head->model, AbortSignal.timeout y degradación limpia)
-│   │       └── index.ts                 # Barrel público de src/integrations/laya/ (emparejado con scripts/laya-{sidecar,dataset-miner,calibrate}.* para autodetección CUDA en 2 capas, LAYA_EXTRA_MODELS y calibración one-shot pnpm laya:calibrate)
+│   │       ├── contracts.ts             # Esquemas Zod (criteria semánticas y temperatura opcionales), LayaClientResult<T>, applyConfidenceAbstention
+│   │       ├── client.ts                # createLayaClient() (/v1/systemone, head->model, escalado de temperatura, AbortSignal.timeout y degradación limpia)
+│   │       ├── calibrated-defaults.json # Defaults calibrados empaquetados (copiados a dist/ y dist-evals/ en build, 0 checkpoints pesados)
+│   │       ├── calibration-registry.ts  # Validación Zod + precedencia determinista de 4 niveles (--laya-head > perfil > registro local > defaults empaquetados)
+│   │       ├── heads.ts                 # ~/.unchained/laya-models/manifest.json atómico, verificación SHA-256, promote/install fail-closed (código 2)
+│   │       └── index.ts                 # Barrel público de src/integrations/laya/ (emparejado con scripts/laya-{sidecar,dataset-miner,calibrate}.* para autodetección CUDA en 2 capas, autocarga acotada en LAYA_EXTRA_MODELS, corpus bilingüe de calibración de 285 muestras y benchmark GPU ACCEPT verificado en docs/spanish/EVALS_README.md)
 │   └── evals/                           # Runner interno Loop 2 bajo demanda (compilado a dist-evals/)
 │       ├── cli.ts                       # Punto de entrada CLI para pnpm eval:agent
 │       ├── drivers.ts                   # Drivers de ejecución mock | cli | http

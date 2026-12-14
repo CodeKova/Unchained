@@ -65,3 +65,4 @@
 - [x] laya-soft-guidelines-pre-evaluator (archived 2026-12-14)
 - [x] laya-risk-triage-assistant (archived 2026-12-14)
 - [x] laya-one-shot-calibration-kit (archived 2026-12-14)
+- [x] laya-fitted-heads-distribution (archived 2026-12-14)

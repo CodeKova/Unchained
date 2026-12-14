@@ -95,6 +95,12 @@ export interface LayaFeaturesConfig {
   risk_triage: boolean;
 }
 
+export interface LayaHeadsConfig {
+  risk_triage?: string;
+  soft_guidelines?: string;
+  loop2_evals?: string;
+}
+
 export interface LayaProfileConfig {
   enabled: boolean;
   endpoint: string;
@@ -102,6 +108,8 @@ export interface LayaProfileConfig {
   min_confidence: number;
   timeout_ms: number;
   venv_path: string;
+  use_calibrated_defaults: boolean;
+  heads?: LayaHeadsConfig;
   features?: LayaFeaturesConfig;
 }
 
@@ -112,6 +120,8 @@ export interface ResolvedLayaConfig {
   min_confidence: number;
   timeout_ms: number;
   venv_path: string;
+  use_calibrated_defaults: boolean;
+  heads?: LayaHeadsConfig;
   features: LayaFeaturesConfig;
 }
 
@@ -213,6 +223,14 @@ export const LayaFeaturesSchema = z
   })
   .strict();
 
+export const LayaHeadsSchema = z
+  .object({
+    risk_triage: z.string().min(1).optional(),
+    soft_guidelines: z.string().min(1).optional(),
+    loop2_evals: z.string().min(1).optional(),
+  })
+  .strict();
+
 export const LayaProfileSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -233,6 +251,8 @@ export const LayaProfileSchema = z
       .string()
       .min(1, 'laya.venv_path must be a non-empty string')
       .default(DEFAULT_LAYA_VENV_PATH),
+    use_calibrated_defaults: z.boolean().default(true),
+    heads: LayaHeadsSchema.optional(),
     features: LayaFeaturesSchema.optional(),
   })
   .strict();
@@ -319,6 +339,14 @@ function normalizeGovernance(
   return out;
 }
 
+function normalizeLayaHeads(raw: z.infer<typeof LayaHeadsSchema>): LayaHeadsConfig {
+  const out: LayaHeadsConfig = {};
+  if (raw.risk_triage !== undefined) out.risk_triage = raw.risk_triage;
+  if (raw.soft_guidelines !== undefined) out.soft_guidelines = raw.soft_guidelines;
+  if (raw.loop2_evals !== undefined) out.loop2_evals = raw.loop2_evals;
+  return out;
+}
+
 function normalizeLaya(raw: z.infer<typeof LayaProfileSchema>): LayaProfileConfig {
   const out: LayaProfileConfig = {
     enabled: raw.enabled,
@@ -327,7 +355,11 @@ function normalizeLaya(raw: z.infer<typeof LayaProfileSchema>): LayaProfileConfi
     min_confidence: raw.min_confidence,
     timeout_ms: raw.timeout_ms,
     venv_path: raw.venv_path,
+    use_calibrated_defaults: raw.use_calibrated_defaults,
   };
+  if (raw.heads !== undefined) {
+    out.heads = normalizeLayaHeads(raw.heads);
+  }
   if (raw.features !== undefined) {
     out.features = {
       loop2_evals: raw.features.loop2_evals,
@@ -340,19 +372,24 @@ function normalizeLaya(raw: z.infer<typeof LayaProfileSchema>): LayaProfileConfi
 
 export function resolveLayaConfig(profile: ProjectProfile): ResolvedLayaConfig {
   const raw = profile.laya;
-  return {
+  const resolved: ResolvedLayaConfig = {
     enabled: raw?.enabled ?? false,
     endpoint: raw?.endpoint ?? DEFAULT_LAYA_ENDPOINT,
     model: raw?.model ?? DEFAULT_LAYA_MODEL,
     min_confidence: raw?.min_confidence ?? DEFAULT_LAYA_MIN_CONFIDENCE,
     timeout_ms: raw?.timeout_ms ?? DEFAULT_LAYA_TIMEOUT_MS,
     venv_path: raw?.venv_path ?? DEFAULT_LAYA_VENV_PATH,
+    use_calibrated_defaults: raw?.use_calibrated_defaults ?? true,
     features: {
       loop2_evals: raw?.features?.loop2_evals ?? true,
       soft_guidelines: raw?.features?.soft_guidelines ?? true,
       risk_triage: raw?.features?.risk_triage ?? true,
     },
   };
+  if (raw?.heads !== undefined) {
+    resolved.heads = normalizeLayaHeads(raw.heads);
+  }
+  return resolved;
 }
 
 export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile {

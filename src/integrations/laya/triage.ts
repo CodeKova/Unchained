@@ -8,6 +8,7 @@ import {
   RiskTriageResultSchema,
 } from '../../core/index.js';
 import type { RiskTriageResult } from '../../core/index.js';
+import { resolveTaskCalibration } from './calibration-registry.js';
 import { createLayaClient } from './client.js';
 import type { LayaClient } from './client.js';
 import { isExcludedDiffFile, resolveDefaultBaseRef } from './guidelines.js';
@@ -33,6 +34,8 @@ export interface EvaluateRiskTriageOptions {
   client?: LayaClient;
   fetchImpl?: typeof fetch;
   apiKey?: string;
+  homeDir?: string;
+  calibratedDefaultsPath?: string;
 }
 
 const BINARY_EXTENSIONS = new Set([
@@ -309,6 +312,19 @@ export async function evaluateRiskTriage(
     });
   }
 
+  const calibration = resolveTaskCalibration({
+    task: 'risk_triage',
+    config: layaConfig,
+    ...(options.head !== undefined ? { cliHead: options.head } : {}),
+    ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+    ...(options.calibratedDefaultsPath !== undefined
+      ? { calibratedDefaultsPath: options.calibratedDefaultsPath }
+      : {}),
+  });
+  const effectiveMinConfidence = calibration.minConfidence;
+  const warningProp =
+    calibration.warning !== undefined ? { warning: calibration.warning } : {};
+
   const effectiveTimeoutMs = Math.min(
     layaConfig.timeout_ms,
     options.maxTimeoutMs ?? MAX_TRIAGE_TIMEOUT_MS,
@@ -325,7 +341,10 @@ export async function evaluateRiskTriage(
 
   const client =
     options.client ??
-    createLayaClient({ ...layaConfig, timeout_ms: effectiveTimeoutMs }, clientDeps);
+    createLayaClient(
+      { ...layaConfig, min_confidence: effectiveMinConfidence, timeout_ms: effectiveTimeoutMs },
+      clientDeps,
+    );
 
   const choiceRequest: {
     text: string;
@@ -333,15 +352,19 @@ export async function evaluateRiskTriage(
     criteria: Record<string, string>;
     instruction: string;
     head?: string;
+    temperature?: number;
   } = {
     text: truncated.value,
     labels: [...TRIAGE_CHOICE_LABELS],
-    criteria: TRIAGE_SEMANTIC_CRITERIA,
+    criteria: calibration.criteria ?? TRIAGE_SEMANTIC_CRITERIA,
     instruction:
       'Classify the software change risk tier as tier-2 (internal/moderate) or tier-3 (critical/business/architectural).',
   };
-  if (options.head !== undefined && options.head.trim().length > 0) {
-    choiceRequest.head = options.head.trim();
+  if (calibration.head !== undefined) {
+    choiceRequest.head = calibration.head;
+  }
+  if (calibration.temperature !== undefined) {
+    choiceRequest.temperature = calibration.temperature;
   }
 
   const response = await client.classifyChoice(choiceRequest);
@@ -352,11 +375,12 @@ export async function evaluateRiskTriage(
       decisionSource: 'skipped',
       route: 'above-tier-1',
       confidence: null,
-      minConfidence: layaConfig.min_confidence,
+      minConfidence: effectiveMinConfidence,
       signals: [...deterministic.result.signals, 'laya:disabled'],
       latencyMs: elapsed(),
       head: null,
       skipReason: 'laya_disabled',
+      ...warningProp,
     });
   }
 
@@ -366,7 +390,7 @@ export async function evaluateRiskTriage(
       decisionSource: 'abstain',
       route: 'abstain',
       confidence: null,
-      minConfidence: layaConfig.min_confidence,
+      minConfidence: effectiveMinConfidence,
       signals: [
         ...deterministic.result.signals,
         isTimeout ? 'laya:timeout' : `laya:${(response.code ?? 'unavailable').toLowerCase()}`,
@@ -374,6 +398,7 @@ export async function evaluateRiskTriage(
       latencyMs: elapsed(),
       head: headValue,
       skipReason: isTimeout ? 'timeout' : 'sidecar_unavailable',
+      ...warningProp,
     });
   }
 
@@ -385,11 +410,12 @@ export async function evaluateRiskTriage(
       decisionSource: 'abstain',
       route: 'abstain',
       confidence: response.data.confidence,
-      minConfidence: layaConfig.min_confidence,
+      minConfidence: effectiveMinConfidence,
       signals: [...deterministic.result.signals, 'laya:abstain'],
       latencyMs: elapsed(),
       head: headValue,
       skipReason: 'low_confidence',
+      ...warningProp,
     });
   }
 
@@ -397,10 +423,11 @@ export async function evaluateRiskTriage(
     decisionSource: 'laya',
     route: response.data.verdict,
     confidence: response.data.confidence,
-    minConfidence: layaConfig.min_confidence,
+    minConfidence: effectiveMinConfidence,
     signals: [...deterministic.result.signals, `laya:${response.data.verdict}`],
     latencyMs: elapsed(),
     head: headValue,
+    ...warningProp,
   });
 }
 
@@ -415,6 +442,9 @@ export function formatRiskTriageText(result: RiskTriageResult): string {
   ];
   if (result.skipReason !== undefined) {
     lines.push(`  Skip/Abstain Reason: ${result.skipReason}`);
+  }
+  if (result.warning !== undefined) {
+    lines.push(`  Warning: ${result.warning}`);
   }
   return `${lines.join('\n')}\n`;
 }

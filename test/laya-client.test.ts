@@ -33,6 +33,7 @@ function makeConfig(overrides: Partial<ResolvedLayaConfig> = {}): ResolvedLayaCo
     min_confidence: 0.75,
     timeout_ms: 2500,
     venv_path: '~/.unchained/laya-venv',
+    use_calibrated_defaults: true,
     features: {
       loop2_evals: true,
       soft_guidelines: true,
@@ -427,6 +428,72 @@ describe('integrations/laya loadLayaEnvFile', () => {
       });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('applies temperature scaling over probabilities before min_confidence and degrades cleanly without distribution', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    let callIdx = 0;
+    const { url } = await startTestServer(async (req, res) => {
+      bodies.push(await readJsonBody(req));
+      callIdx += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (callIdx === 1) {
+        // With T=2.0, p'('tier-3') = sqrt(0.85) / (sqrt(0.85) + sqrt(0.15)) ≈ 0.704 < 0.75 => ABSTAIN
+        res.end(
+          JSON.stringify({
+            answers: {
+              choice: {
+                type: 'choice',
+                choice: 'tier-3',
+                answer_confidence: 0.85,
+                probabilities: { 'tier-3': 0.85, 'tier-2': 0.15 },
+              },
+            },
+          }),
+        );
+      } else {
+        // Without probabilities, falls back cleanly to raw confidence 0.85 >= 0.75 => tier-3
+        res.end(
+          JSON.stringify({
+            answers: {
+              choice: {
+                type: 'choice',
+                choice: 'tier-3',
+                answer_confidence: 0.85,
+              },
+            },
+          }),
+        );
+      }
+    });
+
+    const client = createLayaClient(makeConfig({ endpoint: url, min_confidence: 0.75 }));
+
+    const scaledRes = await client.classifyChoice({
+      text: 'gray zone diff',
+      labels: ['tier-2', 'tier-3'],
+      temperature: 2.0,
+    });
+    expect(scaledRes.status).toBe('ok');
+    if (scaledRes.status === 'ok') {
+      expect(scaledRes.data.abstained).toBe(true);
+      expect(scaledRes.data.verdict).toBe('ABSTAIN');
+      expect(scaledRes.data.confidence).toBeLessThan(0.75);
+      expect(scaledRes.data.confidence).toBeGreaterThan(0.65);
+    }
+    expect(bodies[0]?.['temperature']).toBeUndefined();
+
+    const fallbackRes = await client.classifyChoice({
+      text: 'gray zone diff without probabilities',
+      labels: ['tier-2', 'tier-3'],
+      temperature: 2.0,
+    });
+    expect(fallbackRes.status).toBe('ok');
+    if (fallbackRes.status === 'ok') {
+      expect(fallbackRes.data.abstained).toBe(false);
+      expect(fallbackRes.data.verdict).toBe('tier-3');
+      expect(fallbackRes.data.confidence).toBe(0.85);
     }
   });
 });

@@ -19,7 +19,7 @@ export type {
   LayaNoulResponse,
   LayaUnavailableCode,
 } from './contracts.js';
-export { createLayaClient } from './client.js';
+export { applyTemperatureScaling, createLayaClient } from './client.js';
 export type {
   LayaChoiceClassification,
   LayaClient,
@@ -49,6 +49,7 @@ export type {
   LayaSidecarAction,
   LayaSidecarActionOptions,
   LayaSidecarActionResult,
+  LayaSidecarCalibratedHeadsSummary,
   LayaSidecarStatus,
   SidecarCommandResult,
   SidecarCommandRunner,
@@ -84,6 +85,60 @@ export type {
   VerifyGuidelinesOptions,
   VerifyGuidelinesReport,
 } from './guidelines.js';
+export {
+  CalibratedDefaultsManifestSchema,
+  CalibratedTaskDefaultsSchema,
+  EXPECTED_LAYA_CALIBRATION_VERSION,
+  LAYA_CALIBRATION_TASKS,
+  LayaCalibrationTaskSchema,
+  loadCalibratedDefaults,
+  loadLocalHeadsManifestSafe,
+  LocalHeadEntrySchema,
+  LocalHeadMetricsSchema,
+  LocalHeadsManifestSchema,
+  resolveLayaModelsDir,
+  resolveLocalHeadsManifestPath,
+  resolveTaskCalibration,
+} from './calibration-registry.js';
+export type {
+  CalibratedDefaultsManifest,
+  CalibratedTaskDefaults,
+  HeadResolutionSource,
+  LayaCalibrationTask,
+  LoadCalibratedDefaultsResult,
+  LocalHeadEntry,
+  LocalHeadMetrics,
+  LocalHeadsManifest,
+  ResolvedTaskCalibration,
+  ResolveTaskCalibrationInput,
+  SafeLocalHeadsLoadResult,
+} from './calibration-registry.js';
+export {
+  ALLOWED_GITHUB_RELEASES_PREFIX,
+  assertConfinedToModelsDir,
+  computeArtifactSha256,
+  DEFAULT_PROMOTE_MAX_ABSTENTION,
+  DEFAULT_PROMOTE_MIN_ACCURACY,
+  installLayaHead,
+  isPathConfinedToDir,
+  listLayaHeads,
+  MAX_ACTIVE_HEADS,
+  promoteLayaHead,
+  validateAllowedReleaseUrl,
+  verifyLayaHeads,
+  writeLocalHeadsManifestAtomic,
+} from './heads.js';
+export type {
+  InstallLayaHeadOptions,
+  InstallLayaHeadResult,
+  LayaHeadsActionFailure,
+  ListedHeadItem,
+  ListLayaHeadsResult,
+  PromoteLayaHeadOptions,
+  PromoteLayaHeadResult,
+  VerifyHeadItem,
+  VerifyLayaHeadsResult,
+} from './heads.js';
 export {
   evaluateRiskTriage,
   formatRiskTriageText,

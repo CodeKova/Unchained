@@ -38,6 +38,7 @@ export const LayaChoiceRequestSchema = z
     criteria: z.record(z.string().min(1), z.string().min(1)).optional(),
     instruction: z.string().min(1).optional(),
     head: z.string().min(1).optional(),
+    temperature: z.number().gt(0).optional(),
   })
   .strict();
 
@@ -70,6 +71,7 @@ export const LayaNoulRequestSchema = z
     properties: z.array(LayaNoulPropertySchema).min(1).max(LAYA_NOUL_MAX_PROPERTIES),
     head: z.string().min(1).optional(),
     instruction: z.string().min(1).optional(),
+    temperature: z.number().gt(0).optional(),
   })
   .strict();
 

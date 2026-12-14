@@ -387,6 +387,11 @@ npx unchained laya start [--daemon] [--port <port>] [--format text|json]
 npx unchained laya stop [--format text|json]
 npx unchained laya status [--format text|json]
 npx unchained laya doctor [--format text|json]
+# Registro local de fitted heads (~/.unchained/laya-models/manifest.json, máx. 3 activos, SHA-256 obligatorio, calibrated-defaults.json empaquetado + precedencia laya.heads y escalado de temperatura)
+npx unchained laya heads list [--format text|json]
+npx unchained laya heads verify [<name>] [--format text|json]
+npx unchained laya heads promote --from-report <path> [--task <risk_triage|soft_guidelines|loop2_evals>] [--min-accuracy <n>] [--max-abstention <n>] [--format text|json]
+npx unchained laya heads install --name <name> --task <risk_triage|soft_guidelines|loop2_evals> (--from <path> | --url <github-release-url>) --sha256 <hex64> [--activate] [--format text|json]
 npx unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]
 npx unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]
 npx unchained next [--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text|json]
@@ -414,6 +419,10 @@ npx unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--form
 npx unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]
 npx unchained next [--change <id>] [--base <ref>] [--format text|json]
 ```
+
+### Calibración en Vivo de Laya en GPU y Promoción de Cabezales
+- **Aceleración NVIDIA CUDA:** Si `torch.cuda.is_available()` devuelve `False` dentro de `~/.unchained/laya-venv`, detén el sidecar e instala PyTorch CUDA (`pip install --force-reinstall --no-deps torch --index-url https://download.pytorch.org/whl/cu128`). En GPUs CUDA, `pnpm laya:calibrate --finetune` activa automáticamente entrenamiento completo del encoder (`freeze_encoder=False`, `amp=True`, `label_smoothing=0.05`, `max_len=512`), mientras que en CPU degrada limpiamente a encoder congelado (`max_len=256`).
+- **Promoción y autocarga:** Cuando `pnpm laya:calibrate --finetune --max-epochs 8 --timeout-s 600 --format json` emite `decision: "ACCEPT"`, promueve y verifica el checkpoint en `~/.unchained/laya-models/manifest.json` (`unchained laya heads promote --from-report evals/results/laya-calibration/calibration-report.json --task risk_triage` seguido de `unchained laya heads verify` y `unchained laya start --daemon`). Consulta [`EVALS_README.md`](EVALS_README.md) para el benchmark completo en RTX 3060 (`100.0%` precisión decidida en holdout, `7.3%` abstención, `0` regresiones).
 
 ---
 

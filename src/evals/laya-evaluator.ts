@@ -2,6 +2,7 @@ import type { ResolvedLayaConfig } from '../core/index.js';
 import {
   createLayaClient,
   LAYA_NOUL_MAX_PROPERTIES,
+  resolveTaskCalibration,
   type LayaChoiceClassification,
   type LayaClient,
   type LayaClientResult,
@@ -77,12 +78,15 @@ export interface LayaEvaluator {
     settings: ResolvedTaskLayaSettings,
   ): Promise<JudgeAssertionVerdict[]>;
   readonly client: LayaClient;
+  readonly warning?: string;
 }
 
 export interface CreateLayaEvaluatorOptions {
   config: ResolvedLayaConfig;
   apiKey?: string;
   fetchImpl?: typeof fetch;
+  homeDir?: string;
+  calibratedDefaultsPath?: string;
 }
 
 export function buildLayaEvidence(context: LayaEvaluationContext): string {
@@ -162,12 +166,31 @@ export function createLayaEvaluator(options: CreateLayaEvaluatorOptions): LayaEv
     ...(options.apiKey !== undefined ? { apiKey: options.apiKey } : {}),
     ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {}),
   };
+  const baseCalibration = resolveTaskCalibration({
+    task: 'loop2_evals',
+    config: options.config,
+    ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+    ...(options.calibratedDefaultsPath !== undefined
+      ? { calibratedDefaultsPath: options.calibratedDefaultsPath }
+      : {}),
+  });
   const baseClient = createLayaClient(options.config, deps);
 
-  return {
+  const evaluator: LayaEvaluator = {
     client: baseClient,
+    ...(baseCalibration.warning !== undefined ? { warning: baseCalibration.warning } : {}),
     async evaluate(assertions, context, settings): Promise<JudgeAssertionVerdict[]> {
       if (assertions.length === 0) return [];
+      const calibration = resolveTaskCalibration({
+        task: 'loop2_evals',
+        config: options.config,
+        ...(settings.head !== undefined ? { cliHead: settings.head } : {}),
+        ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+        ...(options.calibratedDefaultsPath !== undefined
+          ? { calibratedDefaultsPath: options.calibratedDefaultsPath }
+          : {}),
+      });
+      const effectiveCriteria = calibration.criteria ?? LAYA_EVAL_SEMANTIC_CRITERIA;
       // Per-task min_confidence override is applied through a scoped client (no shared state).
       const client =
         settings.minConfidence === options.config.min_confidence
@@ -182,9 +205,12 @@ export function createLayaEvaluator(options: CreateLayaEvaluatorOptions): LayaEv
             const res = await client.classifyChoice({
               text,
               labels: [...LAYA_EVAL_LABELS],
-              criteria: LAYA_EVAL_SEMANTIC_CRITERIA,
+              criteria: effectiveCriteria,
               instruction: assertion,
-              ...(settings.head !== undefined ? { head: settings.head } : {}),
+              ...(calibration.head !== undefined ? { head: calibration.head } : {}),
+              ...(calibration.temperature !== undefined
+                ? { temperature: calibration.temperature }
+                : {}),
             });
             verdicts.push(
               res.status === 'ok'
@@ -208,10 +234,13 @@ export function createLayaEvaluator(options: CreateLayaEvaluatorOptions): LayaEv
             properties: batch.map((assertion, i) => ({
               name: names[i] ?? `a${String(start + i)}`,
               labels: [...LAYA_EVAL_LABELS],
-              criteria: LAYA_EVAL_SEMANTIC_CRITERIA,
+              criteria: effectiveCriteria,
               instruction: assertion,
             })),
-            ...(settings.head !== undefined ? { head: settings.head } : {}),
+            ...(calibration.head !== undefined ? { head: calibration.head } : {}),
+            ...(calibration.temperature !== undefined
+              ? { temperature: calibration.temperature }
+              : {}),
           });
           batch.forEach((assertion, i) => {
             const name = names[i] ?? '';
@@ -231,4 +260,5 @@ export function createLayaEvaluator(options: CreateLayaEvaluatorOptions): LayaEv
       return verdicts;
     },
   };
+  return evaluator;
 }

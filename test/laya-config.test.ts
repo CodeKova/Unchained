@@ -67,6 +67,7 @@ describe('core/config LayaProfileSchema and resolveLayaConfig', () => {
       min_confidence: DEFAULT_LAYA_MIN_CONFIDENCE,
       timeout_ms: DEFAULT_LAYA_TIMEOUT_MS,
       venv_path: DEFAULT_LAYA_VENV_PATH,
+      use_calibrated_defaults: true,
       features: {
         loop2_evals: true,
         soft_guidelines: true,

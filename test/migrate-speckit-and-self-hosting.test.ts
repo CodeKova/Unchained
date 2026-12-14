@@ -23,6 +23,7 @@ const CANONICAL_FEATURES = [
   'workflow-skills-and-migration.feature',
   'contextual-skill-resolver.feature',
   'release-and-packaging.feature',
+  'laya-integration.feature',
 ] as const;
 
 const tempDirs: string[] = [];

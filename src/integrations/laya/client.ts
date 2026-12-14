@@ -1,0 +1,206 @@
+import type { ResolvedLayaConfig } from '../../core/index.js';
+import {
+  applyConfidenceAbstention,
+  LayaChoiceRequestSchema,
+  LayaChoiceResponseSchema,
+  LayaHealthResponseSchema,
+} from './contracts.js';
+import type {
+  CalibratedChoiceVerdict,
+  LayaChoiceRequest,
+  LayaClientResult,
+  LayaHealthResponse,
+  LayaUnavailableCode,
+} from './contracts.js';
+
+export interface LayaClientDependencies {
+  fetchImpl?: typeof fetch;
+}
+
+export interface LayaChoiceClassification extends CalibratedChoiceVerdict {
+  label: string;
+  scores?: Record<string, number>;
+}
+
+export interface LayaClient {
+  checkHealth(): Promise<LayaClientResult<LayaHealthResponse>>;
+  classifyChoice(request: LayaChoiceRequest): Promise<LayaClientResult<LayaChoiceClassification>>;
+}
+
+function isConnRefusedError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const record = err as Record<string, unknown>;
+  if (record['code'] === 'ECONNREFUSED') return true;
+  if ('cause' in record && isConnRefusedError(record['cause'])) return true;
+  if ('errors' in record && Array.isArray(record['errors'])) {
+    return record['errors'].some((inner) => isConnRefusedError(inner));
+  }
+  return false;
+}
+
+function classifyFetchError(err: unknown): { code: LayaUnavailableCode; reason: string } {
+  if (err instanceof Error) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      return { code: 'TIMEOUT', reason: `Laya request timed out: ${err.message}` };
+    }
+    if (isConnRefusedError(err)) {
+      return { code: 'ECONNREFUSED', reason: `Laya sidecar connection refused: ${err.message}` };
+    }
+    return { code: 'NETWORK_ERROR', reason: `Laya network error: ${err.message}` };
+  }
+  return { code: 'NETWORK_ERROR', reason: `Laya network error: ${String(err)}` };
+}
+
+function normalizeBaseUrl(endpoint: string): string {
+  return endpoint.replace(/\/+$/, '');
+}
+
+export function createLayaClient(
+  config: ResolvedLayaConfig,
+  deps: LayaClientDependencies = {},
+): LayaClient {
+  const fetchFn = deps.fetchImpl ?? globalThis.fetch;
+  const baseUrl = normalizeBaseUrl(config.endpoint);
+
+  async function requestJson(
+    urlPath: string,
+    init: RequestInit,
+  ): Promise<
+    | { ok: true; payload: unknown; latencyMs: number }
+    | { ok: false; result: Extract<LayaClientResult<never>, { status: 'unavailable' }> }
+  > {
+    const started = performance.now();
+    let response: Response;
+    try {
+      response = await fetchFn(`${baseUrl}${urlPath}`, {
+        ...init,
+        signal: AbortSignal.timeout(config.timeout_ms),
+      });
+    } catch (err) {
+      const classified = classifyFetchError(err);
+      return {
+        ok: false,
+        result: {
+          status: 'unavailable',
+          reason: classified.reason,
+          code: classified.code,
+        },
+      };
+    }
+
+    const latencyMs = Math.max(0, Math.round(performance.now() - started));
+    if (!response.ok) {
+      return {
+        ok: false,
+        result: {
+          status: 'unavailable',
+          reason: `Laya sidecar returned HTTP ${String(response.status)}`,
+          code: 'HTTP_ERROR',
+        },
+      };
+    }
+
+    try {
+      const payload: unknown = await response.json();
+      return { ok: true, payload, latencyMs };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        result: {
+          status: 'unavailable',
+          reason: `Invalid JSON from Laya sidecar: ${message}`,
+          code: 'INVALID_RESPONSE',
+        },
+      };
+    }
+  }
+
+  return {
+    async checkHealth(): Promise<LayaClientResult<LayaHealthResponse>> {
+      if (!config.enabled) {
+        return {
+          status: 'disabled',
+          reason: 'Laya integration is disabled in project configuration.',
+        };
+      }
+
+      const res = await requestJson('/health', { method: 'GET' });
+      if (!res.ok) {
+        return res.result;
+      }
+
+      const parsed = LayaHealthResponseSchema.safeParse(res.payload);
+      if (!parsed.success) {
+        return {
+          status: 'unavailable',
+          reason: 'Laya /health response did not match expected schema.',
+          code: 'INVALID_RESPONSE',
+        };
+      }
+
+      return {
+        status: 'ok',
+        data: parsed.data,
+        latencyMs: res.latencyMs,
+      };
+    },
+
+    async classifyChoice(
+      request: LayaChoiceRequest,
+    ): Promise<LayaClientResult<LayaChoiceClassification>> {
+      if (!config.enabled) {
+        return {
+          status: 'disabled',
+          reason: 'Laya integration is disabled in project configuration.',
+        };
+      }
+
+      const validRequest = LayaChoiceRequestSchema.safeParse(request);
+      if (!validRequest.success) {
+        return {
+          status: 'unavailable',
+          reason: 'Invalid Laya choice classification request payload.',
+          code: 'INVALID_RESPONSE',
+        };
+      }
+
+      const res = await requestJson('/v1/classify/choice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(validRequest.data),
+      });
+      if (!res.ok) {
+        return res.result;
+      }
+
+      const parsed = LayaChoiceResponseSchema.safeParse(res.payload);
+      if (!parsed.success) {
+        return {
+          status: 'unavailable',
+          reason: 'Laya /v1/classify/choice response did not match expected schema.',
+          code: 'INVALID_RESPONSE',
+        };
+      }
+
+      const calibrated = applyConfidenceAbstention(
+        parsed.data.label,
+        parsed.data.confidence,
+        config.min_confidence,
+      );
+      const data: LayaChoiceClassification = {
+        label: parsed.data.label,
+        ...calibrated,
+      };
+      if (parsed.data.scores !== undefined) {
+        data.scores = parsed.data.scores;
+      }
+
+      return {
+        status: 'ok',
+        data,
+        latencyMs: res.latencyMs,
+      };
+    },
+  };
+}

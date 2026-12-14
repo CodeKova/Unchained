@@ -13,8 +13,6 @@
 
 ## Active Increment
 
-- Sin cambios activos actualmente (`activeChangesCount: 0` en `specs-workspace/changes/`).
-- **Siguiente candidato a promover a `now`:** `laya-opt-in-foundation`, una vez resuelta su pregunta abierta bloqueante (canal `HTTP localhost` vs. `MCP server`) mediante `/spec-explore laya-opt-in-foundation`.
 
 ## Next Increment
 
@@ -28,7 +26,6 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 | **4** | `laya-soft-guidelines-pre-evaluator` | `laya-opt-in-foundation` | `unchained verify-guidelines` e integración consultiva no bloqueante en Sección 5 de `/spec-verify` (`PASS \| WARN \| ABSTAIN`, `<=32` propiedades sobre `git diff`, sugerencia de promoción a `.unchained/invariants.yaml` tras `>=3` `WARN`). | Siempre no bloqueante; si `laya.enabled: false` o el sidecar está apagado, omite limpiamente sin impedir `unchained unlock`. |
 | **5** | `laya-risk-triage-assistant` | `laya-opt-in-foundation` | Asistente consultivo de triaje en zona gris (`Nivel 2` vs `Nivel 3`) para `/spec-explore`, `/spec-propose` y `unchained next`, subordinado a reglas deterministas previas (`needs-spec-reconcile`, `<50` líneas Nivel 1, contratos públicos Nivel 3). | Subordinado a reglas deterministas; omitido silenciosamente cuando Laya está deshabilitado o inactivo. |
 
-- `laya-opt-in-foundation`: Configuración opt-in en `unchained init` y `ProjectProfileSchema` + cliente HTTP nativo y contratos con degradación limpia en `src/integrations/laya/`.
 - `laya-sidecar-provisioning-scripts`: Scripts POSIX/PowerShell y subcomandos `unchained laya setup|start|stop|status|doctor` en loopback con caché compartida y pesos Apache-2.0.
 - `laya-loop2-eval-evaluator`: Adaptador `--evaluator laya` y `--compare-evaluators` sobre `pnpm eval:agent` con rúbricas estructuradas, `ABSTAIN` y *fitted heads*.
 - `laya-soft-guidelines-pre-evaluator`: `unchained verify-guidelines` y pre-evaluación consultiva no bloqueante en `/spec-verify` con promoción sugerida a invariantes.
@@ -36,19 +33,15 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 
 ### Open Questions
 
-1. **Canal de exposición del *sidecar* (`HTTP localhost` directo vs. `MCP server`):**
-   - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore laya-opt-in-foundation` (antes de promover `laya-opt-in-foundation` a `now`).
-   - Evidencia esperada: comparativa de latencia y ergonomía entre invocar `src/integrations/laya/client.ts` vía CLI (`unchained verify-guidelines`, `unchained next`) frente a registrar `laya-mcp-server` en los agentes.
-2. **Contrato exacto de trazas del *live LLM eval runner* (`evals/`):**
+1. **Contrato exacto de trazas del *live LLM eval runner* (`evals/`):**
    - `owner`: Maintainer
    - `trigger`: Antes de ejecutar `/spec-propose laya-loop2-eval-evaluator`.
    - Evidencia esperada: esquema JSON/JSONL real emitido por una ejecución de `pnpm eval:agent`.
-3. **Conjunto mínimo de calibración bilingüe (`es` / `en`) para *fitted heads*:**
+2. **Conjunto mínimo de calibración bilingüe (`es` / `en`) para *fitted heads*:**
    - `owner`: Maintainer
    - `trigger`: Antes de activar cada evaluador fuera del modo sombra/calibración.
    - Evidencia esperada: dataset de 40–60 ejemplos etiquetados por caso de uso (rúbricas de `evals/`, heurísticas de `project-guidelines.md` y casos límite de triaje) con precisión y tasa de abstención medidas.
-4. **Creación y mantenimiento de `CHANGELOG.md`:**
+3. **Creación y mantenimiento de `CHANGELOG.md`:**
    - `owner`: Maintainer
    - `trigger`: Antes de `1.1.0` o al automatizar publicación por tags `v*`.
 
@@ -69,3 +62,4 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 - [x] workflow-triage-and-hotfix-reconcile (archived 2026-12-13)
 - [x] release-readiness-1-0 (archived 2026-12-13)
 - [x] post-release-docs-refresh (archived 2026-12-13)
+- [x] laya-opt-in-foundation (archived 2026-12-14)

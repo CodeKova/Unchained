@@ -1,6 +1,6 @@
 import readline from 'node:readline';
 import { SUPPORTED_AGENTS } from '../core/index.js';
-import type { AgentId, ScriptType } from '../core/index.js';
+import type { AgentId, LayaFeaturesConfig, LayaModel, ScriptType } from '../core/index.js';
 
 export class InitCancelledError extends Error {
   constructor(message = 'Initialization cancelled by user.') {
@@ -30,14 +30,22 @@ export interface PromptOutputStream extends NodeJS.WritableStream {
 export interface RunInitPromptsOptions {
   missingAgents: boolean;
   missingScript: boolean;
+  missingLaya?: boolean;
   defaultScript: ScriptType;
   stdin?: PromptInputStream;
   stdout?: PromptOutputStream;
 }
 
+export interface RunInitPromptsLayaResult {
+  enabled: boolean;
+  model?: LayaModel;
+  features?: LayaFeaturesConfig;
+}
+
 export interface RunInitPromptsResult {
   agents?: AgentId[];
   scriptType?: ScriptType;
+  laya?: RunInitPromptsLayaResult;
 }
 
 interface KeypressKey {
@@ -58,6 +66,17 @@ const AGENT_LABELS: Record<AgentId, string> = {
 const SCRIPT_OPTIONS: ReadonlyArray<{ value: ScriptType; label: string }> = [
   { value: 'sh', label: 'sh  (POSIX / bash / zsh)' },
   { value: 'ps', label: 'ps  (PowerShell / Windows)' },
+];
+
+const LAYA_MODEL_OPTIONS: ReadonlyArray<{ value: LayaModel; label: string }> = [
+  { value: 'laya-multilingual', label: 'laya-multilingual (default, ES/EN/multilingual)' },
+  { value: 'laya', label: 'laya (English-focused)' },
+];
+
+const LAYA_FEATURE_OPTIONS: ReadonlyArray<{ key: keyof LayaFeaturesConfig; label: string }> = [
+  { key: 'loop2_evals', label: 'loop2_evals (Loop 2 agentic evals)' },
+  { key: 'soft_guidelines', label: 'soft_guidelines (verify-guidelines)' },
+  { key: 'risk_triage', label: 'risk_triage (risk tier triage assistant)' },
 ];
 
 function isCiEnvironment(env: NodeJS.ProcessEnv): boolean {
@@ -281,6 +300,164 @@ async function promptScriptSelector(
   });
 }
 
+async function promptLayaConfirm(
+  stdin: PromptInputStream,
+  stdout: PromptOutputStream,
+): Promise<boolean> {
+  stdout.write('Enable optional Laya integration (local semantic sidecar)? [y/N] ');
+
+  return withRawKeypress(stdin, stdout, (setKeyHandler, setSigintHandler) => {
+    return new Promise<boolean>((resolve, reject) => {
+      setSigintHandler(() => reject(new InitCancelledError()));
+
+      setKeyHandler((str, key) => {
+        if ((key.ctrl && key.name === 'c') || key.name === 'escape') {
+          stdout.write('\n');
+          reject(new InitCancelledError());
+          return;
+        }
+
+        const lowered = (str ?? '').toLowerCase();
+        if (lowered === 'y') {
+          stdout.write('y\n');
+          resolve(true);
+          return;
+        }
+
+        if (lowered === 'n' || key.name === 'return' || key.name === 'enter') {
+          stdout.write('n\n');
+          resolve(false);
+        }
+      });
+    });
+  });
+}
+
+async function promptLayaModelSelector(
+  stdin: PromptInputStream,
+  stdout: PromptOutputStream,
+): Promise<LayaModel> {
+  let cursor = 0;
+  let renderedLines = 0;
+
+  const render = (): void => {
+    clearRenderedLines(stdout, renderedLines);
+    const lines = [
+      'Select Laya model (Up/Down: move, Enter: confirm, Esc/Ctrl+C: cancel):',
+      ...LAYA_MODEL_OPTIONS.map((opt, idx) => {
+        const pointer = idx === cursor ? '>' : ' ';
+        const radio = idx === cursor ? '(*)' : '( )';
+        return ` ${pointer} ${radio} ${opt.label}`;
+      }),
+    ];
+    stdout.write(`${lines.join('\n')}\n`);
+    renderedLines = lines.length;
+  };
+
+  return withRawKeypress(stdin, stdout, (setKeyHandler, setSigintHandler) => {
+    return new Promise<LayaModel>((resolve, reject) => {
+      setSigintHandler(() => reject(new InitCancelledError()));
+      render();
+
+      setKeyHandler((_str, key) => {
+        if ((key.ctrl && key.name === 'c') || key.name === 'escape') {
+          reject(new InitCancelledError());
+          return;
+        }
+
+        if (key.name === 'up' || key.name === 'k') {
+          cursor = (cursor - 1 + LAYA_MODEL_OPTIONS.length) % LAYA_MODEL_OPTIONS.length;
+          render();
+          return;
+        }
+
+        if (key.name === 'down' || key.name === 'j') {
+          cursor = (cursor + 1) % LAYA_MODEL_OPTIONS.length;
+          render();
+          return;
+        }
+
+        if (key.name === 'return' || key.name === 'enter') {
+          const chosen = LAYA_MODEL_OPTIONS[cursor];
+          resolve(chosen ? chosen.value : 'laya-multilingual');
+        }
+      });
+    });
+  });
+}
+
+async function promptLayaFeaturesMultiselect(
+  stdin: PromptInputStream,
+  stdout: PromptOutputStream,
+): Promise<LayaFeaturesConfig> {
+  const selected = new Set<keyof LayaFeaturesConfig>(
+    LAYA_FEATURE_OPTIONS.map((opt) => opt.key),
+  );
+  let cursor = 0;
+  let renderedLines = 0;
+
+  const render = (): void => {
+    clearRenderedLines(stdout, renderedLines);
+    const lines = [
+      'Select optional Laya features (Up/Down: move, Space: toggle, Enter: confirm, Esc/Ctrl+C: cancel):',
+      ...LAYA_FEATURE_OPTIONS.map((opt, idx) => {
+        const pointer = idx === cursor ? '>' : ' ';
+        const box = selected.has(opt.key) ? '[x]' : '[ ]';
+        return ` ${pointer} ${box} ${opt.label}`;
+      }),
+    ];
+    stdout.write(`${lines.join('\n')}\n`);
+    renderedLines = lines.length;
+  };
+
+  return withRawKeypress(stdin, stdout, (setKeyHandler, setSigintHandler) => {
+    return new Promise<LayaFeaturesConfig>((resolve, reject) => {
+      setSigintHandler(() => reject(new InitCancelledError()));
+      render();
+
+      setKeyHandler((_str, key) => {
+        if ((key.ctrl && key.name === 'c') || key.name === 'escape') {
+          reject(new InitCancelledError());
+          return;
+        }
+
+        if (key.name === 'up' || key.name === 'k') {
+          cursor = (cursor - 1 + LAYA_FEATURE_OPTIONS.length) % LAYA_FEATURE_OPTIONS.length;
+          render();
+          return;
+        }
+
+        if (key.name === 'down' || key.name === 'j') {
+          cursor = (cursor + 1) % LAYA_FEATURE_OPTIONS.length;
+          render();
+          return;
+        }
+
+        if (key.name === 'space') {
+          const current = LAYA_FEATURE_OPTIONS[cursor];
+          if (current !== undefined) {
+            if (selected.has(current.key)) {
+              selected.delete(current.key);
+            } else {
+              selected.add(current.key);
+            }
+            render();
+          }
+          return;
+        }
+
+        if (key.name === 'return' || key.name === 'enter') {
+          resolve({
+            loop2_evals: selected.has('loop2_evals'),
+            soft_guidelines: selected.has('soft_guidelines'),
+            risk_triage: selected.has('risk_triage'),
+          });
+        }
+      });
+    });
+  });
+}
+
 export async function runInitPrompts(
   options: RunInitPromptsOptions,
 ): Promise<RunInitPromptsResult> {
@@ -293,6 +470,16 @@ export async function runInitPrompts(
   }
   if (options.missingScript) {
     result.scriptType = await promptScriptSelector(options.defaultScript, stdin, stdout);
+  }
+  if (options.missingLaya === true) {
+    const enabled = await promptLayaConfirm(stdin, stdout);
+    if (!enabled) {
+      result.laya = { enabled: false };
+    } else {
+      const model = await promptLayaModelSelector(stdin, stdout);
+      const features = await promptLayaFeaturesMultiselect(stdin, stdout);
+      result.laya = { enabled: true, model, features };
+    }
   }
 
   return result;

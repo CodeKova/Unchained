@@ -4,12 +4,25 @@ import { fileURLToPath } from 'node:url';
 import { parseDocument, stringify as stringifyYaml } from 'yaml';
 import {
   ConfigError,
+  DEFAULT_LAYA_ENDPOINT,
+  DEFAULT_LAYA_MIN_CONFIDENCE,
+  DEFAULT_LAYA_MODEL,
+  DEFAULT_LAYA_TIMEOUT_MS,
+  DEFAULT_LAYA_VENV_PATH,
   formatZodIssues,
+  LAYA_MODELS,
+  LayaEndpointSchema,
   loadProjectProfile,
   ProjectProfileSchema,
+  resolveLayaConfig,
   SUPPORTED_AGENTS,
 } from './config.js';
-import type { AgentId, ScriptType } from './config.js';
+import type {
+  AgentId,
+  LayaFeaturesConfig,
+  LayaModel,
+  ScriptType,
+} from './config.js';
 import { computeSha256 } from './delta.js';
 import {
   HooksConfigSchema,
@@ -25,7 +38,10 @@ import type {
 export type InitValidationErrorCode =
   | 'INVALID_AGENT'
   | 'INVALID_SCRIPT_TYPE'
-  | 'BUNDLED_SKILLS_NOT_FOUND';
+  | 'BUNDLED_SKILLS_NOT_FOUND'
+  | 'CONFLICTING_LAYA_FLAGS'
+  | 'INVALID_LAYA_MODEL'
+  | 'INVALID_LAYA_URL';
 
 export class InitValidationError extends Error {
   public readonly code: InitValidationErrorCode;
@@ -49,6 +65,20 @@ export interface DetectedMigration {
   path: string;
 }
 
+export interface InitLayaOptions {
+  enabled?: boolean;
+  model?: string;
+  endpoint?: string;
+  features?: Partial<LayaFeaturesConfig>;
+}
+
+export interface InitLayaSummary {
+  enabled: boolean;
+  model: LayaModel;
+  endpoint: string;
+  features: LayaFeaturesConfig;
+}
+
 export interface InitializeWorkspaceOptions {
   workspaceRoot: string;
   agents?: readonly AgentId[];
@@ -58,6 +88,7 @@ export interface InitializeWorkspaceOptions {
   platform?: NodeJS.Platform;
   bundledSkillsDir?: string;
   withExample?: boolean;
+  laya?: InitLayaOptions;
 }
 
 export interface InitWorkspaceResult {
@@ -75,6 +106,7 @@ export interface InitWorkspaceResult {
   specInitPaths: string[];
   refreshedSkills: RefreshedSkillEntry[];
   detectedMigrations: DetectedMigration[];
+  laya: InitLayaSummary;
 }
 
 const DEFAULT_ROADMAP_MD = `# Roadmap
@@ -353,6 +385,73 @@ export function parseScriptType(raw: string): ScriptType {
   );
 }
 
+const LAYA_MODEL_SET = new Set<string>(LAYA_MODELS);
+
+export function parseLayaModel(raw: string): LayaModel {
+  const normalized = raw.trim().toLowerCase();
+  if (LAYA_MODEL_SET.has(normalized)) {
+    return normalized as LayaModel;
+  }
+  throw new InitValidationError(
+    'INVALID_LAYA_MODEL',
+    `Unsupported Laya model "${raw}". Allowed values: ${LAYA_MODELS.join(', ')}`,
+  );
+}
+
+export function parseLayaUrl(raw: string): string {
+  const trimmed = raw.trim();
+  const parsed = LayaEndpointSchema.safeParse(trimmed);
+  if (!parsed.success) {
+    throw new InitValidationError(
+      'INVALID_LAYA_URL',
+      `Invalid Laya URL "${raw}": ${formatZodIssues(parsed.error.issues)}`,
+    );
+  }
+  return parsed.data;
+}
+
+export interface ValidateLayaInitFlagsInput {
+  laya?: boolean;
+  noLaya?: boolean;
+  layaModel?: string;
+  layaUrl?: string;
+}
+
+export interface ValidatedLayaInitFlags {
+  enabled?: boolean;
+  model?: LayaModel;
+  endpoint?: string;
+}
+
+export function validateLayaInitFlags(input: ValidateLayaInitFlagsInput): ValidatedLayaInitFlags {
+  if (input.laya && input.noLaya) {
+    throw new InitValidationError(
+      'CONFLICTING_LAYA_FLAGS',
+      'Cannot combine --laya and --no-laya.',
+    );
+  }
+  if (input.noLaya && (input.layaModel !== undefined || input.layaUrl !== undefined)) {
+    throw new InitValidationError(
+      'CONFLICTING_LAYA_FLAGS',
+      'Cannot combine --no-laya with --laya-model or --laya-url.',
+    );
+  }
+
+  const out: ValidatedLayaInitFlags = {};
+  if (input.laya) {
+    out.enabled = true;
+  } else if (input.noLaya) {
+    out.enabled = false;
+  }
+  if (input.layaModel !== undefined) {
+    out.model = parseLayaModel(input.layaModel);
+  }
+  if (input.layaUrl !== undefined) {
+    out.endpoint = parseLayaUrl(input.layaUrl);
+  }
+  return out;
+}
+
 export function mapAgentsToHookTargets(agents: readonly AgentId[]): HookTarget[] {
   return agents.filter((agent): agent is HookTarget => agent !== 'antigravity');
 }
@@ -363,9 +462,18 @@ export function isWorkspaceInitialized(workspaceRoot: string): boolean {
   return fs.existsSync(profilePath) && fs.existsSync(hooksPath);
 }
 
-function buildDefaultProfileYaml(agents: readonly AgentId[], scriptType: ScriptType): string {
+function buildDefaultProfileYaml(
+  agents: readonly AgentId[],
+  scriptType: ScriptType,
+  layaConfig?: {
+    enabled: boolean;
+    endpoint: string;
+    model: LayaModel;
+    features: LayaFeaturesConfig;
+  },
+): string {
   const agentsYaml = agents.map((agent) => `    - "${agent}"`).join('\n');
-  return `schema_version: "2.0"
+  const base = `schema_version: "2.0"
 project:
   name: "project"
   repo_type: "greenfield"
@@ -385,6 +493,22 @@ bdd:
 testing:
   step_definitions_globs:
     - "test/steps/**/*.ts"
+`;
+  if (layaConfig === undefined || !layaConfig.enabled) {
+    return base;
+  }
+  return `${base}
+laya:
+  enabled: true
+  endpoint: "${layaConfig.endpoint}"
+  model: "${layaConfig.model}"
+  min_confidence: ${String(DEFAULT_LAYA_MIN_CONFIDENCE)}
+  timeout_ms: ${String(DEFAULT_LAYA_TIMEOUT_MS)}
+  venv_path: "${DEFAULT_LAYA_VENV_PATH}"
+  features:
+    loop2_evals: ${String(layaConfig.features.loop2_evals)}
+    soft_guidelines: ${String(layaConfig.features.soft_guidelines)}
+    risk_triage: ${String(layaConfig.features.risk_triage)}
 `;
 }
 
@@ -449,6 +573,32 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
   const scriptType: ScriptType = options.scriptType ?? getDefaultScriptType(options.platform);
   const hookTargets = mapAgentsToHookTargets(agents);
 
+  // Atomic pre-flight: validate Laya options before any filesystem writes
+  let validatedLayaModel: LayaModel | undefined;
+  let validatedLayaEndpoint: string | undefined;
+  if (options.laya !== undefined) {
+    if (
+      options.laya.enabled === false &&
+      (options.laya.model !== undefined || options.laya.endpoint !== undefined)
+    ) {
+      throw new InitValidationError(
+        'CONFLICTING_LAYA_FLAGS',
+        'Cannot disable Laya while specifying model or endpoint.',
+      );
+    }
+    if (options.laya.model !== undefined) {
+      validatedLayaModel = parseLayaModel(options.laya.model);
+    }
+    if (options.laya.endpoint !== undefined) {
+      validatedLayaEndpoint = parseLayaUrl(options.laya.endpoint);
+    }
+  }
+  const requestedLayaFeatures: LayaFeaturesConfig = {
+    loop2_evals: options.laya?.features?.loop2_evals ?? true,
+    soft_guidelines: options.laya?.features?.soft_guidelines ?? true,
+    risk_triage: options.laya?.features?.risk_triage ?? true,
+  };
+
   // Atomic pre-flight: validate bundled skills directory before any filesystem writes
   const bundledSkillsDir = resolveBundledSkillsDir(options.bundledSkillsDir);
   const discoveredSkills = discoverBundledSkills(bundledSkillsDir);
@@ -503,11 +653,64 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
   }
 
   if (!profileExists) {
-    fs.writeFileSync(profilePath, buildDefaultProfileYaml(agents, scriptType), 'utf8');
+    const newProfileLaya =
+      options.laya?.enabled === true
+        ? {
+            enabled: true,
+            endpoint: validatedLayaEndpoint ?? DEFAULT_LAYA_ENDPOINT,
+            model: validatedLayaModel ?? DEFAULT_LAYA_MODEL,
+            features: requestedLayaFeatures,
+          }
+        : undefined;
+    fs.writeFileSync(
+      profilePath,
+      buildDefaultProfileYaml(agents, scriptType, newProfileLaya),
+      'utf8',
+    );
     created.push(path.relative(root, profilePath));
   } else if (force && profileDoc !== null) {
     profileDoc.setIn(['project', 'agents'], [...agents]);
     profileDoc.setIn(['project', 'script_type'], scriptType);
+
+    if (options.laya?.enabled === true) {
+      const hasExistingLaya = profileDoc.has('laya');
+      profileDoc.setIn(['laya', 'enabled'], true);
+      if (validatedLayaEndpoint !== undefined || !hasExistingLaya) {
+        profileDoc.setIn(['laya', 'endpoint'], validatedLayaEndpoint ?? DEFAULT_LAYA_ENDPOINT);
+      }
+      if (validatedLayaModel !== undefined || !hasExistingLaya) {
+        profileDoc.setIn(['laya', 'model'], validatedLayaModel ?? DEFAULT_LAYA_MODEL);
+      }
+      if (!profileDoc.hasIn(['laya', 'min_confidence'])) {
+        profileDoc.setIn(['laya', 'min_confidence'], DEFAULT_LAYA_MIN_CONFIDENCE);
+      }
+      if (!profileDoc.hasIn(['laya', 'timeout_ms'])) {
+        profileDoc.setIn(['laya', 'timeout_ms'], DEFAULT_LAYA_TIMEOUT_MS);
+      }
+      if (!profileDoc.hasIn(['laya', 'venv_path'])) {
+        profileDoc.setIn(['laya', 'venv_path'], DEFAULT_LAYA_VENV_PATH);
+      }
+      if (options.laya.features !== undefined || !profileDoc.hasIn(['laya', 'features'])) {
+        profileDoc.setIn(['laya', 'features', 'loop2_evals'], requestedLayaFeatures.loop2_evals);
+        profileDoc.setIn(
+          ['laya', 'features', 'soft_guidelines'],
+          requestedLayaFeatures.soft_guidelines,
+        );
+        profileDoc.setIn(['laya', 'features', 'risk_triage'], requestedLayaFeatures.risk_triage);
+      }
+    } else if (options.laya?.enabled === false) {
+      if (profileDoc.has('laya')) {
+        profileDoc.setIn(['laya', 'enabled'], false);
+      }
+    } else if (profileDoc.has('laya')) {
+      if (validatedLayaEndpoint !== undefined) {
+        profileDoc.setIn(['laya', 'endpoint'], validatedLayaEndpoint);
+      }
+      if (validatedLayaModel !== undefined) {
+        profileDoc.setIn(['laya', 'model'], validatedLayaModel);
+      }
+    }
+
     fs.writeFileSync(profilePath, profileDoc.toString(), 'utf8');
     updated.push(path.relative(root, profilePath));
   } else {
@@ -670,6 +873,30 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
     existing.push(path.relative(root, registryPath));
   }
 
+  // Resolve effective Laya summary from final profile
+  let effectiveLaya: InitLayaSummary = {
+    enabled: false,
+    model: DEFAULT_LAYA_MODEL,
+    endpoint: DEFAULT_LAYA_ENDPOINT,
+    features: {
+      loop2_evals: true,
+      soft_guidelines: true,
+      risk_triage: true,
+    },
+  };
+  try {
+    const { profile: finalProfile } = loadProjectProfile(root);
+    const resolved = resolveLayaConfig(finalProfile);
+    effectiveLaya = {
+      enabled: resolved.enabled,
+      model: resolved.model,
+      endpoint: resolved.endpoint,
+      features: resolved.features,
+    };
+  } catch {
+    // Keep default summary values if existing profile cannot be parsed without --force
+  }
+
   return {
     ok: true,
     root,
@@ -685,5 +912,6 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
     specInitPaths,
     refreshedSkills,
     detectedMigrations,
+    laya: effectiveLaya,
   };
 }

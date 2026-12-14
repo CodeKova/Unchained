@@ -410,4 +410,106 @@ describe('core/init initializeWorkspace', () => {
     const allViolations = [...lintRes.violations, ...corpusRes.findings];
     expect(allViolations.filter((v) => v.severity === 'error')).toHaveLength(0);
   });
+
+  it('omits laya block by default and reports laya.enabled false', () => {
+    const root = makeTempDir();
+    const res = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+    });
+
+    expect(res.laya.enabled).toBe(false);
+    expect(res.laya.model).toBe('laya-multilingual');
+    expect(res.laya.endpoint).toBe('http://127.0.0.1:8000');
+
+    const rawProfile = fs.readFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      'utf8',
+    );
+    expect(rawProfile).not.toContain('laya:');
+  });
+
+  it('writes laya block offline when enabled and updates surgically on --force --no-laya', () => {
+    const root = makeTempDir();
+    const first = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      laya: {
+        enabled: true,
+        model: 'laya',
+        endpoint: 'http://localhost:8001',
+        features: { risk_triage: false },
+      },
+    });
+
+    expect(first.laya.enabled).toBe(true);
+    expect(first.laya.model).toBe('laya');
+    expect(first.laya.endpoint).toBe('http://localhost:8001');
+    expect(first.laya.features.risk_triage).toBe(false);
+
+    const invariantsPath = path.join(root, '.unchained', 'invariants.yaml');
+    const guidelinesPath = path.join(root, '.unchained', 'project-guidelines.md');
+    fs.writeFileSync(invariantsPath, 'schema_version: "2.0"\ninvariants: []\n', 'utf8');
+    fs.writeFileSync(guidelinesPath, '# Custom guidelines\n', 'utf8');
+
+    const second = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      force: true,
+      laya: { enabled: false },
+    });
+
+    expect(second.laya.enabled).toBe(false);
+    expect(second.laya.model).toBe('laya');
+    expect(second.laya.endpoint).toBe('http://localhost:8001');
+    expect(fs.readFileSync(invariantsPath, 'utf8')).toBe('schema_version: "2.0"\ninvariants: []\n');
+    expect(fs.readFileSync(guidelinesPath, 'utf8')).toBe('# Custom guidelines\n');
+
+    const third = initializeWorkspace({
+      workspaceRoot: root,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      force: true,
+    });
+    expect(third.laya.enabled).toBe(false);
+    expect(third.laya.model).toBe('laya');
+  });
+
+  it('rejects invalid laya URL, model, or conflicting flags atomically before creating .unchained/', () => {
+    const root1 = makeTempDir();
+    expect(() =>
+      initializeWorkspace({
+        workspaceRoot: root1,
+        agents: ['antigravity'],
+        scriptType: 'ps',
+        laya: { enabled: true, endpoint: 'http://192.168.1.50:8000' },
+      }),
+    ).toThrow(InitValidationError);
+    expect(fs.existsSync(path.join(root1, '.unchained'))).toBe(false);
+
+    const root2 = makeTempDir();
+    expect(() =>
+      initializeWorkspace({
+        workspaceRoot: root2,
+        agents: ['antigravity'],
+        scriptType: 'ps',
+        laya: { enabled: true, model: 'unknown-model' },
+      }),
+    ).toThrow(InitValidationError);
+    expect(fs.existsSync(path.join(root2, '.unchained'))).toBe(false);
+
+    const root3 = makeTempDir();
+    expect(() =>
+      initializeWorkspace({
+        workspaceRoot: root3,
+        agents: ['antigravity'],
+        scriptType: 'ps',
+        laya: { enabled: false, model: 'laya' },
+      }),
+    ).toThrow(InitValidationError);
+    expect(fs.existsSync(path.join(root3, '.unchained'))).toBe(false);
+  });
 });

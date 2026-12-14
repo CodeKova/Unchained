@@ -13,6 +13,17 @@ module.exports = {
       },
     },
     {
+      name: 'no-core-to-integrations',
+      comment: 'src/core/ must not import from src/integrations/ (INV-ARCH-01)',
+      severity: 'error',
+      from: {
+        path: '^src/core(/|$)',
+      },
+      to: {
+        path: '^src/integrations(/|$)',
+      },
+    },
+    {
       name: 'no-circular',
       comment: 'Do not allow circular dependencies between modules',
       severity: 'error',

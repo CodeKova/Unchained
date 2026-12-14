@@ -378,7 +378,7 @@ Los 15 comandos son *worktree-aware* y soportan `--format json`.
 ```bash
 # Inicialización e inspección del workspace
 npx unchained --version
-npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]
+npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--laya|--no-laya] [--laya-model <laya|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text|json]
 npx unchained status [--format json]
 
 # Linter Gherkin de 0 tokens y catálogo de pasos

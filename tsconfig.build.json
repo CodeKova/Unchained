@@ -7,6 +7,6 @@
     "declaration": true,
     "sourceMap": false
   },
-  "include": ["src/cli/**/*.ts", "src/core/**/*.ts"],
+  "include": ["src/cli/**/*.ts", "src/core/**/*.ts", "src/integrations/**/*.ts"],
   "exclude": ["node_modules", "dist", "dist-evals", "test"]
 }

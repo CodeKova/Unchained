@@ -400,4 +400,72 @@ describe('unchained CLI E2E', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('supports opt-in Laya flags, surgical --force --no-laya, and fail-closed validation on init', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-laya-init-'));
+    const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-laya-bad-'));
+    try {
+      // 1. Default init: laya.enabled is false
+      const defaultRes = runBin(
+        ['init', '--agent', 'antigravity', '--script', 'ps', '--format', 'json'],
+        tmpDir,
+      );
+      expect(defaultRes.status).toBe(0);
+      const defaultJson = JSON.parse(defaultRes.stdout) as {
+        laya: { enabled: boolean; endpoint: string; model: string };
+      };
+      expect(defaultJson.laya.enabled).toBe(false);
+      expect(defaultJson.laya.endpoint).toBe('http://127.0.0.1:8000');
+
+      // 2. Enable Laya with --force --laya --laya-model laya
+      const invariantsPath = path.join(tmpDir, '.unchained', 'invariants.yaml');
+      fs.writeFileSync(invariantsPath, 'schema_version: "2.0"\ninvariants: []\n', 'utf8');
+
+      const enableRes = runBin(
+        ['init', '--force', '--agent', 'antigravity', '--script', 'ps', '--laya', '--laya-model', 'laya', '--format', 'json'],
+        tmpDir,
+      );
+      expect(enableRes.status).toBe(0);
+      const enableJson = JSON.parse(enableRes.stdout) as {
+        laya: { enabled: boolean; model: string };
+      };
+      expect(enableJson.laya.enabled).toBe(true);
+      expect(enableJson.laya.model).toBe('laya');
+
+      // 3. Disable Laya surgically with --force --no-laya --non-interactive
+      const disableRes = runBin(
+        ['init', '--force', '--no-laya', '--non-interactive', '--format', 'json'],
+        tmpDir,
+      );
+      expect(disableRes.status).toBe(0);
+      const disableJson = JSON.parse(disableRes.stdout) as {
+        laya: { enabled: boolean; model: string };
+      };
+      expect(disableJson.laya.enabled).toBe(false);
+      expect(disableJson.laya.model).toBe('laya');
+      expect(fs.readFileSync(invariantsPath, 'utf8')).toBe('schema_version: "2.0"\ninvariants: []\n');
+
+      // 4. Fail-closed on non-loopback URL without creating .unchained/
+      const badUrlRes = runBin(
+        ['init', '--laya', '--laya-url', 'http://192.168.1.50:8000', '--format', 'json'],
+        badDir,
+      );
+      expect(badUrlRes.status).toBe(2);
+      const badUrlJson = JSON.parse(badUrlRes.stdout) as { ok: boolean; code: string };
+      expect(badUrlJson.ok).toBe(false);
+      expect(badUrlJson.code).toBe('INVALID_LAYA_URL');
+      expect(fs.existsSync(path.join(badDir, '.unchained'))).toBe(false);
+
+      // 5. Fail-closed on conflicting --laya --no-laya
+      const conflictRes = runBin(['init', '--laya', '--no-laya', '--format', 'json'], badDir);
+      expect(conflictRes.status).toBe(2);
+      const conflictJson = JSON.parse(conflictRes.stdout) as { ok: boolean; code: string };
+      expect(conflictJson.ok).toBe(false);
+      expect(conflictJson.code).toBe('CONFLICTING_LAYA_FLAGS');
+      expect(fs.existsSync(path.join(badDir, '.unchained'))).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.rmSync(badDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -174,7 +174,11 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     };
     expect(tsconfigBuild.compilerOptions?.sourceMap).toBe(false);
     expect(tsconfigBuild.compilerOptions?.outDir).toBe('dist');
-    expect(tsconfigBuild.include).toEqual(['src/cli/**/*.ts', 'src/core/**/*.ts']);
+    expect(tsconfigBuild.include).toEqual([
+      'src/cli/**/*.ts',
+      'src/core/**/*.ts',
+      'src/integrations/**/*.ts',
+    ]);
 
     const tsconfigEvals = JSON.parse(
       fs.readFileSync(path.join(REPO_ROOT, 'tsconfig.evals.json'), 'utf8'),

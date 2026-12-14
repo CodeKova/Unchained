@@ -23,6 +23,30 @@ export const SCRIPT_TYPES = ['sh', 'ps'] as const;
 export type ScriptType = (typeof SCRIPT_TYPES)[number];
 export const ScriptTypeSchema = z.enum(SCRIPT_TYPES);
 
+export const LAYA_MODELS = ['laya', 'laya-multilingual'] as const;
+export type LayaModel = (typeof LAYA_MODELS)[number];
+export const LayaModelSchema = z.enum(LAYA_MODELS);
+
+export const DEFAULT_LAYA_ENDPOINT = 'http://127.0.0.1:8000';
+export const DEFAULT_LAYA_MODEL: LayaModel = 'laya-multilingual';
+export const DEFAULT_LAYA_MIN_CONFIDENCE = 0.75;
+export const DEFAULT_LAYA_TIMEOUT_MS = 2500;
+export const DEFAULT_LAYA_VENV_PATH = '~/.unchained/laya-venv';
+
+const LAYA_LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+export function isLoopbackLayaUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    return LAYA_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 const USER_LANGUAGE_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
 export interface ProjectMetadataConfig {
@@ -65,12 +89,39 @@ export interface GovernanceProfileConfig {
   hooks_path?: string;
 }
 
+export interface LayaFeaturesConfig {
+  loop2_evals: boolean;
+  soft_guidelines: boolean;
+  risk_triage: boolean;
+}
+
+export interface LayaProfileConfig {
+  enabled: boolean;
+  endpoint: string;
+  model: LayaModel;
+  min_confidence: number;
+  timeout_ms: number;
+  venv_path: string;
+  features?: LayaFeaturesConfig;
+}
+
+export interface ResolvedLayaConfig {
+  enabled: boolean;
+  endpoint: string;
+  model: LayaModel;
+  min_confidence: number;
+  timeout_ms: number;
+  venv_path: string;
+  features: LayaFeaturesConfig;
+}
+
 export interface ProjectProfile {
   schema_version?: string;
   project?: ProjectMetadataConfig;
   bdd: BddProfileConfig;
   testing: TestingProfileConfig;
   governance?: GovernanceProfileConfig;
+  laya?: LayaProfileConfig;
 }
 
 export interface LoadedProjectProfile {
@@ -146,6 +197,46 @@ export const GovernanceProfileSchema = z
   })
   .strict();
 
+export const LayaEndpointSchema = z
+  .string()
+  .url('laya.endpoint must be a valid URL')
+  .refine(
+    isLoopbackLayaUrl,
+    'laya.endpoint must use http(s) and a loopback host (127.0.0.1, localhost, or ::1)',
+  );
+
+export const LayaFeaturesSchema = z
+  .object({
+    loop2_evals: z.boolean().default(true),
+    soft_guidelines: z.boolean().default(true),
+    risk_triage: z.boolean().default(true),
+  })
+  .strict();
+
+export const LayaProfileSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    endpoint: LayaEndpointSchema.default(DEFAULT_LAYA_ENDPOINT),
+    model: LayaModelSchema.default(DEFAULT_LAYA_MODEL),
+    min_confidence: z
+      .number()
+      .min(0.5, 'laya.min_confidence must be >= 0.5')
+      .max(0.99, 'laya.min_confidence must be <= 0.99')
+      .default(DEFAULT_LAYA_MIN_CONFIDENCE),
+    timeout_ms: z
+      .number()
+      .int('laya.timeout_ms must be an integer')
+      .min(100, 'laya.timeout_ms must be >= 100')
+      .max(60000, 'laya.timeout_ms must be <= 60000')
+      .default(DEFAULT_LAYA_TIMEOUT_MS),
+    venv_path: z
+      .string()
+      .min(1, 'laya.venv_path must be a non-empty string')
+      .default(DEFAULT_LAYA_VENV_PATH),
+    features: LayaFeaturesSchema.optional(),
+  })
+  .strict();
+
 export const ProjectProfileSchema = z
   .object({
     schema_version: z.string().min(1).optional(),
@@ -153,6 +244,7 @@ export const ProjectProfileSchema = z
     bdd: BddProfileSchema.optional(),
     testing: TestingProfileSchema.optional(),
     governance: GovernanceProfileSchema.optional(),
+    laya: LayaProfileSchema.optional(),
   })
   .strict();
 
@@ -227,6 +319,42 @@ function normalizeGovernance(
   return out;
 }
 
+function normalizeLaya(raw: z.infer<typeof LayaProfileSchema>): LayaProfileConfig {
+  const out: LayaProfileConfig = {
+    enabled: raw.enabled,
+    endpoint: raw.endpoint,
+    model: raw.model,
+    min_confidence: raw.min_confidence,
+    timeout_ms: raw.timeout_ms,
+    venv_path: raw.venv_path,
+  };
+  if (raw.features !== undefined) {
+    out.features = {
+      loop2_evals: raw.features.loop2_evals,
+      soft_guidelines: raw.features.soft_guidelines,
+      risk_triage: raw.features.risk_triage,
+    };
+  }
+  return out;
+}
+
+export function resolveLayaConfig(profile: ProjectProfile): ResolvedLayaConfig {
+  const raw = profile.laya;
+  return {
+    enabled: raw?.enabled ?? false,
+    endpoint: raw?.endpoint ?? DEFAULT_LAYA_ENDPOINT,
+    model: raw?.model ?? DEFAULT_LAYA_MODEL,
+    min_confidence: raw?.min_confidence ?? DEFAULT_LAYA_MIN_CONFIDENCE,
+    timeout_ms: raw?.timeout_ms ?? DEFAULT_LAYA_TIMEOUT_MS,
+    venv_path: raw?.venv_path ?? DEFAULT_LAYA_VENV_PATH,
+    features: {
+      loop2_evals: raw?.features?.loop2_evals ?? true,
+      soft_guidelines: raw?.features?.soft_guidelines ?? true,
+      risk_triage: raw?.features?.risk_triage ?? true,
+    },
+  };
+}
+
 export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile {
   const profilePath = path.join(workspaceRoot, '.unchained', 'project-profile.yaml');
   if (!fs.existsSync(profilePath)) {
@@ -297,6 +425,7 @@ export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile 
   if (data.schema_version !== undefined) profile.schema_version = data.schema_version;
   if (data.project !== undefined) profile.project = normalizeProjectMetadata(data.project);
   if (data.governance !== undefined) profile.governance = normalizeGovernance(data.governance);
+  if (data.laya !== undefined) profile.laya = normalizeLaya(data.laya);
 
   return {
     profile,

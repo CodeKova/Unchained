@@ -35,10 +35,12 @@ import {
   SUPPORTED_AGENTS,
   syncWorkspace,
   UNCHAINED_VERSION,
+  validateLayaInitFlags,
 } from '../core/index.js';
 import type {
   AgentId,
   CorpusAnalysisResult,
+  InitLayaOptions,
   LintViolation,
   ParsedFeatureFile,
   ScriptType,
@@ -86,6 +88,10 @@ interface ParsedFlags {
   nonInteractive: boolean;
   force: boolean;
   withExample: boolean;
+  laya: boolean;
+  noLaya: boolean;
+  layaModel?: string;
+  layaUrl?: string;
   agents: string[];
   script?: string;
   platform?: 'win32' | 'linux' | 'darwin';
@@ -137,6 +143,10 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let nonInteractive = false;
   let force = false;
   let withExample = false;
+  let laya = false;
+  let noLaya = false;
+  let layaModel: string | undefined;
+  let layaUrl: string | undefined;
   const agents: string[] = [];
   let script: string | undefined;
   let platform: 'win32' | 'linux' | 'darwin' | undefined;
@@ -165,6 +175,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     nonInteractive,
     force,
     withExample,
+    laya,
+    noLaya,
     agents,
     files,
     tags,
@@ -196,6 +208,24 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       force = true;
     } else if (arg === '--with-example') {
       withExample = true;
+    } else if (arg === '--laya') {
+      laya = true;
+    } else if (arg === '--no-laya') {
+      noLaya = true;
+    } else if (arg === '--laya-model' || arg.startsWith('--laya-model=')) {
+      const parsed = readFlagValue(args, i, '--laya-model');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --laya-model');
+      }
+      layaModel = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--laya-url' || arg.startsWith('--laya-url=')) {
+      const parsed = readFlagValue(args, i, '--laya-url');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --laya-url');
+      }
+      layaUrl = parsed.value;
+      i = parsed.nextIndex;
     } else if (arg === '--agent' || arg.startsWith('--agent=') || arg === '--ai' || arg.startsWith('--ai=')) {
       const flagName = arg.startsWith('--ai') ? '--ai' : '--agent';
       const parsed = readFlagValue(args, i, flagName);
@@ -399,12 +429,16 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     nonInteractive,
     force,
     withExample,
+    laya,
+    noLaya,
     agents,
     files,
     tags,
     keywords,
     sourcePrefixes,
   };
+  if (layaModel !== undefined) result.layaModel = layaModel;
+  if (layaUrl !== undefined) result.layaUrl = layaUrl;
   if (script !== undefined) result.script = script;
   if (platform !== undefined) result.platform = platform;
   if (baseRef !== undefined) result.baseRef = baseRef;
@@ -422,7 +456,7 @@ function printHelp(): void {
     `unchained v${UNCHAINED_VERSION}`,
     '',
     'Usage:',
-    '  unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--non-interactive] [--force] [--with-example] [--format text|json]',
+    '  unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--laya|--no-laya] [--laya-model <laya|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text|json]',
     '  unchained lint [path] [--corpus] [--format json]',
     '  unchained steps [path] [--unused] [--format json]',
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
@@ -445,6 +479,7 @@ function printHelp(): void {
 async function handleInit(parsed: ParsedFlags): Promise<number> {
   let selectedAgents: AgentId[] | undefined;
   let selectedScript: ScriptType | undefined;
+  let layaOptions: InitLayaOptions | undefined;
 
   try {
     if (parsed.agents.length > 0) {
@@ -452,6 +487,19 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
     }
     if (parsed.script !== undefined) {
       selectedScript = parseScriptType(parsed.script);
+    }
+    const validatedLaya = validateLayaInitFlags({
+      laya: parsed.laya,
+      noLaya: parsed.noLaya,
+      ...(parsed.layaModel !== undefined ? { layaModel: parsed.layaModel } : {}),
+      ...(parsed.layaUrl !== undefined ? { layaUrl: parsed.layaUrl } : {}),
+    });
+    if (
+      validatedLaya.enabled !== undefined ||
+      validatedLaya.model !== undefined ||
+      validatedLaya.endpoint !== undefined
+    ) {
+      layaOptions = { ...validatedLaya };
     }
   } catch (err) {
     if (err instanceof InitValidationError) {
@@ -473,9 +521,10 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
   const defaultScript = getDefaultScriptType();
   const missingAgents = selectedAgents === undefined;
   const missingScript = selectedScript === undefined;
+  const missingLaya = !parsed.laya && !parsed.noLaya;
   const shouldPrompt =
     (!alreadyInit || parsed.force) &&
-    (missingAgents || missingScript) &&
+    (missingAgents || missingScript || missingLaya) &&
     isInteractiveTerminal({
       nonInteractive: parsed.nonInteractive,
       format: parsed.format,
@@ -488,6 +537,7 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
       const prompted = await runInitPrompts({
         missingAgents,
         missingScript,
+        missingLaya,
         defaultScript,
       });
       if (prompted.agents !== undefined) {
@@ -495,6 +545,19 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
       }
       if (prompted.scriptType !== undefined) {
         selectedScript = prompted.scriptType;
+      }
+      if (prompted.laya !== undefined) {
+        const merged: InitLayaOptions = {
+          ...(layaOptions ?? {}),
+          enabled: prompted.laya.enabled,
+        };
+        if (prompted.laya.model !== undefined && merged.model === undefined) {
+          merged.model = prompted.laya.model;
+        }
+        if (prompted.laya.features !== undefined) {
+          merged.features = prompted.laya.features;
+        }
+        layaOptions = merged;
       }
     } catch (err) {
       if (err instanceof InitCancelledError) {
@@ -514,6 +577,7 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
       force: parsed.force,
       interactive,
       withExample: parsed.withExample,
+      ...(layaOptions !== undefined ? { laya: layaOptions } : {}),
     });
   } catch (err) {
     if (err instanceof InitValidationError) {
@@ -538,6 +602,18 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
     process.stdout.write(
       `Hook targets: ${result.hookTargets.length > 0 ? result.hookTargets.join(', ') : '(none)'}\n`,
     );
+    if (result.laya.enabled) {
+      process.stdout.write(`Laya: enabled (${result.laya.model} @ ${result.laya.endpoint})\n`);
+      const sidecarScript =
+        result.scriptType === 'ps'
+          ? './scripts/laya-sidecar.ps1 setup'
+          : './scripts/laya-sidecar.sh setup';
+      process.stdout.write(
+        `Laya setup (manual/offline): run \`unchained laya setup\` or \`${sidecarScript}\` when ready. Unchained operates fully without the sidecar.\n`,
+      );
+    } else {
+      process.stdout.write('Laya: disabled\n');
+    }
     if (result.specInitPaths.length > 0) {
       process.stdout.write(`spec-init: ${result.specInitPaths.join(', ')}\n`);
     }

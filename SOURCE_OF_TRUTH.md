@@ -43,7 +43,7 @@ Unchained/
 │   │   ├── index.ts                     # Re-export of runCli
 │   │   ├── init-prompt.ts               # Interactive TTY selector for unchained init
 │   │   └── main.ts                      # Flag parser + dispatch of 15 CLI subcommands
-│   ├── core/                            # Pure logic — FORBIDDEN to import src/cli/ (INV-ARCH-01)
+│   ├── core/                            # Pure logic — FORBIDDEN to import src/cli/ or src/integrations/ (INV-ARCH-01)
 │   │   ├── index.ts                     # Public barrel + dynamic UNCHAINED_VERSION
 │   │   ├── init.ts                      # Deterministic workspace bootstrap & --with-example scaffolding
 │   │   ├── handoff.ts                   # Factual copyable handoff generator (unchained next)
@@ -74,6 +74,11 @@ Unchained/
 │       ├── guard-hook.ts                # Fail-closed <50ms guard for PreToolUse and shell
 │       ├── impact.ts                    # Reverse TS/JS import graph + delta.yaml + @sc-... tags
 │       └── tamper-check.ts              # Anti-tamper gate (lock + git diff + TS/JS AST)
+│   ├── integrations/
+│   │   └── laya/                        # Opt-in loopback HTTP client & contracts (fetch Node >=22, 0 extra deps)
+│   │       ├── contracts.ts             # Zod schemas, LayaClientResult<T>, applyConfidenceAbstention
+│   │       ├── client.ts                # createLayaClient() with AbortSignal.timeout & clean degradation
+│   │       └── index.ts                 # Public barrel for src/integrations/laya/
 │   └── evals/                           # Internal Loop 2 on-demand runner (compiled to dist-evals/)
 │       ├── cli.ts                       # pnpm eval:agent CLI entry point
 │       ├── drivers.ts                   # mock | cli | http execution drivers
@@ -143,7 +148,7 @@ All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git 
 
 | Command | Implemented Flags | Purpose and Core Module |
 | :--- | :--- | :--- |
-| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--non-interactive] [--force] [--with-example] [--format text\|json]` | Initializes `.unchained/` and `specs-workspace/` with interactive TTY selector or deterministic flags (`init.ts`, `init-prompt.ts`, `main.ts`) |
+| `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--laya\|--no-laya] [--laya-model <laya\|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text\|json]` | Initializes `.unchained/` and `specs-workspace/` with interactive TTY selector or deterministic flags (`init.ts`, `init-prompt.ts`, `main.ts`) |
 | `unchained status` | `[--format json]` | Reports active root/worktree, `userLanguage`, and configuration state (`workspace.ts`, `config.ts`) |
 | `unchained lint [path]` | `[--corpus] [--format json]` | Layer 1A linter (file/structure) and Layer 1B (`--corpus`: duplicates, conjunctions, language) (`parser.ts`, `linter.ts`, `corpus.ts`) |
 | `unchained steps [path]` | `[--unused] [--format json]` | Extracts step catalog sorted by frequency and chains unused-steps command (`steps.ts`) |

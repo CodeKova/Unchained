@@ -183,4 +183,60 @@ describe('cli/init-prompt runInitPrompts', () => {
     expect(ttyCtrlC.stdin.isRaw).toBe(false);
     expect(ttyCtrlC.rawModeHistory).toEqual([true, false]);
   });
+
+  it('defaults Laya confirmation to No on Enter without asking model or features', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: false,
+      missingScript: false,
+      missingLaya: true,
+      defaultScript: 'ps',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    tty.stdin.write('\r');
+    const result = await promise;
+    expect(result.laya).toEqual({ enabled: false });
+    expect(tty.stdin.isRaw).toBe(false);
+  });
+
+  it('prompts for Laya model and features when confirmed with y', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: false,
+      missingScript: false,
+      missingLaya: true,
+      defaultScript: 'ps',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    // Confirm Laya: y
+    tty.stdin.write('y');
+
+    // Model selector: move down to "laya" and press Enter
+    setImmediate(() => {
+      tty.stdin.write('\x1b[B');
+      tty.stdin.write('\r');
+
+      // Features multiselect: toggle first item (loop2_evals) off and press Enter
+      setImmediate(() => {
+        tty.stdin.write(' ');
+        tty.stdin.write('\r');
+      });
+    });
+
+    const result = await promise;
+    expect(result.laya).toEqual({
+      enabled: true,
+      model: 'laya',
+      features: {
+        loop2_evals: false,
+        soft_guidelines: true,
+        risk_triage: true,
+      },
+    });
+    expect(tty.stdin.isRaw).toBe(false);
+  });
 });

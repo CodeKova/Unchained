@@ -84,3 +84,12 @@ export type {
   VerifyGuidelinesOptions,
   VerifyGuidelinesReport,
 } from './guidelines.js';
+export {
+  evaluateRiskTriage,
+  formatRiskTriageText,
+  isBinaryOrExcludedTriageFile,
+  MAX_TRIAGE_PAYLOAD_BYTES,
+  MAX_TRIAGE_TIMEOUT_MS,
+  TRIAGE_CHOICE_LABELS,
+} from './triage.js';
+export type { EvaluateRiskTriageOptions } from './triage.js';

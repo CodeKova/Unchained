@@ -14,7 +14,7 @@
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-explore": {
-      "sha256": "e21b13a41181e2e2b0e9366eb14685ad5f21179bded63dc2ce98cd9e50742eb3",
+      "sha256": "60156025e9ddaadfd9557a2aadb400eae74fc319424775cdc2cac5b8b07adfe4",
       "source": "skills/spec-explore/SKILL.md"
     },
     "spec-hotfix": {
@@ -34,7 +34,7 @@
       "source": "skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "5776c7779ae97266b65658032250c2dfc2df27cc8eb5d1cf3a3521a9fd33590b",
+      "sha256": "2748d946b0364aed4a5fdef4f3f721074244b24dfa22541d8cda07a7c3db2cd6",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {

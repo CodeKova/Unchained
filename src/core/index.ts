@@ -331,3 +331,16 @@ export type {
   HandoffResult,
   HandoffTasks,
 } from './handoff.js';
+export {
+  evaluateDeterministicRiskTriage,
+  RiskTriageDecisionSourceSchema,
+  RiskTriageResultSchema,
+  RiskTriageRouteSchema,
+} from './triage.js';
+export type {
+  DeterministicTriageEvaluation,
+  DeterministicTriageInput,
+  RiskTriageDecisionSource,
+  RiskTriageResult,
+  RiskTriageRoute,
+} from './triage.js';

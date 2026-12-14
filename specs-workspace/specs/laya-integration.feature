@@ -204,3 +204,52 @@ Feature: Fundación opt-in de integración local con Laya
       Then el comando retorna código de salida cero
       And el reporte emite "promotionCandidates" con borrador YAML sin mutar ".unchained/invariants.yaml"
       And la bandera "--no-record" evita mutar ".unchained/guidelines-history.json" bajo "INV-ARCH-01"
+
+  Rule: La cascada determinista prevalece sobre Laya y valida el contrato CLI del triaje
+
+    @sc-laya-25
+    Scenario: Prioridad determinista para Carril 0 con needs-spec-reconcile y Nivel 1 menor a 50 líneas
+      Given un repositorio Git con marca "needs-spec-reconcile" junto a un diff trivial menor a "50" líneas
+      When el desarrollador ejecuta "unchained triage --format json" con Laya activo
+      Then el comando retorna código de salida cero
+      And la cascada determinista resuelve "lane-0" con "decisionSource" en "deterministic" sin abrir sockets
+
+    @sc-laya-26
+    Scenario: Clasificación determinista a Nivel 3 ante contratos públicos, invariantes o rutas críticas
+      Given un cambio que modifica ".unchained/invariants.yaml" junto a rutas críticas de "auth"
+      When el desarrollador ejecuta "unchained triage --files .unchained/invariants.yaml --format json"
+      Then el comando retorna código de salida cero
+      And el reporte JSON fija "route" en "tier-3" con "decisionSource" en "deterministic" sin consultar a Laya
+
+    @sc-laya-27
+    Scenario: Rechazo cerrado ante flags inválidos o perfil corrupto y degradación limpia sin señales
+      Given una invocación de "unchained triage" con un flag desconocido en un árbol limpio
+      When el desarrollador ejecuta "unchained triage --unknown-flag"
+      And ejecuta "unchained triage --format json" en un árbol limpio sin "--description" ni "--files"
+      Then la ejecución aborta con código de salida 2 ante el flag desconocido
+      And la invocación sin señales retorna código de salida cero con "decisionSource" en "skipped"
+
+  Rule: El clasificador consultivo opera en zona gris con timeout acotado, redacción y retrocompatibilidad en handoff
+
+    @sc-laya-28
+    Scenario: Clasificación consultiva choice en zona gris con redacción de secretos acotada a 16 KiB
+      Given un cambio interno en zona gris con "pnpm-lock.yaml" junto a "Bearer secret-token"
+      When el desarrollador ejecuta "unchained triage --laya-head triage-v1 --format json" con Laya activo
+      Then el comando retorna código de salida cero
+      And el cliente invoca "classifyChoice" con "triage-v1", redactando secretos hasta "16 KiB" sin "pnpm-lock.yaml"
+      And el reporte JSON expone "decisionSource" en "laya" junto con "route", "confidence", "signals"
+
+    @sc-laya-29
+    Scenario: Abstención calibrada y degradación rápida con timeout acotado ante sidecar inactivo o lento
+      Given un cambio en zona gris con sidecar lento sobre "100 ms" bajo "min_confidence"
+      When el desarrollador solicita el triaje consultivo mediante "unchained triage --format json"
+      Then el comando retorna código de salida cero
+      And el reporte JSON degrada a "ABSTAIN" respetando el timeout acotado sin bloquear el flujo
+
+    @sc-laya-30
+    Scenario: Integración opt-in en unchained next con triage sin alterar phase ni next_skill bajo INV-ARCH-01
+      Given un cambio propuesto en fase "proposed" con Laya activo sobre loopback
+      When el desarrollador ejecuta "unchained next --triage --format json"
+      Then el comando retorna código de salida cero
+      And el JSON conserva "schema_version" en "1.0" con "phase" junto a "next_skill" añadiendo "triage"
+      And la verificación arquitectónica confirma cero importaciones desde "src/core/" hacia "src/integrations/"

@@ -26,7 +26,6 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 | **4** | `laya-soft-guidelines-pre-evaluator` | `laya-opt-in-foundation` | `unchained verify-guidelines` e integración consultiva no bloqueante en Sección 5 de `/spec-verify` (`PASS \| WARN \| ABSTAIN`, `<=32` propiedades sobre `git diff`, sugerencia de promoción a `.unchained/invariants.yaml` tras `>=3` `WARN`). | Siempre no bloqueante; si `laya.enabled: false` o el sidecar está apagado, omite limpiamente sin impedir `unchained unlock`. |
 | **5** | `laya-risk-triage-assistant` | `laya-opt-in-foundation` | Asistente consultivo de triaje en zona gris (`Nivel 2` vs `Nivel 3`) para `/spec-explore`, `/spec-propose` y `unchained next`, subordinado a reglas deterministas previas (`needs-spec-reconcile`, `<50` líneas Nivel 1, contratos públicos Nivel 3). | Subordinado a reglas deterministas; omitido silenciosamente cuando Laya está deshabilitado o inactivo. |
 
-- `laya-risk-triage-assistant`: Asistente consultivo de triaje en zona gris (`Nivel 2` vs `Nivel 3`) subordinado a reglas deterministas previas.
 
 ### Open Questions
 
@@ -60,3 +59,4 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 - [x] laya-sidecar-provisioning-scripts (archived 2026-12-14)
 - [x] laya-loop2-eval-evaluator (archived 2026-12-14)
 - [x] laya-soft-guidelines-pre-evaluator (archived 2026-12-14)
+- [x] laya-risk-triage-assistant (archived 2026-12-14)

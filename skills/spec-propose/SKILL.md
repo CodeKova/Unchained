@@ -20,7 +20,7 @@ Before authoring any artifact, run `unchained resolve-skills --phase spec-propos
 - **Truncation visibility:** If `truncated: true`, report the names in `omitted[]` in the proposal summary.
 - **Fail-closed:** On exit code `1` (`SKILL_NOT_COMPILED`), stop immediately and instruct running `unchained sync --update-lock`; on exit code `2`, stop and report the exact CLI/config error for human remediation.
 
-Classify the change before writing any artifact (`spec-propose` governs **Tiers 2, 3, and 4**; Tier 1 is routed from `spec-explore` and Lane 0 belongs to `/spec-hotfix`):
+Classify the change before writing any artifact (`spec-propose` governs **Tiers 2, 3, and 4**; Tier 1 is routed from `spec-explore` and Lane 0 belongs to `/spec-hotfix`). In the gray zone between **Tier 2** and **Tier 3**, you may optionally run `unchained triage --format json` (or `unchained next --triage`) to consult Laya's advisory `tier-2` vs `tier-3` suggestion, always subordinate to deterministic rules and human judgment:
 
 - **Tier 1 — Trivial (`<50` unambiguous lines, typo, or tightly bounded tweak):**
   - **ABORT SDD ceremony immediately.**

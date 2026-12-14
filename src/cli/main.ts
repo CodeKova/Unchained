@@ -13,6 +13,7 @@ import {
   findUnusedSteps,
   formatHandoffText,
   getDefaultScriptType,
+  HandoffSchema,
   HookAdapterError,
   initializeWorkspace,
   InitValidationError,
@@ -26,6 +27,7 @@ import {
   parseScriptType,
   removeApplyLock,
   resolveContextualSkills,
+  resolveLayaConfig,
   resolveProtectedGlobs,
   resolveStepCatalog,
   runGuardHookFromStdin,
@@ -51,12 +53,15 @@ import {
   runInitPrompts,
 } from './init-prompt.js';
 import {
+  evaluateRiskTriage,
+  formatRiskTriageText,
   getLayaSidecarStatus,
   runLayaDoctor,
   runLayaSidecarAction,
   verifySoftGuidelines,
 } from '../integrations/laya/index.js';
 import type {
+  EvaluateRiskTriageOptions,
   LayaSidecarActionOptions,
   VerifyGuidelinesOptions,
   VerifyGuidelinesReport,
@@ -104,6 +109,8 @@ interface ParsedFlags {
   layaModel?: string;
   layaUrl?: string;
   layaHead?: string;
+  description?: string;
+  triage: boolean;
   noRecord: boolean;
   resetHistory: boolean;
   venv?: string;
@@ -168,6 +175,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let layaModel: string | undefined;
   let layaUrl: string | undefined;
   let layaHead: string | undefined;
+  let description: string | undefined;
+  let triage = false;
   let noRecord = false;
   let resetHistory = false;
   let venv: string | undefined;
@@ -206,6 +215,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     withExample,
     laya,
     noLaya,
+    triage,
     noRecord,
     resetHistory,
     skipModelDownload,
@@ -266,6 +276,15 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       }
       layaHead = parsed.value;
       i = parsed.nextIndex;
+    } else if (arg === '--description' || arg.startsWith('--description=')) {
+      const parsed = readFlagValue(args, i, '--description');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --description');
+      }
+      description = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--triage') {
+      triage = true;
     } else if (arg === '--no-record') {
       noRecord = true;
     } else if (arg === '--reset-history') {
@@ -507,6 +526,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     withExample,
     laya,
     noLaya,
+    triage,
     noRecord,
     resetHistory,
     skipModelDownload,
@@ -520,6 +540,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   if (layaModel !== undefined) result.layaModel = layaModel;
   if (layaUrl !== undefined) result.layaUrl = layaUrl;
   if (layaHead !== undefined) result.layaHead = layaHead;
+  if (description !== undefined) result.description = description;
   if (venv !== undefined) result.venv = venv;
   if (model !== undefined) result.model = model;
   if (layaVersion !== undefined) result.layaVersion = layaVersion;
@@ -553,7 +574,8 @@ function printHelp(): void {
     '  unchained guard-hook [--mode apply-lock]',
     '  unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]',
     '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
-    '  unchained next [--change <id>] [--base <ref>] [--format text|json]',
+    '  unchained next [--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text|json]',
+    '  unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]',
     '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
     '  unchained laya <setup|start|stop|status|doctor> [--venv <path>] [--model <name>] [--laya-version <ver>] [--skip-model-download] [--force] [--daemon] [--port <port>] [--format text|json]',
     '  unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]',
@@ -1265,7 +1287,7 @@ async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
   return result.exitCode;
 }
 
-function handleNext(parsed: ParsedFlags): number {
+async function handleNext(parsed: ParsedFlags): Promise<number> {
   if (parsed.positional.length > 0) {
     const msg = `Unexpected positional arguments for "next": ${parsed.positional.join(', ')}`;
     if (parsed.format === 'json') {
@@ -1286,7 +1308,22 @@ function handleNext(parsed: ParsedFlags): number {
     options.baseRef = parsed.base;
   }
 
-  const result = computeNextStepHandoff(options);
+  let result = computeNextStepHandoff(options);
+  if (parsed.triage && (result.phase === 'idle' || result.phase === 'proposed')) {
+    const { profile } = loadProjectProfile(options.workspaceRoot);
+    const layaConfig = resolveLayaConfig(profile);
+    if (layaConfig.enabled && layaConfig.features.risk_triage) {
+      const triageOpts: EvaluateRiskTriageOptions = {
+        cwd: options.workspaceRoot,
+        maxTimeoutMs: 100,
+      };
+      if (parsed.base !== undefined) triageOpts.baseRef = parsed.base;
+      if (parsed.layaHead !== undefined) triageOpts.head = parsed.layaHead;
+      const triage = await evaluateRiskTriage(triageOpts);
+      result = HandoffSchema.parse({ ...result, triage });
+    }
+  }
+
   if (parsed.format === 'json') {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
@@ -1600,6 +1637,36 @@ async function handleVerifyGuidelines(parsed: ParsedFlags): Promise<number> {
   return 0;
 }
 
+async function handleTriage(parsed: ParsedFlags): Promise<number> {
+  if (parsed.positional.length > 0) {
+    const msg = `Unexpected positional argument(s): ${parsed.positional.join(', ')}. Usage: unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]`;
+    if (parsed.format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, exitCode: 2, code: 'INVALID_USAGE', errorMessage: msg }, null, 2)}\n`,
+      );
+    } else {
+      process.stderr.write(`${msg}\n`);
+    }
+    return 2;
+  }
+
+  const opts: EvaluateRiskTriageOptions = {
+    cwd: process.cwd(),
+  };
+  if (parsed.description !== undefined) opts.description = parsed.description;
+  if (parsed.files.length > 0) opts.files = parsed.files;
+  if (parsed.base !== undefined) opts.baseRef = parsed.base;
+  if (parsed.layaHead !== undefined) opts.head = parsed.layaHead;
+
+  const result = await evaluateRiskTriage(opts);
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    process.stdout.write(formatRiskTriageText(result));
+  }
+  return 0;
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -1649,7 +1716,9 @@ export async function runCli(argv: string[]): Promise<number> {
       case 'tamper-check':
         return await handleTamperCheck(parsed);
       case 'next':
-        return handleNext(parsed);
+        return await handleNext(parsed);
+      case 'triage':
+        return await handleTriage(parsed);
       case 'resolve-skills':
         return handleResolveSkills(parsed);
       case 'laya':

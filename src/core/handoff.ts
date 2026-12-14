@@ -9,6 +9,7 @@ import {
 } from './apply-lock.js';
 import { loadProjectProfile } from './config.js';
 import { loadDeltaFile } from './delta.js';
+import { RiskTriageResultSchema } from './triage.js';
 import { getGitDiffStatus, inspectWorkspace } from './workspace.js';
 
 export const HandoffPhaseSchema = z.enum([
@@ -71,6 +72,7 @@ export const HandoffSchema = z
     next_skill: z.string().nullable(),
     commands: z.array(z.string()),
     blockers: z.array(HandoffBlockerSchema),
+    triage: RiskTriageResultSchema.optional(),
   })
   .strict();
 
@@ -556,6 +558,15 @@ export function formatHandoffText(handoff: HandoffResult): string {
         `  - [${blocker.severity.toUpperCase()}] (${blocker.code}) ${blocker.message} — Remediation: ${blocker.remediation}`,
       );
     }
+  }
+
+  if (handoff.triage !== undefined) {
+    const conf =
+      handoff.triage.confidence !== null ? `, confidence: \`${handoff.triage.confidence.toFixed(2)}\`` : '';
+    const head = handoff.triage.head !== null ? `, head: \`${handoff.triage.head}\`` : '';
+    lines.push(
+      `- **Triage:** \`${handoff.triage.route}\` (source: \`${handoff.triage.decisionSource}\`${conf}${head})`,
+    );
   }
 
   return `${lines.join('\n')}\n`;

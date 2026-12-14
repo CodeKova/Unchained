@@ -31,6 +31,7 @@ Act as a **strictly read-only** analysis partner to investigate the problem spac
      - Zero changes to governance or configuration manifests (`.unchained/*.yaml`, `skills/**/SKILL.md`, `.agents/rules/**`, `package.json`).
      - Zero ambiguity in design or expected behavior.
    - **Above Tier 1:** any change failing at least one Tier 1 criterion (including any modification to `.unchained/*.yaml`, `skills/**/SKILL.md`, `.agents/rules/**`, or `package.json`, even if `<50` lines) or presenting uncertainty **escalates fail-closed** to **Above Tier 1** (`/spec-interview` if ambiguity exists; `/spec-propose <change-id>` if scope is clear).
+   - **Optional deterministic signal check:** You may run `unchained triage --format json` strictly to inspect deterministic signals and confirm the allowed 3-route pre-triage (`Lane 0`, `Tier 1`, or `Above Tier 1`).
    - **Strict boundary:** **Never** assign Tier 2, 3, or 4 inside `spec-explore`; only `spec-propose` defines risk tier >= 2.
 
 ## Closing Recommended Handoff (LLM in `text` Block)

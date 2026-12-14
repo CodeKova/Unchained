@@ -46,7 +46,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "ac0cef478ff2ef1bf50150a2cf0c89b5f793f877e879042fb7c89b28b70ec8f2",
+      "sha256": "8ecb61dc24fd696d0f0e8fe8d5166621be123c9f4863a0f0cbe397826fabe276",
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {

@@ -10,6 +10,7 @@ coverage/
 .unchained/laya.env
 .unchained/laya.pid
 .unchained/laya.log
+.unchained/guidelines-history.json
 .DS_Store
 Thumbs.db
 graphify-out/

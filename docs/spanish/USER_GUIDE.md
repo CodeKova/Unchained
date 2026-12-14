@@ -387,6 +387,7 @@ npx unchained laya start [--daemon] [--port <port>] [--format text|json]
 npx unchained laya stop [--format text|json]
 npx unchained laya status [--format text|json]
 npx unchained laya doctor [--format text|json]
+npx unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]
 
 # Linter Gherkin de 0 tokens y catálogo de pasos
 npx unchained lint [path] [--corpus] [--format json]

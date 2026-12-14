@@ -37,11 +37,15 @@ For changes classified as **Tier 3** (critical or business), apply adaptive veri
 - **If not installed:** require an explicit review of edge cases and invariants against the implementation and record the absence of automated tooling as a **non-blocking recommendation**.
 
 ## 5. Project Guidelines Advisory Judge (Always Non-Blocking)
-Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that **never** fails the verification verdict:
-- `Verdict: PASS | WARN`
-- `Confidence: high | medium | low`
-- Evidence per evaluated heuristic (`Prefer`, `Avoid`, `Context-Dependent`).
-- Explicit suggestion to promote recurring patterns into a deterministic rule in `.unchained/invariants.yaml`.
+Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that **never** fails the verification verdict or blocks `unchained unlock`:
+1. **Optional Laya pre-evaluation pass:** First run `unchained verify-guidelines --change <id> --format json` (strictly non-blocking, exit code `0` on `evaluated` and `skipped`):
+   - If `status: "evaluated"`: incorporate its calibrated verdicts (`PASS | WARN | ABSTAIN`), `Confidence: high | medium | low`, diff evidence, and any `promotionCandidates[]` (draft YAML for `.unchained/invariants.yaml`), focusing agent review on `WARN` and `ABSTAIN` items.
+   - If `status: "skipped"` (e.g., Laya disabled, `features.soft_guidelines: false`, sidecar unavailable, missing guidelines, or empty diff): proceed cleanly with the standard advisory judge without Laya.
+2. **Advisory report fields:**
+   - `Verdict: PASS | WARN | ABSTAIN`
+   - `Confidence: high | medium | low`
+   - Evidence per evaluated heuristic (`Prefer`, `Avoid`, `Context-Dependent`).
+   - Explicit suggestion to promote recurring patterns into a deterministic rule in `.unchained/invariants.yaml` (never auto-mutating `.unchained/invariants.yaml`).
 
 ## 6. Safe Suggested Adjustments, Lock Release, and Risk-Tier Auto-Archiving
 1. **Read risk tier:** Read the `Risk Tier` field in `specs-workspace/changes/<change-id>/proposal.md` (if absent or ambiguous, treat as Tier 3 *fail-closed*).

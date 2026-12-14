@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { redactSecrets, truncateUtf8 } from '../integrations/laya/index.js';
+export { REDACTED, redactSecrets, truncateUtf8 } from '../integrations/laya/index.js';
 import type {
   CommandTraceEntry,
   DeterministicCheckResult,
@@ -10,7 +12,6 @@ import type {
 
 export const MAX_OUTPUT_BYTES = 65536;
 export const MAX_STREAM_BYTES = 16384;
-export const REDACTED = '[REDACTED]';
 export const DEFAULT_RESULTS_DIR = 'evals/results';
 
 export class EvalTraceError extends Error {
@@ -20,40 +21,6 @@ export class EvalTraceError extends Error {
     super(message);
     this.name = 'EvalTraceError';
   }
-}
-
-const TRUNCATION_MARKER = '\n…[truncated]';
-
-/**
- * Truncates a string to at most `maxBytes` UTF-8 bytes without splitting multi-byte characters.
- */
-export function truncateUtf8(value: string, maxBytes: number): { value: string; truncated: boolean } {
-  const buf = Buffer.from(value, 'utf8');
-  if (buf.length <= maxBytes) {
-    return { value, truncated: false };
-  }
-  const markerBytes = Buffer.byteLength(TRUNCATION_MARKER, 'utf8');
-  let end = Math.max(0, maxBytes - markerBytes);
-  // Step back to a UTF-8 character boundary (continuation bytes are 0b10xxxxxx).
-  while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) {
-    end -= 1;
-  }
-  return { value: buf.subarray(0, end).toString('utf8') + TRUNCATION_MARKER, truncated: true };
-}
-
-const SECRET_PATTERNS: Array<{ re: RegExp; replace: string }> = [
-  { re: /\bBearer\s+[A-Za-z0-9._~+/=-]+/g, replace: `Bearer ${REDACTED}` },
-  { re: /\b([A-Za-z0-9_]*API_KEY)\s*=\s*("[^"]*"|'[^']*'|[^\s"']+)/gi, replace: `$1=${REDACTED}` },
-  { re: /\b([A-Za-z0-9_]*TOKEN)\s*=\s*("[^"]*"|'[^']*'|[^\s"']+)/gi, replace: `$1=${REDACTED}` },
-  { re: /\bsk-[A-Za-z0-9_-]+/g, replace: REDACTED },
-];
-
-export function redactSecrets(value: string): string {
-  let out = value;
-  for (const { re, replace } of SECRET_PATTERNS) {
-    out = out.replace(re, replace);
-  }
-  return out;
 }
 
 export function sanitizeOutput(output: string): { output: string; outputTruncated: boolean } {

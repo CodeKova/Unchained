@@ -152,3 +152,55 @@ Feature: Fundación opt-in de integración local con Laya
       When el desarrollador ejecuta "--baseline" con la aserción en "FAIL" sobre el umbral de confianza
       Then la ejecución retorna código de salida uno reportando la regresión confirmada
       And el analizador de arquitectura impide importaciones desde "src/core/" hacia "src/evals/"
+
+  Rule: El pre-evaluador consultivo degrada limpiamente sin bloquear y valida el contrato CLI
+
+    @sc-laya-19
+    Scenario: Degradación no bloqueante ante Laya deshabilitado, sidecar apagado o archivo ausente
+      Given un repositorio con ".unchained/project-profile.yaml" donde "laya.enabled" es falso
+      When el desarrollador ejecuta "unchained verify-guidelines --format json"
+      Then el comando retorna código de salida cero
+      And el reporte JSON indica estado "skipped" sin abrir sockets cuando "laya.enabled" es falso
+      And la verificación consultiva permanece no bloqueante sin impedir "unchained unlock"
+
+    @sc-laya-20
+    Scenario: Filtrado del diff de trabajo excluyendo lockfiles con redacción de secretos y cota
+      Given un repositorio con código modificado, "pnpm-lock.yaml" junto a "Bearer secret-token"
+      When el desarrollador ejecuta "unchained verify-guidelines --format json" con Laya activo
+      Then el comando retorna código de salida cero
+      And el payload al sidecar excluye "pnpm-lock.yaml", redacta secretos acotando a "64 KiB"
+
+    @sc-laya-21
+    Scenario: Rechazo cerrado ante flags CLI inválidos o perfil corrupto
+      Given una invocación de "unchained verify-guidelines" con un flag desconocido
+      When el desarrollador ejecuta "unchained verify-guidelines --unknown-flag"
+      Then la ejecución aborta con código de salida 2
+      And el reporte describe el error de uso sin iniciar evaluación
+
+  Rule: Los lotes calibrados, la resiliencia parcial y el historial sugieren promociones
+
+    @sc-laya-22
+    Scenario: Evaluación por lotes noul con cabezal calibrado, abstención y aviso de presupuesto
+      Given ".unchained/project-guidelines.md" con más de "32" heurísticas en más de "100" líneas
+      When el desarrollador ejecuta "unchained verify-guidelines --laya-head guidelines-v1"
+      And una heurística recibe confianza inferior a "min_confidence"
+      Then el comando retorna código de salida cero
+      And el cliente particiona en lotes "noul" de hasta "32" propiedades con "guidelines-v1"
+      And el reporte emite "budgetExceeded" verdadero junto a "ABSTAIN" en nivel "low" sin bloquear
+
+    @sc-laya-23
+    Scenario: Degradación parcial ante corte de red en segundo lote e historial corrupto
+      Given ".unchained/guidelines-history.json" corrupto junto con más de "32" heurísticas
+      When el primer lote "noul" responde bien mientras el segundo lote sufre un corte de red
+      Then el comando retorna código de salida cero
+      And el reporte conserva el primer lote marcando el segundo como "ABSTAIN" con "partial"
+      And el reporte incluye "historyWarning" sin interrumpir la evaluación consultiva
+
+    @sc-laya-24
+    Scenario: Acumulación de advertencias en cambios distintos, promoción y aislamiento del núcleo
+      Given una heurística que acumula "WARN" calibrado en tres cambios distintos mediante "--change"
+      When el desarrollador ejecuta "unchained verify-guidelines --change cambio-3 --format json"
+      And luego consulta "unchained verify-guidelines --change cambio-4 --no-record --format json"
+      Then el comando retorna código de salida cero
+      And el reporte emite "promotionCandidates" con borrador YAML sin mutar ".unchained/invariants.yaml"
+      And la bandera "--no-record" evita mutar ".unchained/guidelines-history.json" bajo "INV-ARCH-01"

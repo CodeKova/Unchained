@@ -54,8 +54,13 @@ import {
   getLayaSidecarStatus,
   runLayaDoctor,
   runLayaSidecarAction,
+  verifySoftGuidelines,
 } from '../integrations/laya/index.js';
-import type { LayaSidecarActionOptions } from '../integrations/laya/index.js';
+import type {
+  LayaSidecarActionOptions,
+  VerifyGuidelinesOptions,
+  VerifyGuidelinesReport,
+} from '../integrations/laya/index.js';
 
 function collectFeatureFiles(targetPath: string): string[] {
   const stat = fs.statSync(targetPath);
@@ -98,6 +103,9 @@ interface ParsedFlags {
   noLaya: boolean;
   layaModel?: string;
   layaUrl?: string;
+  layaHead?: string;
+  noRecord: boolean;
+  resetHistory: boolean;
   venv?: string;
   model?: string;
   layaVersion?: string;
@@ -159,6 +167,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let noLaya = false;
   let layaModel: string | undefined;
   let layaUrl: string | undefined;
+  let layaHead: string | undefined;
+  let noRecord = false;
+  let resetHistory = false;
   let venv: string | undefined;
   let model: string | undefined;
   let layaVersion: string | undefined;
@@ -195,6 +206,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     withExample,
     laya,
     noLaya,
+    noRecord,
+    resetHistory,
     skipModelDownload,
     daemon,
     agents,
@@ -246,6 +259,17 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       }
       layaUrl = parsed.value;
       i = parsed.nextIndex;
+    } else if (arg === '--laya-head' || arg.startsWith('--laya-head=')) {
+      const parsed = readFlagValue(args, i, '--laya-head');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --laya-head');
+      }
+      layaHead = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--no-record') {
+      noRecord = true;
+    } else if (arg === '--reset-history') {
+      resetHistory = true;
     } else if (arg === '--venv' || arg.startsWith('--venv=')) {
       const parsed = readFlagValue(args, i, '--venv');
       if (parsed.error !== undefined || parsed.value === undefined) {
@@ -483,6 +507,8 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     withExample,
     laya,
     noLaya,
+    noRecord,
+    resetHistory,
     skipModelDownload,
     daemon,
     agents,
@@ -493,6 +519,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   };
   if (layaModel !== undefined) result.layaModel = layaModel;
   if (layaUrl !== undefined) result.layaUrl = layaUrl;
+  if (layaHead !== undefined) result.layaHead = layaHead;
   if (venv !== undefined) result.venv = venv;
   if (model !== undefined) result.model = model;
   if (layaVersion !== undefined) result.layaVersion = layaVersion;
@@ -529,6 +556,7 @@ function printHelp(): void {
     '  unchained next [--change <id>] [--base <ref>] [--format text|json]',
     '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
     '  unchained laya <setup|start|stop|status|doctor> [--venv <path>] [--model <name>] [--laya-version <ver>] [--skip-model-download] [--force] [--daemon] [--port <port>] [--format text|json]',
+    '  unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -1493,6 +1521,85 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
   );
 }
 
+function formatVerifyGuidelinesText(report: VerifyGuidelinesReport): string {
+  const lines: string[] = [];
+  if (report.status === 'skipped') {
+    lines.push(`Guidelines pre-evaluation: SKIPPED (${report.skipReason ?? 'unknown'})`);
+    if (report.budgetExceeded) {
+      lines.push(`  [WARN] project-guidelines.md exceeds 100-line budget (${String(report.lineCount)} lines)`);
+    }
+    return `${lines.join('\n')}\n`;
+  }
+
+  lines.push(
+    `Guidelines pre-evaluation: EVALUATED (${String(report.results.length)} guidelines, ${String(report.batchesExecuted)} batch(es), change=${report.changeKey}${report.partial ? ', PARTIAL' : ''})`,
+  );
+  if (report.budgetExceeded) {
+    lines.push(`  [WARN] project-guidelines.md exceeds 100-line budget (${String(report.lineCount)} lines)`);
+  }
+  if (report.diffTruncated) {
+    lines.push('  [INFO] Diff was truncated to 64 KiB before evaluation.');
+  }
+  if (report.historyWarning) {
+    lines.push(`  [WARN] ${report.historyWarning}`);
+  }
+  for (const r of report.results) {
+    lines.push(
+      `  [${r.verdict}] (${r.confidenceLabel}, ${r.confidence.toFixed(2)}) [${r.category}] ${r.guideline}`,
+    );
+    if (r.evidence.files.length > 0) {
+      lines.push(`         files: ${r.evidence.files.join(', ')}`);
+    }
+    if (r.reason) {
+      lines.push(`         reason: ${r.reason}`);
+    }
+  }
+  if (report.promotionCandidates.length > 0) {
+    lines.push('  Promotion candidates (>=3 distinct changes with WARN):');
+    for (const c of report.promotionCandidates) {
+      lines.push(`    - ${c.guidelineId} (${String(c.warnCount)} changes): ${c.guideline}`);
+      lines.push(
+        c.suggestedInvariantYaml
+          .split('\n')
+          .map((l) => `      ${l}`)
+          .join('\n'),
+      );
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+async function handleVerifyGuidelines(parsed: ParsedFlags): Promise<number> {
+  if (parsed.positional.length > 0) {
+    const msg = `Unexpected positional argument(s): ${parsed.positional.join(', ')}. Usage: unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]`;
+    if (parsed.format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, exitCode: 2, code: 'INVALID_USAGE', errorMessage: msg }, null, 2)}\n`,
+      );
+    } else {
+      process.stderr.write(`${msg}\n`);
+    }
+    return 2;
+  }
+
+  const opts: VerifyGuidelinesOptions = {
+    cwd: process.cwd(),
+    noRecord: parsed.noRecord,
+    resetHistory: parsed.resetHistory,
+  };
+  if (parsed.base !== undefined) opts.baseRef = parsed.base;
+  if (parsed.changeId !== undefined) opts.changeId = parsed.changeId;
+  if (parsed.layaHead !== undefined) opts.head = parsed.layaHead;
+
+  const report = await verifySoftGuidelines(opts);
+  if (parsed.format === 'json') {
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } else {
+    process.stdout.write(formatVerifyGuidelinesText(report));
+  }
+  return 0;
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -1547,6 +1654,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleResolveSkills(parsed);
       case 'laya':
         return await handleLaya(parsed);
+      case 'verify-guidelines':
+        return await handleVerifyGuidelines(parsed);
       case 'status':
         return handleStatus(parsed.format);
       default:

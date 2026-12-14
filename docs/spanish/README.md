@@ -171,7 +171,7 @@ node ./bin/unchained.js status
 | **Linter BDD y Catálogo de Pasos** | Linter AST `@cucumber/gherkin` (Capa 1A + Capa 1B `--corpus` BLAKE2b/Levenshtein) y catálogo de reutilización `unchained steps`. |
 | **Empalme Quirúrgico *Fail-Closed*** | `unchained archive` valida `delta.yaml` v2 (`base_sha256`), pre-chequea con `git merge-tree`, preserva comentarios y aborta ante solapamientos. |
 | **Detección de Drift y Carril 0** | Hotfixes de producción sin fricción rastreados por `unchained drift` con ventana de gracia de 24h (`needs-spec-reconcile`). |
-| **Gobernanza Dual** | Axiomas bloqueantes en `.unchained/invariants.yaml` (`check-invariants --ratchet`) separados de `.unchained/project-guidelines.md` consultivo (`<100L`). |
+| **Gobernanza Dual** | Axiomas bloqueantes en `.unchained/invariants.yaml` (`check-invariants --ratchet`) separados de `.unchained/project-guidelines.md` consultivo (`<100L`, con pre-evaluador Laya opcional y no bloqueante vía `unchained verify-guidelines`). |
 | **Defensa Anti-Tamper en 3 Capas** | Hooks estáticos multi-agente (`sync`) + `guard-hook` `<50ms` + `.apply-lock.json` + `tamper-check --strict` SHA-256/AST + grafo `impact`. |
 | **Sync Multi-Agente Worktree-Aware** | Resolución dinámica `git rev-parse --show-toplevel` y compilación idempotente de skills fijadas por SHA-256 en `.agents/skills-lock.json`. |
 

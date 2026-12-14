@@ -1,14 +1,12 @@
-import os from 'node:os';
 import type { ResolvedLayaConfig } from '../core/index.js';
 import {
   createLayaClient,
   LAYA_NOUL_MAX_PROPERTIES,
-  loadLayaEnvFile,
-  resolveSidecarPaths,
   type LayaChoiceClassification,
   type LayaClient,
   type LayaClientResult,
 } from '../integrations/laya/index.js';
+export { resolveLayaApiKey } from '../integrations/laya/index.js';
 import type {
   DeterministicCheckResult,
   EvalTask,
@@ -27,21 +25,6 @@ export class EvalLayaPreflightError extends Error {
     super(message);
     this.name = 'EvalLayaPreflightError';
   }
-}
-
-/**
- * Resolves LAYA_API_KEY with precedence `process.env.LAYA_API_KEY > ~/.unchained/laya.env`.
- * The key is never logged or serialized by the evals runner.
- */
-export function resolveLayaApiKey(
-  env: NodeJS.ProcessEnv = process.env,
-  homeDir: string = os.homedir(),
-  platform: NodeJS.Platform = process.platform,
-): string | undefined {
-  const fromEnv = env.LAYA_API_KEY?.trim();
-  if (fromEnv) return fromEnv;
-  const fromFile = loadLayaEnvFile(resolveSidecarPaths(homeDir, platform).envPath).LAYA_API_KEY?.trim();
-  return fromFile ? fromFile : undefined;
 }
 
 export interface LayaHealthSummary {

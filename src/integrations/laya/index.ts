@@ -54,3 +54,33 @@ export type {
   SidecarCommandRunner,
   SidecarDependencies,
 } from './sidecar.js';
+export {
+  MAX_DIFF_BYTES,
+  REDACTED,
+  redactSecrets,
+  resolveLayaApiKey,
+  truncateUtf8,
+} from './security.js';
+export {
+  extractWorkingTreeDiff,
+  filterAndSanitizeDiff,
+  isExcludedDiffFile,
+  parseProjectGuidelines,
+  resolveChangeKey,
+  resolveDefaultBaseRef,
+  verifySoftGuidelines,
+} from './guidelines.js';
+export type {
+  FilteredDiffResult,
+  GuidelineCategory,
+  GuidelineConfidenceLabel,
+  GuidelineEvaluationResult,
+  GuidelineEvidence,
+  GuidelinesSkipReason,
+  GuidelineVerdict,
+  ParsedGuideline,
+  ParsedGuidelinesDocument,
+  PromotionCandidate,
+  VerifyGuidelinesOptions,
+  VerifyGuidelinesReport,
+} from './guidelines.js';

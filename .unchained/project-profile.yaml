@@ -35,3 +35,16 @@ governance:
   skills_registry_path: ".unchained/skills-registry.yaml"
   skills_lock_path: ".agents/skills-lock.json"
   hooks_path: ".unchained/hooks.yaml"
+
+laya:
+  enabled: true
+  endpoint: "http://127.0.0.1:8000"
+  model: "laya-multilingual"
+  min_confidence: 0.75
+  timeout_ms: 2500
+  venv_path: "~/.unchained/laya-venv"
+  use_calibrated_defaults: true
+  features:
+    loop2_evals: true
+    soft_guidelines: true
+    risk_triage: true

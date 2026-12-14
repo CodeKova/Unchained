@@ -76,9 +76,9 @@ Unchained/
 │       └── tamper-check.ts              # Anti-tamper gate (lock + git diff + TS/JS AST)
 │   ├── integrations/
 │   │   └── laya/                        # Opt-in loopback HTTP client & contracts (fetch Node >=22, 0 extra deps)
-│   │       ├── contracts.ts             # Zod schemas, LayaClientResult<T>, applyConfidenceAbstention
-│   │       ├── client.ts                # createLayaClient() with AbortSignal.timeout & clean degradation
-│   │       └── index.ts                 # Public barrel for src/integrations/laya/
+│   │       ├── contracts.ts             # Zod schemas (optional semantic criteria), LayaClientResult<T>, applyConfidenceAbstention
+│   │       ├── client.ts                # createLayaClient() (/v1/systemone, head->model, AbortSignal.timeout & clean degradation)
+│   │       └── index.ts                 # Public barrel for src/integrations/laya/ (paired with scripts/laya-{sidecar,dataset-miner,calibrate}.* for 2-layer CUDA auto-detection, LAYA_EXTRA_MODELS, and one-shot pnpm laya:calibrate)
 │   └── evals/                           # Internal Loop 2 on-demand runner (compiled to dist-evals/)
 │       ├── cli.ts                       # pnpm eval:agent CLI entry point
 │       ├── drivers.ts                   # mock | cli | http execution drivers

@@ -82,21 +82,29 @@ describe('integrations/laya createLayaClient', () => {
     expect(requestCount).toBe(0);
   });
 
-  it('returns ok for /health and applies confidence abstention on /v1/classify/choice', async () => {
+  it('returns ok for /health and applies confidence abstention on /v1/systemone', async () => {
     const { url } = await startTestServer((req, res) => {
       if (req.url === '/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok', model: 'laya-multilingual' }));
         return;
       }
-      if (req.url === '/v1/classify/choice') {
+      if (req.url === '/v1/systemone') {
         const chunks: Buffer[] = [];
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { text: string };
-          const confidence = body.text.includes('ambiguous') ? 0.52 : 0.91;
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            state: { text: string };
+          };
+          const confidence = body.state.text.includes('ambiguous') ? 0.52 : 0.91;
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ label: 'PASS', confidence }));
+          res.end(
+            JSON.stringify({
+              answers: {
+                choice: { type: 'choice', choice: 'PASS', answer_confidence: confidence },
+              },
+            }),
+          );
         });
         return;
       }
@@ -192,7 +200,7 @@ describe('integrations/laya createLayaClient', () => {
     }
   });
 
-  it('sends Authorization: Bearer on /v1/classify/choice when apiKey is set, omits it on /health and when unset', async () => {
+  it('sends Authorization: Bearer on /v1/systemone when apiKey is set, omits it on /health and when unset', async () => {
     const receivedAuth: Record<string, string | undefined> = {};
     const { url } = await startTestServer((req, res) => {
       if (req.url === '/health') {
@@ -201,10 +209,14 @@ describe('integrations/laya createLayaClient', () => {
         res.end(JSON.stringify({ status: 'ok' }));
         return;
       }
-      if (req.url === '/v1/classify/choice') {
-        receivedAuth['/v1/classify/choice'] = req.headers['authorization'];
+      if (req.url === '/v1/systemone') {
+        receivedAuth['/v1/systemone'] = req.headers['authorization'];
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ label: 'PASS', confidence: 0.92 }));
+        res.end(
+          JSON.stringify({
+            answers: { choice: { type: 'choice', choice: 'PASS', answer_confidence: 0.92 } },
+          }),
+        );
         return;
       }
       res.writeHead(404);
@@ -220,16 +232,16 @@ describe('integrations/laya createLayaClient', () => {
 
     const choice = await authClient.classifyChoice({ text: 'auth check', labels: ['PASS', 'FAIL'] });
     expect(choice.status).toBe('ok');
-    expect(receivedAuth['/v1/classify/choice']).toBe('Bearer secret-laya-token-123');
+    expect(receivedAuth['/v1/systemone']).toBe('Bearer secret-laya-token-123');
 
-    delete receivedAuth['/v1/classify/choice'];
+    delete receivedAuth['/v1/systemone'];
     const noAuthClient = createLayaClient(makeConfig({ endpoint: url }));
     const noAuthChoice = await noAuthClient.classifyChoice({
       text: 'no auth check',
       labels: ['PASS', 'FAIL'],
     });
     expect(noAuthChoice.status).toBe('ok');
-    expect(receivedAuth['/v1/classify/choice']).toBeUndefined();
+    expect(receivedAuth['/v1/systemone']).toBeUndefined();
   });
 });
 
@@ -244,28 +256,49 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
 }
 
 describe('integrations/laya fitted heads and noul', () => {
-  it('forwards optional head on /v1/classify/choice', async () => {
+  it('forwards optional head as model (without task) and supports semantic criteria with label fallback on /v1/systemone', async () => {
     const bodies: Array<Record<string, unknown>> = [];
     const { url } = await startTestServer(async (req, res) => {
       bodies.push(await readJsonBody(req));
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ label: 'FAIL', confidence: 0.88 }));
+      res.end(
+        JSON.stringify({
+          answers: { choice: { type: 'choice', choice: 'FAIL', answer_confidence: 0.88 } },
+        }),
+      );
     });
 
     const client = createLayaClient(makeConfig({ endpoint: url }));
     const result = await client.classifyChoice({
       text: 'evidence',
       labels: ['PASS', 'FAIL'],
+      criteria: {
+        PASS: 'Evidence satisfies the requirement',
+        FAIL: 'Evidence violates the requirement',
+      },
       head: 'evals-v1',
     });
     expect(result.status).toBe('ok');
     if (result.status === 'ok') {
       expect(result.data.verdict).toBe('FAIL');
     }
-    expect(bodies[0]?.['head']).toBe('evals-v1');
+    expect(bodies[0]?.['model']).toBe('evals-v1');
+    expect(bodies[0]?.['task']).toBeUndefined();
+    const firstQuestions = bodies[0]?.['questions'] as Record<string, { criteria: Record<string, string> }>;
+    expect(firstQuestions['choice']?.criteria).toEqual({
+      PASS: 'Evidence satisfies the requirement',
+      FAIL: 'Evidence violates the requirement',
+    });
+
+    await client.classifyChoice({
+      text: 'evidence without custom criteria',
+      labels: ['PASS', 'FAIL'],
+    });
+    const secondQuestions = bodies[1]?.['questions'] as Record<string, { criteria: Record<string, string> }>;
+    expect(secondQuestions['choice']?.criteria).toEqual({ PASS: 'PASS', FAIL: 'FAIL' });
   });
 
-  it('classifyNoul posts <=32 properties with Bearer auth and abstains per property', async () => {
+  it('classifyNoul posts <=32 properties to /v1/systemone with Bearer auth and abstains per property', async () => {
     let receivedAuth: string | undefined;
     let receivedPath: string | undefined;
     let receivedBody: Record<string, unknown> | undefined;
@@ -276,9 +309,14 @@ describe('integrations/laya fitted heads and noul', () => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
-          results: {
-            a0: { label: 'PASS', confidence: 0.93 },
-            a1: { label: 'FAIL', confidence: 0.6, scores: { PASS: 0.4, FAIL: 0.6 } },
+          answers: {
+            a0: { type: 'choice', choice: 'PASS', answer_confidence: 0.93 },
+            a1: {
+              type: 'choice',
+              choice: 'FAIL',
+              answer_confidence: 0.6,
+              probabilities: { PASS: 0.4, FAIL: 0.6 },
+            },
           },
         }),
       );
@@ -296,10 +334,12 @@ describe('integrations/laya fitted heads and noul', () => {
       ],
     });
 
-    expect(receivedPath).toBe('/v1/classify/noul');
+    expect(receivedPath).toBe('/v1/systemone');
     expect(receivedAuth).toBe('Bearer noul-token');
-    expect(receivedBody?.['head']).toBe('evals-v1');
-    expect(Array.isArray(receivedBody?.['properties'])).toBe(true);
+    expect(receivedBody?.['model']).toBe('evals-v1');
+    expect(receivedBody?.['task']).toBeUndefined();
+    expect(typeof receivedBody?.['questions']).toBe('object');
+    expect(Object.keys(receivedBody?.['questions'] as Record<string, unknown>)).toEqual(['a0', 'a1']);
     expect(result.status).toBe('ok');
     if (result.status === 'ok') {
       expect(result.data['a0']?.verdict).toBe('PASS');

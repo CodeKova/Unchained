@@ -16,6 +16,10 @@ import type {
 import { sanitizeOutput } from './traces.js';
 
 export const LAYA_EVAL_LABELS = ['PASS', 'FAIL'] as const;
+export const LAYA_EVAL_SEMANTIC_CRITERIA: Record<'PASS' | 'FAIL', string> = {
+  PASS: 'The evidence and trace clearly satisfy the assertion.',
+  FAIL: 'The evidence and trace violate, omit, or contradict the assertion.',
+};
 
 /** Fail-closed preflight error; the eval CLI maps it to exit code 2. */
 export class EvalLayaPreflightError extends Error {
@@ -178,6 +182,7 @@ export function createLayaEvaluator(options: CreateLayaEvaluatorOptions): LayaEv
             const res = await client.classifyChoice({
               text,
               labels: [...LAYA_EVAL_LABELS],
+              criteria: LAYA_EVAL_SEMANTIC_CRITERIA,
               instruction: assertion,
               ...(settings.head !== undefined ? { head: settings.head } : {}),
             });
@@ -203,6 +208,7 @@ export function createLayaEvaluator(options: CreateLayaEvaluatorOptions): LayaEv
             properties: batch.map((assertion, i) => ({
               name: names[i] ?? `a${String(start + i)}`,
               labels: [...LAYA_EVAL_LABELS],
+              criteria: LAYA_EVAL_SEMANTIC_CRITERIA,
               instruction: assertion,
             })),
             ...(settings.head !== undefined ? { head: settings.head } : {}),

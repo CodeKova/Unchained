@@ -76,9 +76,9 @@ Unchained/
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
 │   ├── integrations/
 │   │   └── laya/                        # Cliente HTTP loopback opt-in y contratos (fetch Node >=22, 0 deps extra)
-│   │       ├── contracts.ts             # Esquemas Zod, LayaClientResult<T>, applyConfidenceAbstention
-│   │       ├── client.ts                # createLayaClient() con AbortSignal.timeout y degradación limpia
-│   │       └── index.ts                 # Barrel público de src/integrations/laya/
+│   │       ├── contracts.ts             # Esquemas Zod (criteria semánticas opcionales), LayaClientResult<T>, applyConfidenceAbstention
+│   │       ├── client.ts                # createLayaClient() (/v1/systemone, head->model, AbortSignal.timeout y degradación limpia)
+│   │       └── index.ts                 # Barrel público de src/integrations/laya/ (emparejado con scripts/laya-{sidecar,dataset-miner,calibrate}.* para autodetección CUDA en 2 capas, LAYA_EXTRA_MODELS y calibración one-shot pnpm laya:calibrate)
 │   └── evals/                           # Runner interno Loop 2 bajo demanda (compilado a dist-evals/)
 │       ├── cli.ts                       # Punto de entrada CLI para pnpm eval:agent
 │       ├── drivers.ts                   # Drivers de ejecución mock | cli | http

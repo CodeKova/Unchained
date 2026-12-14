@@ -96,7 +96,7 @@ async function startStubServer(
 describe('evaluateRiskTriage (Laya consultative classifier)', () => {
   it('redacts secrets, excludes lockfiles, caps payload to 16 KiB, and forwards --laya-head', async () => {
     const stub = await startStubServer(async () => ({
-      json: { label: 'tier-2', confidence: 0.91 },
+      json: { answers: { choice: { type: 'choice', choice: 'tier-2', answer_confidence: 0.91 } } },
     }));
 
     const repo = createTempRepo(`laya:
@@ -134,9 +134,14 @@ describe('evaluateRiskTriage (Laya consultative classifier)', () => {
 
     expect(stub.requests).toHaveLength(1);
     const reqBody = stub.requests[0]?.body ?? {};
-    expect(reqBody['head']).toBe('triage-v1');
-    expect(reqBody['labels']).toEqual(['tier-2', 'tier-3']);
-    const sentText = String(reqBody['text'] ?? '');
+    expect(reqBody['model']).toBe('triage-v1');
+    expect(reqBody['task']).toBeUndefined();
+    const questions = reqBody['questions'] as Record<string, { criteria: Record<string, string> }>;
+    expect(Object.keys(questions['choice']?.criteria ?? {})).toEqual(['tier-2', 'tier-3']);
+    expect(questions['choice']?.criteria['tier-2']).not.toBe('tier-2');
+    expect(questions['choice']?.criteria['tier-3']).not.toBe('tier-3');
+    const state = reqBody['state'] as { text?: string } | undefined;
+    const sentText = String(state?.text ?? '');
     expect(Buffer.byteLength(sentText, 'utf8')).toBeLessThanOrEqual(MAX_TRIAGE_PAYLOAD_BYTES);
     expect(sentText).not.toContain('super-secret-token-123');
     expect(sentText).not.toContain('another-secret');
@@ -146,7 +151,7 @@ describe('evaluateRiskTriage (Laya consultative classifier)', () => {
 
   it('abstains when confidence is below min_confidence', async () => {
     const stub = await startStubServer(async () => ({
-      json: { label: 'tier-3', confidence: 0.52 },
+      json: { answers: { choice: { type: 'choice', choice: 'tier-3', answer_confidence: 0.52 } } },
     }));
 
     const repo = createTempRepo(`laya:
@@ -172,7 +177,9 @@ describe('evaluateRiskTriage (Laya consultative classifier)', () => {
   it('degrades to abstain within bounded <=100 ms timeout when sidecar is slow', async () => {
     const stub = await startStubServer(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2000));
-      return { json: { label: 'tier-3', confidence: 0.95 } };
+      return {
+        json: { answers: { choice: { type: 'choice', choice: 'tier-3', answer_confidence: 0.95 } } },
+      };
     });
 
     const repo = createTempRepo(`laya:
@@ -197,7 +204,7 @@ describe('evaluateRiskTriage (Laya consultative classifier)', () => {
 
   it('skips without opening sockets when laya is disabled or deterministic cascade resolves', async () => {
     const stub = await startStubServer(async () => ({
-      json: { label: 'tier-3', confidence: 0.99 },
+      json: { answers: { choice: { type: 'choice', choice: 'tier-3', answer_confidence: 0.99 } } },
     }));
 
     const repoDisabled = createTempRepo(`laya:

@@ -144,15 +144,19 @@ describe('CLI unchained verify-guidelines (loopback E2E)', () => {
         res.end(JSON.stringify({ status: 'ok' }));
         return;
       }
-      if (req.url === '/v1/classify/noul') {
-        const payload = JSON.parse(body) as { text: string; properties: Array<{ name: string }> };
-        capturedText = payload.text;
-        const results: Record<string, { label: string; confidence: number }> = {};
-        for (const p of payload.properties) {
-          results[p.name] = { label: 'PASS', confidence: 0.92 };
+      if (req.url === '/v1/systemone') {
+        const payload = JSON.parse(body) as {
+          state: { text: string };
+          questions: Record<string, unknown>;
+        };
+        capturedText = payload.state.text;
+        const answers: Record<string, { type: string; choice: string; answer_confidence: number }> =
+          {};
+        for (const name of Object.keys(payload.questions)) {
+          answers[name] = { type: 'choice', choice: 'PASS', answer_confidence: 0.92 };
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ results }));
+        res.end(JSON.stringify({ answers }));
         return;
       }
       res.writeHead(404).end();
@@ -189,26 +193,27 @@ describe('CLI unchained verify-guidelines (loopback E2E)', () => {
         res.end(JSON.stringify({ status: 'ok' }));
         return;
       }
-      if (req.url === '/v1/classify/noul') {
+      if (req.url === '/v1/systemone') {
         noulCalls += 1;
         const payload = JSON.parse(body) as {
-          head?: string;
-          properties: Array<{ name: string }>;
+          model?: string;
+          questions: Record<string, { criteria?: Record<string, string> }>;
         };
-        seenHeads.push(payload.head);
+        seenHeads.push(payload.model);
         if (noulCalls === 2) {
           res.destroy(); // simulate network drop on second batch
           return;
         }
-        const results: Record<string, { label: string; confidence: number }> = {};
-        payload.properties.forEach((p, idx) => {
-          results[p.name] =
+        const answers: Record<string, { type: string; choice: string; answer_confidence: number }> =
+          {};
+        Object.keys(payload.questions).forEach((name, idx) => {
+          answers[name] =
             idx === 0
-              ? { label: 'WARN', confidence: 0.4 }
-              : { label: 'WARN', confidence: 0.88 };
+              ? { type: 'choice', choice: 'WARN', answer_confidence: 0.4 }
+              : { type: 'choice', choice: 'WARN', answer_confidence: 0.88 };
         });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ results }));
+        res.end(JSON.stringify({ answers }));
         return;
       }
       res.writeHead(404).end();

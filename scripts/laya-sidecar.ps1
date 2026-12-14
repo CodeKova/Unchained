@@ -28,6 +28,10 @@ $EffectiveRevision = if ($env:LAYA_REVISION) { $env:LAYA_REVISION } else { 'revi
 $EffectiveHost = if ($env:LAYA_HOST) { $env:LAYA_HOST } else { '127.0.0.1' }
 $EffectivePort = if ($Port -gt 0) { $Port } elseif ($env:LAYA_PORT) { [int]$env:LAYA_PORT } else { 8000 }
 $IdleUnloadSeconds = if ($env:LAYA_IDLE_UNLOAD_SECONDS) { $env:LAYA_IDLE_UNLOAD_SECONDS } else { '300' }
+$StartTimeoutSeconds = if ($env:LAYA_START_TIMEOUT_SECONDS) { [int]$env:LAYA_START_TIMEOUT_SECONDS } else { 180 }
+$EffectiveDevice = if ($env:LAYA_DEVICE) { $env:LAYA_DEVICE } else { 'auto' }
+$EffectiveExtraModels = if ($env:LAYA_EXTRA_MODELS) { $env:LAYA_EXTRA_MODELS } else { '' }
+$EffectiveCudaIndexUrl = if ($env:LAYA_TORCH_CUDA_INDEX_URL) { $env:LAYA_TORCH_CUDA_INDEX_URL } else { 'https://download.pytorch.org/whl/cu124' }
 $EnvFile = if ($env:LAYA_ENV_FILE) { $env:LAYA_ENV_FILE } else { Join-Path $UnchainedHome 'laya.env' }
 $PidFile = if ($env:LAYA_PID_FILE) { $env:LAYA_PID_FILE } else { Join-Path $UnchainedHome 'laya.pid' }
 $LogFile = if ($env:LAYA_LOG_FILE) { $env:LAYA_LOG_FILE } else { Join-Path $UnchainedHome 'laya.log' }
@@ -129,6 +133,39 @@ function Import-LayaEnvFile {
     }
 }
 
+function Detect-NvidiaGpu {
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if (-not $smi) { return '' }
+    try {
+        $gpuName = (& nvidia-smi --query-gpu=name --format=csv,noheader 2>$null | Select-Object -First 1)
+        if ($LASTEXITCODE -eq 0 -and $gpuName) {
+            return "$gpuName".Trim()
+        }
+    } catch {
+        return ''
+    }
+    return ''
+}
+
+function Resolve-EffectiveDevice {
+    param([string]$PythonExe)
+    if ($EffectiveDevice -and $EffectiveDevice -ne 'auto') {
+        return $EffectiveDevice
+    }
+    if (-not (Test-Path $PythonExe)) {
+        return 'cpu'
+    }
+    try {
+        $detected = (& $PythonExe -c "import torch; print('cuda' if torch.cuda.is_available() else 'cpu')" 2>$null | Select-Object -First 1)
+        if ($LASTEXITCODE -eq 0 -and ($detected -eq 'cuda' -or $detected -eq 'cpu')) {
+            return $detected
+        }
+    } catch {
+        return 'cpu'
+    }
+    return 'cpu'
+}
+
 function Invoke-Setup {
     Assert-LoopbackHost
     Assert-ValidPort
@@ -145,11 +182,20 @@ function Invoke-Setup {
     $pkgSpec = "laya[serve]==$EffectiveVersion"
     $venvPython = Join-Path $VenvPath 'Scripts\python.exe'
     $uvCmd = Get-Command uv -ErrorAction SilentlyContinue
+    $gpuName = Detect-NvidiaGpu
+    $tryCuda = ($gpuName -ne '') -and ($EffectiveDevice -ne 'cpu')
 
     if ($uvCmd) {
         Write-Output "[laya-sidecar] Provisioning $VenvPath with uv ($pkgSpec)..."
         & uv venv $VenvPath
         if ($LASTEXITCODE -ne 0) { Fail-Sidecar 'uv venv failed.' }
+        if ($tryCuda) {
+            Write-Output "[laya-sidecar] NVIDIA GPU detected ($gpuName); attempting CUDA PyTorch wheels..."
+            & uv pip install --python $venvPython --index-url $EffectiveCudaIndexUrl torch
+            if ($LASTEXITCODE -ne 0) {
+                Write-Output '[laya-sidecar] CUDA wheel install failed; falling back cleanly to CPU wheels.'
+            }
+        }
         & uv pip install --python $venvPython $pkgSpec
         if ($LASTEXITCODE -ne 0) { Fail-Sidecar "uv pip install $pkgSpec failed." }
     } else {
@@ -160,6 +206,13 @@ function Invoke-Setup {
         & $py.Cmd @venvArgs
         if ($LASTEXITCODE -ne 0) { Fail-Sidecar 'python -m venv failed.' }
         & $venvPython -m pip install --upgrade pip
+        if ($tryCuda) {
+            Write-Output "[laya-sidecar] NVIDIA GPU detected ($gpuName); attempting CUDA PyTorch wheels..."
+            & $venvPython -m pip install --index-url $EffectiveCudaIndexUrl torch
+            if ($LASTEXITCODE -ne 0) {
+                Write-Output '[laya-sidecar] CUDA wheel install failed; falling back cleanly to CPU wheels.'
+            }
+        }
         & $venvPython -m pip install $pkgSpec
         if ($LASTEXITCODE -ne 0) { Fail-Sidecar "pip install $pkgSpec failed." }
     }
@@ -170,7 +223,19 @@ function Invoke-Setup {
         Write-Output "[laya-sidecar] Pre-downloading Apache-2.0 model '$EffectiveModel' (revision: $EffectiveRevision)..."
         $env:LAYA_MODEL = $EffectiveModel
         $env:LAYA_REVISION = $EffectiveRevision
-        & $venvPython -c "import os; from laya import load_model; load_model(os.environ['LAYA_MODEL'], revision=os.environ['LAYA_REVISION'])"
+        $preloadCode = @'
+import os
+from laya import DEFAULT_MODELS, load
+model = os.environ["LAYA_MODEL"]
+revision = os.environ["LAYA_REVISION"]
+alias = model[5:] if model.startswith("laya-") else model
+repo, subfolder = DEFAULT_MODELS.get(alias, DEFAULT_MODELS["multilingual"])
+try:
+    load(repo, subfolder=subfolder, revision=revision)
+except Exception as exc:
+    print(f"[laya-sidecar] Model pre-download note: {exc}")
+'@
+        & $venvPython -c $preloadCode
     } else {
         Write-Output '[laya-sidecar] Skipping model pre-download (--skip-model-download).'
     }
@@ -192,11 +257,18 @@ function Invoke-Start {
     }
 
     Import-LayaEnvFile
+    $venvPython = Join-Path $VenvPath 'Scripts\python.exe'
+    $resolvedDevice = Resolve-EffectiveDevice -PythonExe $venvPython
     $env:LAYA_HOST = '127.0.0.1'
     $env:LAYA_PORT = "$EffectivePort"
     $env:LAYA_MODEL = $EffectiveModel
     $env:LAYA_REVISION = $EffectiveRevision
     $env:LAYA_IDLE_UNLOAD_SECONDS = $IdleUnloadSeconds
+    $env:LAYA_DEVICE = $resolvedDevice
+    if ($EffectiveExtraModels) {
+        $env:LAYA_EXTRA_MODELS = $EffectiveExtraModels
+    }
+    Write-Output "[laya-sidecar] Effective device: $resolvedDevice"
 
     $pidDir = Split-Path -Parent $PidFile
     if (-not (Test-Path $pidDir)) { New-Item -ItemType Directory -Path $pidDir -Force | Out-Null }
@@ -205,7 +277,7 @@ function Invoke-Start {
         $proc = Start-Process -FilePath $serveBin -ArgumentList @('--host', '127.0.0.1', '--port', "$EffectivePort") -RedirectStandardOutput $LogFile -RedirectStandardError "${LogFile}.err" -WindowStyle Hidden -PassThru
         Set-Content -Path $PidFile -Value "$($proc.Id)" -Encoding Ascii
 
-        $maxWait = 30
+        $maxWait = $StartTimeoutSeconds
         for ($i = 0; $i -lt $maxWait; $i++) {
             if ($proc.HasExited) {
                 Remove-Item -Path $PidFile -Force -ErrorAction SilentlyContinue

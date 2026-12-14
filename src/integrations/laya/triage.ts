@@ -16,6 +16,12 @@ import { redactSecrets, resolveLayaApiKey, truncateUtf8 } from './security.js';
 export const MAX_TRIAGE_PAYLOAD_BYTES = 16384;
 export const MAX_TRIAGE_TIMEOUT_MS = 100;
 export const TRIAGE_CHOICE_LABELS = ['tier-2', 'tier-3'] as const;
+export const TRIAGE_SEMANTIC_CRITERIA: Record<'tier-2' | 'tier-3', string> = {
+  'tier-2':
+    'Localized internal change with moderate scope and no public contract, security, or architectural impact.',
+  'tier-3':
+    'Critical change affecting architecture, security, authentication, persistence, or public CLI/API contracts.',
+};
 
 export interface EvaluateRiskTriageOptions {
   cwd: string;
@@ -324,11 +330,13 @@ export async function evaluateRiskTriage(
   const choiceRequest: {
     text: string;
     labels: string[];
+    criteria: Record<string, string>;
     instruction: string;
     head?: string;
   } = {
     text: truncated.value,
     labels: [...TRIAGE_CHOICE_LABELS],
+    criteria: TRIAGE_SEMANTIC_CRITERIA,
     instruction:
       'Classify the software change risk tier as tier-2 (internal/moderate) or tier-3 (critical/business/architectural).',
   };

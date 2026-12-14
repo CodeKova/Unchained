@@ -2,10 +2,9 @@ import type { ResolvedLayaConfig } from '../../core/index.js';
 import {
   applyConfidenceAbstention,
   LayaChoiceRequestSchema,
-  LayaChoiceResponseSchema,
   LayaHealthResponseSchema,
   LayaNoulRequestSchema,
-  LayaNoulResponseSchema,
+  LayaSystemOneResponseSchema,
 } from './contracts.js';
 import type {
   CalibratedChoiceVerdict,
@@ -14,6 +13,7 @@ import type {
   LayaClientResult,
   LayaHealthResponse,
   LayaNoulRequest,
+  LayaSystemOneAnswer,
   LayaUnavailableCode,
 } from './contracts.js';
 
@@ -47,6 +47,42 @@ function calibrate(
     data.scores = response.scores;
   }
   return data;
+}
+
+function parseSystemOneAnswer(answer: LayaSystemOneAnswer): LayaChoiceResponse | null {
+  if (typeof answer.choice === 'string' && answer.choice.length > 0) {
+    const confidence = answer.answer_confidence ?? answer.confidence;
+    if (confidence === undefined) {
+      return null;
+    }
+    const parsed: LayaChoiceResponse = { label: answer.choice, confidence };
+    if (answer.probabilities !== undefined) {
+      parsed.scores = answer.probabilities;
+    }
+    return parsed;
+  }
+  if (typeof answer.noul === 'number') {
+    const label = answer.noul >= 0.5 ? 'true' : 'false';
+    const confidence =
+      answer.answer_confidence ?? answer.confidence ?? Math.max(answer.noul, 1 - answer.noul);
+    return {
+      label,
+      confidence,
+      scores: { true: answer.noul, false: 1 - answer.noul },
+    };
+  }
+  return null;
+}
+
+function buildCriteriaMap(
+  labels: readonly string[],
+  customCriteria?: Record<string, string>,
+): Record<string, string> {
+  const criteria: Record<string, string> = {};
+  for (const label of labels) {
+    criteria[label] = customCriteria?.[label] ?? label;
+  }
+  return criteria;
 }
 
 function isConnRefusedError(err: unknown): boolean {
@@ -198,27 +234,53 @@ export function createLayaClient(
         };
       }
 
-      const res = await requestJson('/v1/classify/choice', {
+      const systemOneBody: Record<string, unknown> = {
+        state: { text: validRequest.data.text },
+        questions: {
+          choice: {
+            type: 'choice',
+            instructions:
+              validRequest.data.instruction ??
+              'Select the best matching label for `text`.',
+            criteria: buildCriteriaMap(validRequest.data.labels, validRequest.data.criteria),
+          },
+        },
+      };
+      if (validRequest.data.head !== undefined) {
+        systemOneBody['model'] = validRequest.data.head;
+      }
+
+      const res = await requestJson('/v1/systemone', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify(validRequest.data),
+        body: JSON.stringify(systemOneBody),
       });
       if (!res.ok) {
         return res.result;
       }
 
-      const parsed = LayaChoiceResponseSchema.safeParse(res.payload);
+      const parsed = LayaSystemOneResponseSchema.safeParse(res.payload);
       if (!parsed.success) {
         return {
           status: 'unavailable',
-          reason: 'Laya /v1/classify/choice response did not match expected schema.',
+          reason: 'Laya /v1/systemone response did not match expected schema.',
+          code: 'INVALID_RESPONSE',
+        };
+      }
+
+      const rawAnswer = parsed.data.answers['choice'];
+      const normalized = rawAnswer ? parseSystemOneAnswer(rawAnswer) : null;
+      if (!normalized) {
+        return {
+          status: 'unavailable',
+          reason: 'Laya /v1/systemone response missing valid choice answer.',
           code: 'INVALID_RESPONSE',
         };
       }
 
       return {
         status: 'ok',
-        data: calibrate(parsed.data, config.min_confidence),
+        data: calibrate(normalized, config.min_confidence),
         latencyMs: res.latencyMs,
       };
     },
@@ -239,27 +301,55 @@ export function createLayaClient(
         };
       }
 
-      const res = await requestJson('/v1/classify/noul', {
+      const questions: Record<string, unknown> = {};
+      for (const prop of validRequest.data.properties) {
+        questions[prop.name] = {
+          type: 'choice',
+          instructions:
+            prop.instruction ??
+            validRequest.data.instruction ??
+            `Evaluate property "${prop.name}" for \`text\`.`,
+          criteria: buildCriteriaMap(prop.labels, prop.criteria),
+        };
+      }
+
+      const systemOneBody: Record<string, unknown> = {
+        state: { text: validRequest.data.text },
+        questions,
+      };
+      if (validRequest.data.head !== undefined) {
+        systemOneBody['model'] = validRequest.data.head;
+      }
+
+      const res = await requestJson('/v1/systemone', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify(validRequest.data),
+        body: JSON.stringify(systemOneBody),
       });
       if (!res.ok) {
         return res.result;
       }
 
-      const parsed = LayaNoulResponseSchema.safeParse(res.payload);
+      const parsed = LayaSystemOneResponseSchema.safeParse(res.payload);
       if (!parsed.success) {
         return {
           status: 'unavailable',
-          reason: 'Laya /v1/classify/noul response did not match expected schema.',
+          reason: 'Laya /v1/systemone response did not match expected schema.',
           code: 'INVALID_RESPONSE',
         };
       }
 
       const data: LayaNoulClassification = {};
-      for (const [name, response] of Object.entries(parsed.data.results)) {
-        data[name] = calibrate(response, config.min_confidence);
+      for (const [name, rawAnswer] of Object.entries(parsed.data.answers)) {
+        const normalized = parseSystemOneAnswer(rawAnswer);
+        if (!normalized) {
+          return {
+            status: 'unavailable',
+            reason: `Laya /v1/systemone response contained invalid answer for "${name}".`,
+            code: 'INVALID_RESPONSE',
+          };
+        }
+        data[name] = calibrate(normalized, config.min_confidence);
       }
 
       return { status: 'ok', data, latencyMs: res.latencyMs };

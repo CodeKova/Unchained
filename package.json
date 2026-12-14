@@ -48,6 +48,7 @@
     "test:pack": "node scripts/smoke-pack.mjs",
     "check:arch": "depcruise src --config .dependency-cruiser.cjs",
     "eval:agent": "node dist-evals/evals/cli.js",
+    "laya:calibrate": "node scripts/laya-calibrate.mjs",
     "prepack": "npm run build",
     "prepublishOnly": "npm run lint && npm run test && npm run check:arch && npm run test:pack"
   },

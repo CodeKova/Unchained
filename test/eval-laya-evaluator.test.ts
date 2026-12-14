@@ -136,18 +136,22 @@ describe('evals/laya-evaluator noul batches, ABSTAIN and mid-run degradation', (
     const { url } = await startServer(async (req, res) => {
       const body = await readBody(req);
       batches.push({ auth: req.headers['authorization'], body });
-      const props = body['properties'] as Array<{ name: string }>;
+      const questions = body['questions'] as Record<string, unknown>;
       if (batches.length === 2) {
         // Point network cut on the second batch.
         req.socket.destroy();
         return;
       }
-      const results: Record<string, { label: string; confidence: number }> = {};
-      for (const p of props) {
-        results[p.name] = p.name === 'a1' ? { label: 'PASS', confidence: 0.6 } : { label: 'PASS', confidence: 0.95 };
+      const answers: Record<string, { type: string; choice: string; answer_confidence: number }> =
+        {};
+      for (const name of Object.keys(questions)) {
+        answers[name] =
+          name === 'a1'
+            ? { type: 'choice', choice: 'PASS', answer_confidence: 0.6 }
+            : { type: 'choice', choice: 'PASS', answer_confidence: 0.95 };
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ results }));
+      res.end(JSON.stringify({ answers }));
     });
 
     const evaluator = createLayaEvaluator({ config: makeConfig({ endpoint: url }), apiKey: 'eval-key' });
@@ -159,9 +163,10 @@ describe('evals/laya-evaluator noul batches, ABSTAIN and mid-run degradation', (
     );
 
     expect(batches).toHaveLength(2);
-    expect((batches[0]?.body['properties'] as unknown[]).length).toBe(32);
-    expect((batches[1]?.body['properties'] as unknown[]).length).toBe(2);
-    expect(batches[0]?.body['head']).toBe('evals-v1');
+    expect(Object.keys(batches[0]?.body['questions'] as Record<string, unknown>).length).toBe(32);
+    expect(Object.keys(batches[1]?.body['questions'] as Record<string, unknown>).length).toBe(2);
+    expect(batches[0]?.body['model']).toBe('evals-v1');
+    expect(batches[0]?.body['task']).toBeUndefined();
     expect(batches[0]?.auth).toBe('Bearer eval-key');
 
     expect(verdicts).toHaveLength(34);
@@ -181,13 +186,18 @@ describe('evals/laya-evaluator noul batches, ABSTAIN and mid-run degradation', (
     const { url } = await startServer(async (req, res) => {
       const body = await readBody(req);
       bodies.push(body);
-      if (body['instruction'] === 'broken') {
+      const questions = body['questions'] as Record<string, { instructions?: string }>;
+      if (questions['choice']?.instructions === 'broken') {
         res.writeHead(500);
         res.end();
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ label: 'FAIL', confidence: 0.92 }));
+      res.end(
+        JSON.stringify({
+          answers: { choice: { type: 'choice', choice: 'FAIL', answer_confidence: 0.92 } },
+        }),
+      );
     });
 
     const evaluator = createLayaEvaluator({ config: makeConfig({ endpoint: url }) });
@@ -196,7 +206,8 @@ describe('evals/laya-evaluator noul batches, ABSTAIN and mid-run degradation', (
       { task: TASK, output: 'out' },
       { mode: 'choice', minConfidence: 0.75, head: 'evals-v1' },
     );
-    expect(bodies.map((b) => b['head'])).toEqual(['evals-v1', 'evals-v1']);
+    expect(bodies.map((b) => b['model'])).toEqual(['evals-v1', 'evals-v1']);
+    expect(bodies.every((b) => b['task'] === undefined)).toBe(true);
     expect(verdicts[0]).toMatchObject({ verdict: 'FAIL', passed: false, abstained: false, confidence: 'high' });
     expect(verdicts[1]).toMatchObject({ verdict: 'ABSTAIN', passed: false, abstained: true });
   });
@@ -310,15 +321,15 @@ describe('evals/runner + cli end-to-end Laya integration', () => {
         res.end(JSON.stringify({ status: 'ok', model: 'laya-multilingual' }));
         return;
       }
-      if (req.url === '/v1/classify/noul') {
+      if (req.url === '/v1/systemone') {
         const body = await readBody(req);
-        receivedHeads.push(body['head']);
+        receivedHeads.push(body['model']);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
-            results: {
-              a0: { label: 'PASS', confidence: 0.92 },
-              a1: { label: 'PASS', confidence: 0.6 },
+            answers: {
+              a0: { type: 'choice', choice: 'PASS', answer_confidence: 0.92 },
+              a1: { type: 'choice', choice: 'PASS', answer_confidence: 0.6 },
             },
           }),
         );
@@ -400,13 +411,13 @@ describe('evals/runner + cli end-to-end Laya integration', () => {
         res.end(JSON.stringify({ status: 'ok', model: 'laya-multilingual' }));
         return;
       }
-      if (req.url === '/v1/classify/noul') {
+      if (req.url === '/v1/systemone') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
-            results: {
-              a0: { label: 'PASS', confidence: 0.94 },
-              a1: { label: 'FAIL', confidence: 0.91 },
+            answers: {
+              a0: { type: 'choice', choice: 'PASS', answer_confidence: 0.94 },
+              a1: { type: 'choice', choice: 'FAIL', answer_confidence: 0.91 },
             },
           }),
         );

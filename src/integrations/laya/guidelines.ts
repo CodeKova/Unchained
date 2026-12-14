@@ -92,6 +92,11 @@ export interface VerifyGuidelinesOptions {
   now?: Date;
 }
 
+export const GUIDELINE_SEMANTIC_CRITERIA: Record<'PASS' | 'WARN', string> = {
+  PASS: 'The diff complies with the guideline or does not violate it.',
+  WARN: 'The diff clearly violates or contradicts the guideline.',
+};
+
 const GUIDELINES_LINE_BUDGET = 100;
 const MAX_HISTORY_CHANGES_PER_GUIDELINE = 50;
 const PROMOTION_THRESHOLD = 3;
@@ -588,6 +593,7 @@ export async function verifySoftGuidelines(
         properties: batch.map((g) => ({
           name: g.id,
           labels: ['PASS', 'WARN'],
+          criteria: GUIDELINE_SEMANTIC_CRITERIA,
           instruction: `${g.category}: ${g.text}`,
         })),
         ...(options.head !== undefined ? { head: options.head } : {}),

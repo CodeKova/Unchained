@@ -35,6 +35,7 @@ export const LayaChoiceRequestSchema = z
   .object({
     text: z.string().min(1),
     labels: z.array(z.string().min(1)).min(1),
+    criteria: z.record(z.string().min(1), z.string().min(1)).optional(),
     instruction: z.string().min(1).optional(),
     head: z.string().min(1).optional(),
   })
@@ -56,6 +57,7 @@ export const LayaNoulPropertySchema = z
   .object({
     name: z.string().min(1),
     labels: z.array(z.string().min(1)).min(1),
+    criteria: z.record(z.string().min(1), z.string().min(1)).optional(),
     instruction: z.string().min(1).optional(),
   })
   .strict();
@@ -78,6 +80,24 @@ export const LayaNoulResponseSchema = z.object({
 });
 
 export type LayaNoulResponse = z.infer<typeof LayaNoulResponseSchema>;
+
+export const LayaSystemOneAnswerSchema = z.object({
+  type: z.string().optional(),
+  choice: z.string().min(1).optional(),
+  noul: z.number().min(0).max(1).optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  answer_confidence: z.number().min(0).max(1).optional(),
+  probabilities: z.record(z.string(), z.number().min(0).max(1)).optional(),
+});
+
+export type LayaSystemOneAnswer = z.infer<typeof LayaSystemOneAnswerSchema>;
+
+export const LayaSystemOneResponseSchema = z.object({
+  model: z.string().optional(),
+  answers: z.record(z.string(), LayaSystemOneAnswerSchema),
+});
+
+export type LayaSystemOneResponse = z.infer<typeof LayaSystemOneResponseSchema>;
 
 export interface CalibratedChoiceVerdict {
   verdict: string;

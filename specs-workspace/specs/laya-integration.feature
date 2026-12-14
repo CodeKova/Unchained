@@ -253,3 +253,50 @@ Feature: Fundación opt-in de integración local con Laya
       Then el comando retorna código de salida cero
       And el JSON conserva "schema_version" en "1.0" con "phase" junto a "next_skill" añadiendo "triage"
       And la verificación arquitectónica confirma cero importaciones desde "src/core/" hacia "src/integrations/"
+
+  Rule: El contrato /v1/systemone y el sidecar soportan criterios semánticos, modelos locales y autodetección CUDA
+
+    @sc-laya-31
+    Scenario: Envío de criteria semánticas por etiqueta con fallback y mapeo de head hacia model en systemone
+      Given un cliente HTTP de Laya configurado con un cabezal local "triage-v1"
+      When se invoca "classifyChoice" con descripciones semánticas en "criteria" junto al cabezal local
+      Then la petición hacia "/v1/systemone" envía "criteria" semánticas junto al campo "model" sin "task"
+      And las llamadas sin "criteria" explícito conservan el nombre de etiqueta como respaldo retrocompatible
+
+    @sc-laya-32
+    Scenario: Autodetección de GPU NVIDIA y CUDA en dos capas con degradación limpia a CPU y LAYA_EXTRA_MODELS
+      Given los scripts nativos del sidecar de Laya con timeout de arranque de "180s" y soporte "LAYA_EXTRA_MODELS"
+      When se aprovisiona e inicia el sidecar con o sin "nvidia-smi" disponible
+      Then el flujo selecciona "cuda" automáticamente cuando existe GPU compatible con PyTorch CUDA
+      And degrada limpiamente a "cpu" sin fallar cuando no hay GPU NVIDIA disponible
+
+    @sc-laya-33
+    Scenario: Preservación de Bucle 1 sin Python ni red externa bajo INV-ARCH-01 e inv-evals-hygiene-01
+      Given el repositorio con el kit one-shot configurado y reportes en "evals/results/laya-calibration/"
+      When el desarrollador ejecuta "pnpm check:arch" junto con "unchained check-invariants"
+      Then el comando retorna código de salida cero
+      And el núcleo permanece aislado sin checkpoints pesados versionados en Git ni en el tarball npm
+
+  Rule: El kit one-shot mina ground truth histórico sin fuga y calibra autónomamente con rechazo cerrado
+
+    @sc-laya-34
+    Scenario: Minería histórica estratificada agrupada por change_id sin fuga con sanitización y soporte shallow
+      Given cambios archivados en "specs-workspace/changes/archive/" con secretos en diffs en un clon shallow
+      When se ejecuta el minero histórico para construir los splits "train", "calibration" junto a "holdout"
+      Then ningún "change_id" se repite entre "train" y "holdout"
+      And los diffs redactan secretos excluyendo lockfiles con degradación limpia en "warnings" ante historial shallow
+
+    @sc-laya-35
+    Scenario: Calibración one-shot autónoma con reporte antes y después y decisión cuantitativa sin revisión humana
+      Given splits válidos de calibración junto a un sidecar local sobre "127.0.0.1"
+      When el agente ejecuta "pnpm laya:calibrate --format json" en modo ligero o con "--finetune"
+      Then el comando retorna código de salida cero
+      And emite reporte en "evals/results/laya-calibration/" con decisión automática "ACCEPT", "REJECT" o "ITERATE"
+      And cualquier checkpoint de "--finetune" se almacena fuera del repositorio en "~/.unchained/laya-models/"
+
+    @sc-laya-36
+    Scenario: Rechazo cerrado ante sidecar inalcanzable, split insuficiente o JSONL corrupto y modo dry-run
+      Given una ejecución de "pnpm laya:calibrate" con sidecar inactivo o un split menor a "10" muestras
+      When el agente solicita calibración en vivo o valida la tubería con "--dry-run --format json"
+      Then la ejecución en vivo aborta con código de salida 2 entregando diagnóstico estructurado accionable
+      And la validación con "--dry-run" retorna código de salida cero sin abrir conexiones ni invocar Python real

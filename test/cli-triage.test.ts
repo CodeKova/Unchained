@@ -176,7 +176,7 @@ describe('CLI unchained triage and unchained next --triage (E2E)', () => {
 
   it('@sc-laya-28: classifies gray zone with --laya-head, secret redaction, lockfile exclusion, and 16 KiB cap', async () => {
     const stub = await startStubServer(async () => ({
-      json: { label: 'tier-3', confidence: 0.89 },
+      json: { answers: { choice: { type: 'choice', choice: 'tier-3', answer_confidence: 0.89 } } },
     }));
     const repo = createRepo(
       baseProfile(`laya:
@@ -206,8 +206,10 @@ describe('CLI unchained triage and unchained next --triage (E2E)', () => {
 
     expect(stub.requests).toHaveLength(1);
     const body = stub.requests[0] ?? {};
-    expect(body['head']).toBe('triage-v1');
-    const text = String(body['text'] ?? '');
+    expect(body['model']).toBe('triage-v1');
+    expect(body['task']).toBeUndefined();
+    const state = body['state'] as { text?: string } | undefined;
+    const text = String(state?.text ?? '');
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(MAX_TRIAGE_PAYLOAD_BYTES);
     expect(text).not.toContain('secret-token');
     expect(text).toContain('[REDACTED]');
@@ -217,7 +219,9 @@ describe('CLI unchained triage and unchained next --triage (E2E)', () => {
   it('@sc-laya-29: degrades to abstain with exit 0 when sidecar is slow or below min_confidence', async () => {
     const slowStub = await startStubServer(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      return { json: { label: 'tier-3', confidence: 0.99 } };
+      return {
+        json: { answers: { choice: { type: 'choice', choice: 'tier-3', answer_confidence: 0.99 } } },
+      };
     });
     const repoSlow = createRepo(
       baseProfile(`laya:
@@ -241,7 +245,7 @@ describe('CLI unchained triage and unchained next --triage (E2E)', () => {
 
   it('@sc-laya-30: unchained next --triage preserves schema_version 1.0, phase, and next_skill', async () => {
     const stub = await startStubServer(async () => ({
-      json: { label: 'tier-2', confidence: 0.86 },
+      json: { answers: { choice: { type: 'choice', choice: 'tier-2', answer_confidence: 0.86 } } },
     }));
     const repo = createRepo(
       baseProfile(`laya:

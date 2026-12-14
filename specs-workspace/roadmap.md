@@ -13,27 +13,31 @@
 
 ## Active Increment
 
+- **`laya-one-shot-calibration-kit`** *(horizonte `now` — listo para `/spec-explore` / `/spec-propose`)*:
+  - **Objetivo:** Dejar en el repositorio los scripts y datasets listos para que **el propio agente** genere/enriquezca datasets, analice resultados y calibre/ajuste Laya en un solo paso (*one-shot*) sobre `laya==0.6.0` **sin revisión humana manual**, validando finalmente incluso contra datos reales archivados de especificaciones anteriores (`specs-workspace/changes/archive/` y `specs-workspace/specs/`).
+  - **Alcance acotado:**
+    1. **Alineación real con `laya==0.6.0`:** contrato HTTP `POST /v1/systemone`, soporte de descripciones semánticas en `criteria` por etiqueta (`PASS`/`WARN`, `PASS`/`FAIL`, `tier-2`/`tier-3`), pre-descarga con `laya.load` y timeout de arranque configurable (`180s`) en `scripts/laya-sidecar.{ps1,sh}`.
+    2. **Minería histórica + generación autónoma de datasets (`evals/datasets/`):**
+       - Extractor/generador determinista y reutilizable que construye datasets bilingües (`es`/`en`) por caso de uso (`risk_triage`, `soft_guidelines`, `loop2_evals`) combinando: (a) casos reales extraídos de cambios archivados en `specs-workspace/changes/archive/` (`proposal.md` con `Risk Tier`, `delta.yaml`, `tasks.md` y commits/diffs asociados) y especificaciones vivas en `specs-workspace/specs/`, y (b) casos sintéticos/aumentados generados por el agente para cubrir vacíos y casos frontera.
+       - Separación estricta `train` / `calibration` / `holdout` (usando cambios archivados reales como banco de pruebas *holdout* para medir generalización real sin fuga de datos).
+    3. **Pipeline *one-shot* autónomo de ajuste y verificación (`scripts/` + `evals/datasets/`):**
+       - Flujo reproducible de un solo paso invocable por el agente que: (a) ejecuta evaluación *baseline* contra `127.0.0.1`, (b) calibra temperaturas, umbrales de abstención (`min_confidence`), descripciones de `criteria` y/o *fitted heads* usando `~/.unchained/laya-venv`, (c) re-evalúa automáticamente sobre el *holdout* y los cambios archivados de specs anteriores, y (d) emite un reporte estructurado JSON/Markdown con métricas *antes vs después* y diagnósticos accionables para que el agente decida si aceptar el ajuste o iterar sin revisión humana.
+    4. **Garantía 100% sin Laya:** `pnpm test` (Bucle 1) permanece 100% determinista sin red ni sidecar; todo el kit de calibración *one-shot* es estrictamente *opt-in*, local sobre `127.0.0.1` y sin impacto en compuertas anti-tamper ni invariantes.
 
 ## Next Increment
 
-Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estrictamente opcional en `unchained`:
-
-| Orden | `change-id` | Dependencias | Entregables principales | Garantía 100% sin Laya |
-| :---: | :--- | :--- | :--- | :--- |
-| **1** | `laya-opt-in-foundation` | Ninguna | Pregunta opt-in en `unchained init` (`--laya` / `--no-laya`, 100% offline), bloque opcional `laya` en `ProjectProfileSchema` (`src/core/config.ts`), cliente HTTP nativo (`fetch` Node `>=22`) y contratos con degradación limpia en `src/integrations/laya/`. | `laya.enabled: false` por defecto; perfiles existentes sin clave `laya` siguen siendo válidos; 0 dependencias npm nuevas. |
-| **2** | `laya-sidecar-provisioning-scripts` | `laya-opt-in-foundation` | `scripts/laya-sidecar.sh`, `scripts/laya-sidecar.ps1` y subcomandos `unchained laya setup\|start\|stop\|status\|doctor` enlazados a `127.0.0.1`, caché compartida `~/.unchained/laya-venv`, pesos Apache-2.0 (`LAYA_REVISION=reviewed`) y `LAYA_API_KEY` fuera de Git. | Nunca se ejecuta durante `init` ni en comandos core; sin Python ni `setup`, todo el resto del CLI opera igual. |
-| **3** | `laya-loop2-eval-evaluator` | `laya-opt-in-foundation`, `evals/` | Adaptador `--evaluator laya` y `--compare-evaluators` sobre `pnpm eval:agent` con rúbricas estructuradas (`choice`/`noul`), `ABSTAIN`, *fitted heads* y comparación contra *baseline*. | `pnpm eval:agent` conserva su evaluador actual por defecto; `pnpm test` (Bucle 1) jamás toca Laya. |
-| **4** | `laya-soft-guidelines-pre-evaluator` | `laya-opt-in-foundation` | `unchained verify-guidelines` e integración consultiva no bloqueante en Sección 5 de `/spec-verify` (`PASS \| WARN \| ABSTAIN`, `<=32` propiedades sobre `git diff`, sugerencia de promoción a `.unchained/invariants.yaml` tras `>=3` `WARN`). | Siempre no bloqueante; si `laya.enabled: false` o el sidecar está apagado, omite limpiamente sin impedir `unchained unlock`. |
-| **5** | `laya-risk-triage-assistant` | `laya-opt-in-foundation` | Asistente consultivo de triaje en zona gris (`Nivel 2` vs `Nivel 3`) para `/spec-explore`, `/spec-propose` y `unchained next`, subordinado a reglas deterministas previas (`needs-spec-reconcile`, `<50` líneas Nivel 1, contratos públicos Nivel 3). | Subordinado a reglas deterministas; omitido silenciosamente cuando Laya está deshabilitado o inactivo. |
-
+- **`laya-fitted-heads-distribution`**: Empaquetar, versionar y cargar automáticamente los *fitted heads* calibrados y umbrales validados producidos por `laya-one-shot-calibration-kit` para activar evaluadores calibrados por defecto en repos con Laya habilitado.
 
 ### Open Questions
 
-1. ~~**Contrato exacto de trazas del *live LLM eval runner* (`evals/`):**~~ *(Resuelto en `/spec-explore` e interview de `laya-loop2-eval-evaluator`: esquema `EvalRunReport` v2 con `output` truncado a `64 KiB`, `commandTrace` a `16 KiB` redactado y lectura JSON/JSONL en `--from-trace`).*
-2. **Conjunto mínimo de calibración bilingüe (`es` / `en`) para *fitted heads*:**
+1. **Alojamiento y versionado de artefactos calibrados (*fitted heads* y mapas de temperatura):**
    - `owner`: Maintainer
-   - `trigger`: Antes de activar cada evaluador fuera del modo sombra/calibración.
-   - Evidencia esperada: dataset de 40–60 ejemplos etiquetados por caso de uso (rúbricas de `evals/`, heurísticas de `project-guidelines.md` y casos límite de triaje) con precisión y tasa de abstención medidas.
+   - `trigger`: Antes de promover `laya-fitted-heads-distribution` a `now`.
+   - Evidencia esperada: decisión entre versionar archivos ligeros (JSON/safetensors pequeños) dentro del repositorio, adjuntarlos como *release assets* con SHA-256 verificado, o generarlos localmente por repo con el pipeline *one-shot*.
+2. **Umbrales automáticos de aceptación del pipeline *one-shot* (precisión mínima y abstención máxima):**
+   - `owner`: Maintainer
+   - `trigger`: Al completar la primera corrida *one-shot* de `laya-one-shot-calibration-kit` sobre *holdout* + specs archivadas.
+   - Evidencia esperada: criterios cuantitativos verificables por el agente (sin revisión humana) para aprobar o rechazar un *head* calibrado en `risk_triage`, `soft_guidelines` y `loop2_evals`.
 3. **Creación y mantenimiento de `CHANGELOG.md`:**
    - `owner`: Maintainer
    - `trigger`: Antes de `1.1.0` o al automatizar publicación por tags `v*`.
@@ -60,3 +64,4 @@ Plan secuencial de 5 incrementos acotados para incorporar Laya de forma estricta
 - [x] laya-loop2-eval-evaluator (archived 2026-12-14)
 - [x] laya-soft-guidelines-pre-evaluator (archived 2026-12-14)
 - [x] laya-risk-triage-assistant (archived 2026-12-14)
+- [x] laya-one-shot-calibration-kit (archived 2026-12-14)

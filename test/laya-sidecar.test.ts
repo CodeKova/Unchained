@@ -198,4 +198,21 @@ describe('integrations/laya runLayaSidecarAction', () => {
     expect(calls[0]?.env?.['LAYA_HOST']).toBe('127.0.0.1');
     expect(calls[0]?.env?.['LAYA_IDLE_UNLOAD_SECONDS']).toBe('300');
   });
+
+  it('sidecar scripts support laya.load, 180s timeout, LAYA_EXTRA_MODELS, 2-layer CUDA auto-detection, and LF in .sh', () => {
+    const repoRoot = process.cwd();
+    const ps1 = fs.readFileSync(path.join(repoRoot, 'scripts', 'laya-sidecar.ps1'), 'utf8');
+    const shBuf = fs.readFileSync(path.join(repoRoot, 'scripts', 'laya-sidecar.sh'));
+    const sh = shBuf.toString('utf8');
+
+    expect(shBuf.includes(13)).toBe(false);
+    for (const content of [ps1, sh]) {
+      expect(content).toContain('from laya import DEFAULT_MODELS, load');
+      expect(content).toContain('180');
+      expect(content).toContain('LAYA_EXTRA_MODELS');
+      expect(content).toContain('nvidia-smi');
+      expect(content).toContain('torch.cuda.is_available()');
+      expect(content).toContain('cpu');
+    }
+  });
 });

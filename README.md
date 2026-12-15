@@ -199,6 +199,7 @@ node ./bin/unchained.js status
 
 ```bash
 npx unchained status [--format json]
+npx unchained doctor [--format text|json] [--strict]
 npx unchained lint [path] [--corpus] [--format json]
 npx unchained steps [path] [--unused] [--format json]
 npx unchained lock [--change <id>] && npx unchained impact [--change <id>]

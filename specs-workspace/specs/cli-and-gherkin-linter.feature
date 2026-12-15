@@ -147,3 +147,44 @@ Feature: CLI base con linter Gherkin en capas
       Given escenarios válidos registrados en especificaciones vivas
       When se solicita el catálogo mediante "unchained steps --format json"
       Then el catálogo lista cada paso normalizado con su conteo
+
+  Rule: El comando unchained doctor valida entorno, gobernanza y sidecar Laya opt-in con salida estructurada
+
+    @sc-doctor-01
+    Scenario: Diagnóstico saludable en repositorio inicializado con salida JSON estable
+      Given un repositorio Git con perfil ".unchained/project-profile.yaml" válido
+      And un lock de skills vigente junto a invariantes sin violaciones
+      When el desarrollador ejecuta "unchained doctor --format json"
+      Then el comando retorna código de salida cero
+      And el JSON reporta "ok" verdadero con resumen de chequeos "pass", "warn" además de "fail"
+      And el listado de chequeos omite "laya-sidecar" cuando "laya.enabled" es falso
+
+    @sc-doctor-02
+    Scenario: Degradación no bloqueante cuando Laya está habilitado y el sidecar no responde
+      Given un repositorio Git con perfil ".unchained/project-profile.yaml" válido
+      And "laya.enabled" habilitado con el sidecar local inalcanzable
+      When el desarrollador ejecuta "unchained doctor --format json"
+      Then el comando retorna código de salida cero
+      And el chequeo "laya-sidecar" reporta estado "warn" con remediación accionable
+
+    @sc-doctor-03
+    Scenario: Fallo estricto ante advertencias cuando se indica la bandera --strict
+      Given un repositorio Git con perfil ".unchained/project-profile.yaml" válido
+      And "laya.enabled" habilitado con el sidecar local inalcanzable
+      When el desarrollador ejecuta "unchained doctor --strict --format json"
+      Then la ejecución aborta con código de salida 1
+      And el JSON reporta "strict" verdadero junto con "ok" falso
+
+    @sc-doctor-04
+    Scenario: Degradación estructurada sin perfil ni repositorio Git con remediación accionable
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained doctor --format json"
+      Then la ejecución aborta con código de salida 1
+      And el reporte JSON válido marca "git-repo" con "project-profile" en "fail" sugiriendo "unchained init"
+
+    @sc-doctor-05
+    Scenario: Rechazo cerrado de unchained doctor ante flags inválidos
+      Given un repositorio Git con perfil ".unchained/project-profile.yaml" válido
+      When el desarrollador ejecuta "unchained doctor --unknown-flag"
+      Then la ejecución aborta con código de salida 2
+      And el fallo de uso aborta antes de ejecutar los chequeos de diagnóstico

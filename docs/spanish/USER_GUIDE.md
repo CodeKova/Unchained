@@ -380,6 +380,7 @@ Los 15 comandos son *worktree-aware* y soportan `--format json`.
 npx unchained --version
 npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--laya|--no-laya] [--laya-model <laya|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text|json]
 npx unchained status [--format json]
+npx unchained doctor [--format text|json] [--strict] # Diagnóstico unificado (exit 0=ok, 1=fail/warn estricto, 2=flags inválidos; JSON: { ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] })
 
 # Sidecar local opcional de Laya (opt-in, solo loopback 127.0.0.1, timeout 180s, LAYA_EXTRA_MODELS y autodetección NVIDIA/CUDA en 2 capas)
 npx unchained laya setup [--venv <path>] [--model <laya|laya-multilingual>] [--laya-version <ver>] [--skip-model-download] [--force] [--format text|json]

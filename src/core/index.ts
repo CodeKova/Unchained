@@ -346,3 +346,14 @@ export type {
   RiskTriageResult,
   RiskTriageRoute,
 } from './triage.js';
+export {
+  aggregateDoctorChecks,
+  runLocalDoctorChecks,
+} from './doctor/index.js';
+export type {
+  DoctorCheckResult,
+  DoctorCheckStatus,
+  DoctorReport,
+  DoctorSummary,
+  RunLocalDoctorChecksOptions,
+} from './doctor/index.js';

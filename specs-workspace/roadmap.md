@@ -1,6 +1,6 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-> **Estado:** `@codekova/unchained@1.0.0` publicado en npm (`https://www.npmjs.com/package/@codekova/unchained/v/1.0.0`); `1.0.1` (`post-release-docs-refresh`) integrado en `main` pendiente de `npm publish` y `git tag v1.0.1` manuales.
+> **Estado:** `@codekova/unchained@1.0.0` publicado en npm (`https://www.npmjs.com/package/@codekova/unchained/v/1.0.0`); `1.0.1`, los 7 incrementos de integración opt-in de Laya (hasta `laya-fitted-heads-distribution`) y `unchained-doctor` archivados e integrados en `main` con Laya habilitado en `.unchained/project-profile.yaml`; 0 cambios activos, rumbo a `1.1.0`.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
 >
 > **Principios no negociables (Laya):**
@@ -13,34 +13,22 @@
 
 ## Active Increment
 
-- **`laya-one-shot-calibration-kit`** *(horizonte `now` — listo para `/spec-explore` / `/spec-propose`)*:
-  - **Objetivo:** Dejar en el repositorio los scripts y datasets listos para que **el propio agente** genere/enriquezca datasets, analice resultados y calibre/ajuste Laya en un solo paso (*one-shot*) sobre `laya==0.6.0` **sin revisión humana manual**, validando finalmente incluso contra datos reales archivados de especificaciones anteriores (`specs-workspace/changes/archive/` y `specs-workspace/specs/`).
-  - **Alcance acotado:**
-    1. **Alineación real con `laya==0.6.0`:** contrato HTTP `POST /v1/systemone`, soporte de descripciones semánticas en `criteria` por etiqueta (`PASS`/`WARN`, `PASS`/`FAIL`, `tier-2`/`tier-3`), pre-descarga con `laya.load` y timeout de arranque configurable (`180s`) en `scripts/laya-sidecar.{ps1,sh}`.
-    2. **Minería histórica + generación autónoma de datasets (`evals/datasets/`):**
-       - Extractor/generador determinista y reutilizable que construye datasets bilingües (`es`/`en`) por caso de uso (`risk_triage`, `soft_guidelines`, `loop2_evals`) combinando: (a) casos reales extraídos de cambios archivados en `specs-workspace/changes/archive/` (`proposal.md` con `Risk Tier`, `delta.yaml`, `tasks.md` y commits/diffs asociados) y especificaciones vivas en `specs-workspace/specs/`, y (b) casos sintéticos/aumentados generados por el agente para cubrir vacíos y casos frontera.
-       - Separación estricta `train` / `calibration` / `holdout` (usando cambios archivados reales como banco de pruebas *holdout* para medir generalización real sin fuga de datos).
-    3. **Pipeline *one-shot* autónomo de ajuste y verificación (`scripts/` + `evals/datasets/`):**
-       - Flujo reproducible de un solo paso invocable por el agente que: (a) ejecuta evaluación *baseline* contra `127.0.0.1`, (b) calibra temperaturas, umbrales de abstención (`min_confidence`), descripciones de `criteria` y/o *fitted heads* usando `~/.unchained/laya-venv`, (c) re-evalúa automáticamente sobre el *holdout* y los cambios archivados de specs anteriores, y (d) emite un reporte estructurado JSON/Markdown con métricas *antes vs después* y diagnósticos accionables para que el agente decida si aceptar el ajuste o iterar sin revisión humana.
-    4. **Garantía 100% sin Laya:** `pnpm test` (Bucle 1) permanece 100% determinista sin red ni sidecar; todo el kit de calibración *one-shot* es estrictamente *opt-in*, local sobre `127.0.0.1` y sin impacto en compuertas anti-tamper ni invariantes.
+- *(Ninguno — 0 cambios activos)*
 
 ## Next Increment
 
-- **`laya-fitted-heads-distribution`**: Empaquetar, versionar y cargar automáticamente los *fitted heads* calibrados y umbrales validados producidos por `laya-one-shot-calibration-kit` para activar evaluadores calibrados por defecto en repos con Laya habilitado.
+- **`release-1-1-and-tag-publish`** *(horizonte `next` — listo para `/spec-propose` tras archivar `unchained-doctor`)*: Preparación de la release `1.1.0` (con `unchained-doctor` y la suite Laya opt-in completa), creación y mantenimiento de `CHANGELOG.md` (*Keep a Changelog* desde `1.0.0`), y automatización de `npm publish` por tags `v*` con npm Trusted Publishing (OIDC + `--provenance`), gates completos en `ubuntu-latest` y soporte `--tag next` para pre-releases.
 
 ### Open Questions
 
-1. **Alojamiento y versionado de artefactos calibrados (*fitted heads* y mapas de temperatura):**
+1. **Creación y mantenimiento de `CHANGELOG.md`:**
    - `owner`: Maintainer
-   - `trigger`: Antes de promover `laya-fitted-heads-distribution` a `now`.
-   - Evidencia esperada: decisión entre versionar archivos ligeros (JSON/safetensors pequeños) dentro del repositorio, adjuntarlos como *release assets* con SHA-256 verificado, o generarlos localmente por repo con el pipeline *one-shot*.
-2. **Umbrales automáticos de aceptación del pipeline *one-shot* (precisión mínima y abstención máxima):**
+   - `trigger`: Al proponer `release-1-1-and-tag-publish` tras archivar `unchained-doctor`.
+   - Evidencia esperada: validación en CI de que `CHANGELOG.md` (*Keep a Changelog*) contiene la entrada correspondiente al tag `v*` y coincide con `package.json#version`.
+2. **Autenticación y compuertas para publicación automática por tags `v*`:**
    - `owner`: Maintainer
-   - `trigger`: Al completar la primera corrida *one-shot* de `laya-one-shot-calibration-kit` sobre *holdout* + specs archivadas.
-   - Evidencia esperada: criterios cuantitativos verificables por el agente (sin revisión humana) para aprobar o rechazar un *head* calibrado en `risk_triage`, `soft_guidelines` y `loop2_evals`.
-3. **Creación y mantenimiento de `CHANGELOG.md`:**
-   - `owner`: Maintainer
-   - `trigger`: Antes de `1.1.0` o al automatizar publicación por tags `v*`.
+   - `trigger`: Antes de aprobar `/spec-apply` en `release-1-1-and-tag-publish`.
+   - Evidencia esperada: verificación de npm Trusted Publishing (OIDC con `id-token: write` y `--provenance`) configurado en `@codekova/unchained` junto con gates completos en `ubuntu-latest` y rechazo *fail-closed* ante mismatch de tag.
 
 ## Future Possibilities
 
@@ -49,7 +37,6 @@
 - **Paridad E2E en harnesses adicionales:** llevar Claude Code, Cursor, Codex y GitHub Copilot de *best-effort* a verificación E2E Tier-1.
 - **Exposición pública y benchmarking desatendido de `live-llm-eval-runner`:** definir proveedor por defecto, presupuesto por ejecución y eventual comando `unchained eval` cuando el equipo requiera benchmarking continuo entre releases.
 - **Parsers AST nativos para lenguajes no-TS/JS:** ampliar `tamper-check` e `impact` con análisis AST para Python, Go u otros ecosistemas en `1.1+`.
-- **Publicación automática por tags (`v*`) y `unchained doctor`:** automatizar `npm publish` en CI y añadir un comando dedicado de diagnóstico post-init.
 
 ## Completed
 
@@ -66,3 +53,5 @@
 - [x] laya-risk-triage-assistant (archived 2026-12-14)
 - [x] laya-one-shot-calibration-kit (archived 2026-12-14)
 - [x] laya-fitted-heads-distribution (archived 2026-12-14)
+- [x] unchained-doctor (archived 2026-12-14)
+- [x] unchained-doctor (archived 2026-12-15)

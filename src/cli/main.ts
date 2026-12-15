@@ -52,6 +52,7 @@ import {
   isInteractiveTerminal,
   runInitPrompts,
 } from './init-prompt.js';
+import { handleDoctor } from './commands/doctor.js';
 import {
   evaluateRiskTriage,
   formatRiskTriageText,
@@ -669,6 +670,7 @@ function printHelp(): void {
     '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
     '  unchained laya <setup|start|stop|status|doctor> [--venv <path>] [--model <name>] [--laya-version <ver>] [--skip-model-download] [--force] [--daemon] [--port <port>] [--format text|json]',
     '  unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]',
+    '  unchained doctor [--format text|json] [--strict]',
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
@@ -1877,6 +1879,9 @@ export async function runCli(argv: string[]): Promise<number> {
   if (command === '--version' || command === '-v') {
     process.stdout.write(`${UNCHAINED_VERSION}\n`);
     return 0;
+  }
+  if (command === 'doctor') {
+    return await handleDoctor(argv.slice(1));
   }
 
   const parsed = parseFlags(argv.slice(1));

@@ -1,0 +1,105 @@
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      # The repository uses the SHA-256 object format. actions/checkout runs
+      # `git init` with the default SHA-1 format and then fails with
+      # "mismatched algorithms: client sha1; server sha256", so we check out
+      # manually with an explicit SHA-256 repository preserving tags.
+      - name: Checkout (SHA-256 repository, preserving tags)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git version
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\r\n')"
+          git init --object-format=sha256 .
+          git config core.autocrlf false
+          git config core.symlinks true
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="$AUTH" fetch --prune origin "+${GITHUB_REF}:${GITHUB_REF}"
+          git checkout --force --detach "$GITHUB_SHA"
+          git log -1 --format='%H %s'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Upgrade npm for OIDC Trusted Publishing (>= 11.5.1)
+        shell: bash
+        run: |
+          npm install -g npm@latest
+          NPM_VER="$(npm --version)"
+          echo "npm version: $NPM_VER"
+          node -e '
+            const ver = process.argv[1].trim().split("-")[0].split(".").map(Number);
+            const min = [11, 5, 1];
+            const ok = ver[0] > min[0] || (ver[0] === min[0] && (ver[1] > min[1] || (ver[1] === min[1] && ver[2] >= min[2])));
+            if (!ok) {
+              console.error(`npm >= 11.5.1 required for OIDC Trusted Publishing, got ${process.argv[1]}`);
+              process.exit(1);
+            }
+          ' "$NPM_VER"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify release metadata & resolve dist-tag
+        id: verify_release
+        shell: bash
+        run: |
+          RESULT="$(node scripts/verify-release.mjs --tag "$GITHUB_REF_NAME" --format json)"
+          printf '%s\n' "$RESULT"
+          DIST_TAG="$(node -e 'const r = JSON.parse(process.argv[1]); process.stdout.write(String(r.distTag));' "$RESULT")"
+          printf 'dist_tag=%s\n' "$DIST_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      - name: Architecture check
+        run: pnpm check:arch
+
+      - name: Smoke test (npm pack)
+        run: pnpm test:pack
+
+      - name: Lint living specs corpus (unchained)
+        run: node ./bin/unchained.js lint specs-workspace/specs --corpus
+
+      - name: Check invariants (unchained)
+        run: node ./bin/unchained.js check-invariants
+
+      - name: Tamper check (unchained)
+        run: node ./bin/unchained.js tamper-check --strict
+
+      - name: Publish to npm (OIDC Trusted Publishing)
+        shell: bash
+        env:
+          DIST_TAG: ${{ steps.verify_release.outputs.dist_tag }}
+        run: |
+          if [ "$DIST_TAG" = "next" ]; then
+            npm publish --provenance --ignore-scripts --tag next
+          else
+            npm publish --provenance --ignore-scripts
+          fi

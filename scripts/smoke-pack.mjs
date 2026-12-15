@@ -136,6 +136,7 @@ function main() {
     assert(packedPaths.includes('bin/unchained.js'), 'Tarball missing bin/unchained.js');
     assert(packedPaths.includes('LICENSE'), 'Tarball missing LICENSE');
     assert(packedPaths.includes('README.md'), 'Tarball missing README.md');
+    assert(packedPaths.includes('CHANGELOG.md'), 'Tarball missing CHANGELOG.md');
     assert(
       packedPaths.some((p) => p.startsWith('dist/')),
       'Tarball missing dist/ artifacts',
@@ -192,6 +193,10 @@ function main() {
     assert(
       fs.existsSync(path.join(installedPkgDir, 'scripts', 'laya-sidecar.ps1')),
       'Installed package missing scripts/laya-sidecar.ps1',
+    );
+    assert(
+      fs.existsSync(path.join(installedPkgDir, 'CHANGELOG.md')),
+      'Installed package missing CHANGELOG.md',
     );
     assert(
       !fs.existsSync(path.join(installedPkgDir, 'scripts', 'smoke-pack.mjs')),

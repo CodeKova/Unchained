@@ -1,6 +1,6 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-> **Estado:** `@codekova/unchained@1.0.0` publicado en npm (`https://www.npmjs.com/package/@codekova/unchained/v/1.0.0`); `1.0.1`, los 7 incrementos de integración opt-in de Laya (hasta `laya-fitted-heads-distribution`) y `unchained-doctor` archivados e integrados en `main` con Laya habilitado en `.unchained/project-profile.yaml`; 0 cambios activos, rumbo a `1.1.0`.
+> **Estado:** `@codekova/unchained@1.0.0` publicado en npm (`https://www.npmjs.com/package/@codekova/unchained/v/1.0.0`); `1.0.1`, los 7 incrementos de integración opt-in de Laya (hasta `laya-fitted-heads-distribution`), `unchained-doctor` y `release-1-1-and-tag-publish` archivados e integrados en `main` con Laya habilitado en `.unchained/project-profile.yaml`; 0 cambios activos, `1.1.0` lista para publicar vía tag `v1.1.0` tras registrar Trusted Publisher en npmjs.com.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
 >
 > **Principios no negociables (Laya):**
@@ -17,18 +17,16 @@
 
 ## Next Increment
 
-- **`release-1-1-and-tag-publish`** *(horizonte `next` — listo para `/spec-propose` tras archivar `unchained-doctor`)*: Preparación de la release `1.1.0` (con `unchained-doctor` y la suite Laya opt-in completa), creación y mantenimiento de `CHANGELOG.md` (*Keep a Changelog* desde `1.0.0`), y automatización de `npm publish` por tags `v*` con npm Trusted Publishing (OIDC + `--provenance`), gates completos en `ubuntu-latest` y soporte `--tag next` para pre-releases.
+- *(Pendiente de priorizar tras archivar `release-1-1-and-tag-publish`)*
 
 ### Open Questions
 
-1. **Creación y mantenimiento de `CHANGELOG.md`:**
+> Decisiones `1A–5A` cerradas en `/spec-interview` (workflow `publish.yml` sin Environment obligatorio, solo npm publish manteniendo `contents: read`, `CHANGELOG.md` en `package.json#files` y validado en `ci.yml`/`publish.yml`, `--ignore-scripts` en CI manteniendo `prepublishOnly`, y validador *fail-closed* con `--tag next` para pre-releases).
+
+1. **Registro de Trusted Publisher en npmjs.com:**
    - `owner`: Maintainer
-   - `trigger`: Al proponer `release-1-1-and-tag-publish` tras archivar `unchained-doctor`.
-   - Evidencia esperada: validación en CI de que `CHANGELOG.md` (*Keep a Changelog*) contiene la entrada correspondiente al tag `v*` y coincide con `package.json#version`.
-2. **Autenticación y compuertas para publicación automática por tags `v*`:**
-   - `owner`: Maintainer
-   - `trigger`: Antes de aprobar `/spec-apply` en `release-1-1-and-tag-publish`.
-   - Evidencia esperada: verificación de npm Trusted Publishing (OIDC con `id-token: write` y `--provenance`) configurado en `@codekova/unchained` junto con gates completos en `ubuntu-latest` y rechazo *fail-closed* ante mismatch de tag.
+   - `trigger`: Antes de hacer `git push` del primer tag `v1.1.0` tras archivar `release-1-1-and-tag-publish`.
+   - Evidencia esperada: `.github/workflows/publish.yml` configurado como Trusted Publisher para `@codekova/unchained` en npmjs.com.
 
 ## Future Possibilities
 
@@ -53,5 +51,5 @@
 - [x] laya-risk-triage-assistant (archived 2026-12-14)
 - [x] laya-one-shot-calibration-kit (archived 2026-12-14)
 - [x] laya-fitted-heads-distribution (archived 2026-12-14)
-- [x] unchained-doctor (archived 2026-12-14)
 - [x] unchained-doctor (archived 2026-12-15)
+- [x] release-1-1-and-tag-publish (archived 2026-12-15)

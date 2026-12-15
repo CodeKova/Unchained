@@ -337,6 +337,7 @@ Ejecutar en sesiones limpias al modificar *skills*, *prompts* o modelos:
 Mide resultados operativos — nunca líneas de Markdown ni LOC generadas:
 - Lead time, tiempo humano de revisión de PR, tasa de retrabajo post-merge (`<10%`), estabilidad DORA CFR/MTTR, % archivado el mismo día (`>=90%`), % reconciliación de hotfix `<24h` (`100%`), tasa de pasos BDD duplicados (`0%`).
 - El primer día hábil de cada mes, poda guías sin uso en `.unchained/project-guidelines.md`, promueve hallazgos blandos recurrentes a `invariants.yaml`, poda pasos sin uso (`unchained steps --unused --format json`), verifica `AGENTS.md <150` líneas y cierra `Open Questions` obsoletas.
+- **Lanzamientos y Publicación:** Las notas de versión se mantienen en [`CHANGELOG.md`](../../CHANGELOG.md) (*Keep a Changelog*, desde `1.0.0`) y se validan de forma determinista con `node scripts/verify-release.mjs`. Al hacer *push* de un tag `v*` se ejecuta [`.github/workflows/publish.yml`](../../.github/workflows/publish.yml) con OIDC `--provenance` (`latest` para versiones estables y `--tag next` para *pre-releases*).
 
 ---
 

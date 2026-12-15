@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { parseNpmPackJson } from '../scripts/smoke-pack.mjs';
 import { readPackageVersion } from '../src/core/index.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
@@ -433,5 +434,55 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     expect(allRuns).toContain('lint specs-workspace/specs --corpus');
     expect(allRuns).toContain('check-invariants');
     expect(allRuns).toContain('tamper-check --strict');
+  });
+
+  it('parses legacy array and npm 12+ keyed-object outputs in smoke-pack parseNpmPackJson', () => {
+    const legacyStdout = [
+      '> @codekova/unchained@1.1.0 prepack',
+      '> npm run build',
+      '',
+      JSON.stringify([
+        {
+          id: '@codekova/unchained@1.1.0',
+          name: '@codekova/unchained',
+          version: '1.1.0',
+          filename: 'codekova-unchained-1.1.0.tgz',
+          files: [{ path: 'bin/unchained.js' }, { path: 'CHANGELOG.md' }],
+        },
+      ]),
+    ].join('\n');
+
+    const legacyEntries = parseNpmPackJson(legacyStdout);
+    expect(legacyEntries).toHaveLength(1);
+    expect(legacyEntries[0]?.filename).toBe('codekova-unchained-1.1.0.tgz');
+    expect(legacyEntries[0]?.files.map((f) => f.path)).toEqual(['bin/unchained.js', 'CHANGELOG.md']);
+
+    const npm12Payload = JSON.stringify(
+      {
+        '@codekova/unchained': {
+          id: '@codekova/unchained@1.1.0',
+          name: '@codekova/unchained',
+          version: '1.1.0',
+          filename: 'codekova-unchained-1.1.0.tgz',
+          files: [{ path: 'CHANGELOG.md' }, { path: 'bin/unchained.js' }],
+        },
+      },
+      null,
+      2,
+    );
+
+    const npm12Direct = parseNpmPackJson(npm12Payload);
+    expect(npm12Direct).toHaveLength(1);
+    expect(npm12Direct[0]?.filename).toBe('codekova-unchained-1.1.0.tgz');
+    expect(npm12Direct[0]?.files.map((f) => f.path)).toEqual(['CHANGELOG.md', 'bin/unchained.js']);
+
+    const npm12WithPrepack = ['> @codekova/unchained@1.1.0 prepack', '> npm run build', npm12Payload].join('\n');
+    const npm12Prefixed = parseNpmPackJson(npm12WithPrepack);
+    expect(npm12Prefixed).toHaveLength(1);
+    expect(npm12Prefixed[0]?.version).toBe('1.1.0');
+
+    expect(() => parseNpmPackJson('not valid json output')).toThrow(
+      /Unable to parse JSON output from npm pack --json/,
+    );
   });
 });

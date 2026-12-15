@@ -66,27 +66,50 @@ function runInstalledBin(sandboxDir, args) {
   return runCommand(binPath, args, sandboxDir, isWin);
 }
 
-function parseNpmPackJson(stdout) {
-  const trimmed = stdout.trim();
-  const candidates = [];
-  if (trimmed.startsWith('[')) {
-    candidates.push(0);
+function normalizeNpmPackEntries(parsed) {
+  if (Array.isArray(parsed)) {
+    const entries = parsed.filter(
+      (entry) => entry !== null && typeof entry === 'object' && Array.isArray(entry.files),
+    );
+    return entries.length > 0 ? entries : null;
   }
-  let idx = trimmed.lastIndexOf('\n[');
-  while (idx !== -1) {
-    candidates.push(idx + 1);
-    idx = trimmed.lastIndexOf('\n[', idx - 1);
+  if (parsed !== null && typeof parsed === 'object') {
+    if (Array.isArray(parsed.files)) {
+      return [parsed];
+    }
+    const entries = Object.values(parsed).filter(
+      (entry) => entry !== null && typeof entry === 'object' && Array.isArray(entry.files),
+    );
+    return entries.length > 0 ? entries : null;
+  }
+  return null;
+}
+
+export function parseNpmPackJson(stdout) {
+  const trimmed = stdout.trim();
+  const candidates = new Set();
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    candidates.add(0);
+  }
+  for (const token of ['\n[', '\n{']) {
+    let idx = trimmed.lastIndexOf(token);
+    while (idx !== -1) {
+      candidates.add(idx + 1);
+      idx = trimmed.lastIndexOf(token, idx - 1);
+    }
   }
 
-  for (const start of candidates) {
+  const sortedCandidates = [...candidates].sort((a, b) => b - a);
+  for (const start of sortedCandidates) {
     const slice = trimmed.slice(start);
     try {
       const parsed = JSON.parse(slice);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      const entries = normalizeNpmPackEntries(parsed);
+      if (entries !== null) {
+        return entries;
       }
     } catch {
-      // Try earlier '[' candidate if this one was not valid JSON.
+      // Try earlier '[' or '{' candidate if this one was not valid JSON.
     }
   }
 
@@ -305,4 +328,10 @@ function main() {
   }
 }
 
-main();
+const IS_MAIN =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (IS_MAIN) {
+  main();
+}

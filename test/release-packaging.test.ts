@@ -242,6 +242,7 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       'skills/',
       'scripts/laya-sidecar.sh',
       'scripts/laya-sidecar.ps1',
+      'CHANGELOG.md',
     ]);
     expect(pkg.main).toBeUndefined();
     expect(pkg.exports).toBeUndefined();
@@ -274,9 +275,13 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     const checkoutStep = verify.steps.find((s) => s.name?.includes('Checkout'));
     const driftStep = verify.steps.find((s) => s.name?.includes('Drift check'));
     const packStep = verify.steps.find((s) => s.run === 'pnpm test:pack');
+    const verifyReleaseStep = verify.steps.find((s) =>
+      s.run?.includes('scripts/verify-release.mjs --format json'),
+    );
     expect(checkoutStep?.shell).toBe('bash');
     expect(driftStep?.shell).toBe('bash');
     expect(packStep).toBeDefined();
+    expect(verifyReleaseStep).toBeDefined();
 
     const readmeEn = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
     const readmeEs = fs.readFileSync(path.join(REPO_ROOT, 'docs', 'spanish', 'README.md'), 'utf8');
@@ -382,5 +387,51 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       }
     }
     expect(forbiddenMatches).toEqual([]);
+  });
+
+  // @sc-rel-10
+  it('configures tag-triggered publish workflow with SHA-256 checkout, OIDC provenance, and full gates', () => {
+    const publishRaw = fs.readFileSync(
+      path.join(REPO_ROOT, '.github', 'workflows', 'publish.yml'),
+      'utf8',
+    );
+    expect(publishRaw).not.toContain('NPM_TOKEN');
+    expect(publishRaw).not.toContain('base64 -w0');
+    expect(publishRaw).toContain("base64 | tr -d '\\r\\n'");
+    expect(publishRaw).toContain('git init --object-format=sha256');
+    expect(publishRaw).toContain('core.autocrlf false');
+    expect(publishRaw).toContain('core.symlinks true');
+    expect(publishRaw).not.toContain('--no-tags');
+    expect(publishRaw).toContain('npm install -g npm@latest');
+    expect(publishRaw).toContain('11.5.1');
+    expect(publishRaw).toContain('npm publish --provenance --ignore-scripts --tag next');
+    expect(publishRaw).toContain('npm publish --provenance --ignore-scripts');
+
+    const publishParsed = parseYaml(publishRaw) as {
+      on: { push?: { tags?: string[] } };
+      permissions: Record<string, string>;
+      jobs: {
+        publish: {
+          'runs-on': string;
+          steps: Array<{ name?: string; run?: string }>;
+        };
+      };
+    };
+    expect(publishParsed.on.push?.tags).toEqual(['v*']);
+    expect(publishParsed.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+    expect(publishParsed.jobs.publish['runs-on']).toBe('ubuntu-latest');
+
+    const allRuns = publishParsed.jobs.publish.steps
+      .map((s) => s.run ?? '')
+      .join('\n');
+    expect(allRuns).toContain('scripts/verify-release.mjs --tag');
+    expect(allRuns).toContain('pnpm build');
+    expect(allRuns).toContain('pnpm lint');
+    expect(allRuns).toContain('pnpm test');
+    expect(allRuns).toContain('pnpm check:arch');
+    expect(allRuns).toContain('pnpm test:pack');
+    expect(allRuns).toContain('lint specs-workspace/specs --corpus');
+    expect(allRuns).toContain('check-invariants');
+    expect(allRuns).toContain('tamper-check --strict');
   });
 });

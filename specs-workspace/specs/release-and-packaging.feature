@@ -44,3 +44,34 @@ Feature: Preparación de lanzamiento público 1.0.0 con empaquetado npm y matriz
       When se ejecuta la auditoría documental determinista del paquete
       Then "README.md" usa enlaces absolutos a "GitHub" sin bloques "Mermaid"
       And cada par de documentación activa conserva igual cantidad de secciones principales sin banderas inexistentes
+
+  Rule: La publicación automática por tags valida CHANGELOG, versión 1.1.0 y Trusted Publishing OIDC
+
+    @sc-rel-07
+    Scenario: Validación de CHANGELOG desde 1.0.0, versión 1.1.0 y empaquetado npm
+      Given un archivo "CHANGELOG.md" en formato Keep a Changelog desde "1.0.0" hasta "1.1.0"
+      And el manifiesto "package.json" con versión "1.1.0" e inclusión de "CHANGELOG.md"
+      When se valida la consistencia de lanzamiento junto con el tarball generado por "npm pack"
+      Then el comando retorna código de salida cero
+      And el paquete distribuible incluye "CHANGELOG.md" con sección no vacía para "1.1.0"
+
+    @sc-rel-08
+    Scenario: Enrutamiento automático de dist-tag según versión estable o pre-release
+      Given un tag candidato "v1.1.0" frente a un tag pre-release "v1.1.0-rc.1"
+      When el validador de lanzamiento resuelve el destino de distribución npm
+      Then la versión estable asigna dist-tag "latest"
+      And la versión pre-release asigna dist-tag "next"
+
+    @sc-rel-09
+    Scenario: Rechazo cerrado del validador ante tag inválido, desajuste o CHANGELOG vacío
+      Given un tag no SemVer, un desajuste con "package.json" o una sección de "CHANGELOG.md" vacía
+      When se ejecuta la verificación determinista de lanzamiento
+      Then la ejecución aborta con código de salida 1
+      And la salida diagnóstica reporta el motivo exacto del rechazo sin acceder a la red
+
+    @sc-rel-10
+    Scenario: Workflow de publicación por tags v* con checkout SHA-256 y OIDC provenance
+      Given el workflow ".github/workflows/publish.yml" activado por push de tags "v*"
+      When se audita su configuración de permisos, checkout, compuertas y publicación
+      Then ejecuta checkout SHA-256 en "ubuntu-latest" con permiso "id-token: write" y "npm" mínimo "11.5.1"
+      And corre las compuertas completas antes de publicar con "--provenance" e "--ignore-scripts"

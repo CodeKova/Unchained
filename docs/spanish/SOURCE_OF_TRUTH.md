@@ -144,10 +144,10 @@ Unchained/
 
 ## 4. Contratos Implementados (CLI, Linter y Esquemas Zod)
 
-### 4.1 Contrato CLI (`bin/unchained.js`) y Política de Congelación SemVer `1.0.x` (`CLI-first`)
+### 4.1 Contrato CLI (`bin/unchained.js`) y Política de Congelación SemVer `1.x` (`CLI-first`)
 Todos los 15 comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible con `git worktree`). Convención de códigos de salida: **`0`** = éxito, **`1`** = violación / fallo de compuerta / conflicto, **`2`** = error de configuración, esquema o invocación.
 
-**Política de congelación SemVer `1.0.x` (`CLI-first`):** Publicado en npm como `@codekova/unchained` (`1.0.x`, congelado desde `1.0.0`), la compatibilidad SemVer cubre **exclusivamente** la superficie CLI (`bin/unchained.js`, los 15 subcomandos, flags, códigos de salida `0`/`1`/`2` y contratos `--format json`) y los formatos en disco (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Los módulos internos en `src/core/` no exponen `"main"` ni `"exports"` programáticos JS bajo garantía SemVer en `1.0.x`.
+**Política de congelación SemVer `1.x` (`CLI-first`):** Publicado en npm como `@codekova/unchained` (`1.x`, congelado desde `1.0.0`, actualmente `1.1.0`), la compatibilidad SemVer cubre **exclusivamente** la superficie CLI (`bin/unchained.js`, los 15 subcomandos, flags, códigos de salida `0`/`1`/`2` y contratos `--format json`) y los formatos en disco (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Los módulos internos en `src/core/` no exponen `"main"` ni `"exports"` programáticos JS bajo garantía SemVer en `1.x`. Los lanzamientos se registran en `CHANGELOG.md` y se publican mediante tags `v*` (`.github/workflows/publish.yml` con OIDC `--provenance` y validación determinista vía `scripts/verify-release.mjs`).
 
 | Comando | Flags implementados | Propósito y módulo core |
 | :--- | :--- | :--- |

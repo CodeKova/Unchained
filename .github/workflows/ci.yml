@@ -64,6 +64,9 @@ jobs:
       - name: Smoke test (npm pack)
         run: pnpm test:pack
 
+      - name: Verify release metadata (CHANGELOG)
+        run: node scripts/verify-release.mjs --format json
+
       - name: Lint living specs corpus (unchained)
         run: node ./bin/unchained.js lint specs-workspace/specs --corpus
 

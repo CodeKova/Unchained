@@ -337,6 +337,7 @@ Run in clean sessions when changing skills, prompts, or models:
 Track operational outcomes — never lines of Markdown or generated LOC:
 - Lead time, Human PR review time, Post-merge rework rate (`<10%`), DORA CFR/MTTR, Same-day archive % (`>=90%`), `<24h` hotfix reconcile % (`100%`), Duplicate BDD step rate (`0%`).
 - On the first business day of each month, prune unused guidelines in `.unchained/project-guidelines.md`, promote recurring soft findings to `invariants.yaml`, prune unused steps (`unchained steps --unused --format json`), verify `AGENTS.md <150` lines, and close stale `Open Questions`.
+- **Releases & Publishing:** Release notes are maintained in [`CHANGELOG.md`](../CHANGELOG.md) (Keep a Changelog, from `1.0.0`) and validated deterministically with `node scripts/verify-release.mjs`. Pushing a `v*` tag triggers [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) with OIDC `--provenance` (`latest` for stable tags, `--tag next` for pre-releases).
 
 ---
 

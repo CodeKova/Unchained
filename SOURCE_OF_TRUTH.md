@@ -144,10 +144,10 @@ Unchained/
 
 ## 4. Implemented Contracts (CLI, Linter, and Zod Schemas)
 
-### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `1.0.x` Freeze Policy (`CLI-first`)
+### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `1.x` Freeze Policy (`CLI-first`)
 All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
 
-**SemVer `1.0.x` Freeze Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (`1.0.x`, frozen from `1.0.0`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 15 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer in `1.0.x`.
+**SemVer `1.x` Freeze Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (`1.x`, frozen from `1.0.0`, currently `1.1.0`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 15 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer in `1.x`. Releases are tracked in `CHANGELOG.md` and published via `v*` tags (`.github/workflows/publish.yml` with OIDC `--provenance` and deterministic validation via `scripts/verify-release.mjs`).
 
 | Command | Implemented Flags | Purpose and Core Module |
 | :--- | :--- | :--- |

@@ -228,4 +228,5 @@ Referencia completa de los 15 comandos y flags: [`docs/spanish/USER_GUIDE.md`](U
 - **[`docs/spanish/WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Auditoría empírica de 13 brechas, métricas y citas de investigación.
 - **[`docs/spanish/SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md)** — Arquitectura viva, principios Lean, contratos Zod/CLI estrictos y protocolo operativo.
 - **[`docs/spanish/EVALS_README.md`](EVALS_README.md)** — Protocolo de evaluación de Bucle Dual (CI determinista vs. agent evals bajo demanda) y métricas DORA/Lean.
+- **[`CHANGELOG.md`](../../CHANGELOG.md)** — Historial de lanzamientos (*Keep a Changelog*, desde `1.0.0`).
 - **[`LICENSE`](../../LICENSE)** — Licencia MIT.

@@ -47,6 +47,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       'skills/',
       'scripts/laya-sidecar.sh',
       'scripts/laya-sidecar.ps1',
+      'CHANGELOG.md',
     ]);
   });
 

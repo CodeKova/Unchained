@@ -228,4 +228,5 @@ Full 15-command reference and flags: [`docs/USER_GUIDE.md`](https://github.com/C
 - **[`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md)** — Empirical 13-gap audit, benchmark metrics, and research citations.
 - **[`SOURCE_OF_TRUTH.md`](https://github.com/CodeKova/Unchained/blob/main/SOURCE_OF_TRUTH.md)** — Living architecture, Lean principles, strict Zod/CLI contracts, and operational protocol.
 - **[`evals/README.md`](https://github.com/CodeKova/Unchained/blob/main/evals/README.md)** — Dual-loop evaluation protocol (deterministic CI vs. on-demand agent evals) and DORA/Lean metrics.
+- **[`CHANGELOG.md`](https://github.com/CodeKova/Unchained/blob/main/CHANGELOG.md)** — Release history (Keep a Changelog, from `1.0.0`).
 - **[`LICENSE`](https://github.com/CodeKova/Unchained/blob/main/LICENSE)** — MIT License.

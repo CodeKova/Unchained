@@ -65,15 +65,50 @@ export const DeltaOperationSchema = z.discriminatedUnion('op', [
   RemoveOperationSchema,
 ]);
 
-export const DeltaTargetSchema = z.object({
-  file: z.string().min(1, 'target.file must be a non-empty path'),
-  base_sha256: z.union([
-    z.string().regex(SHA256_HEX_RE, 'base_sha256 must be a 64-character hex SHA-256 digest'),
-    z.null(),
-  ]),
-  expected_scenario_delta: z.number().int('expected_scenario_delta must be an integer'),
-  operations: z.array(DeltaOperationSchema).min(1, 'target.operations must contain at least one operation'),
-});
+const GHERKIN_LINE_PREFIX_RE =
+  /^(?:feature:|rule:|scenario:|scenario outline:|scenario template:|background:|examples:|given\s|when\s|then\s|and\s|but\s|caracter[ií]stica:|regla:|escenario:|esquema del escenario:|antecedentes:|ejemplos:|dado\s|dada\s|cuando\s|entonces\s|y\s|pero\s)/i;
+
+/**
+ * Conservatively detects whether an operation `content` string looks like a
+ * literal `.feature` file path rather than embedded Gherkin text.
+ */
+export function isLikelyFeaturePath(content: string): boolean {
+  const trimmed = content.trim();
+  if (trimmed.length === 0 || trimmed.includes('\r') || trimmed.includes('\n')) {
+    return false;
+  }
+  if (trimmed.startsWith('@') || trimmed.startsWith('#')) {
+    return false;
+  }
+  if (GHERKIN_LINE_PREFIX_RE.test(trimmed)) {
+    return false;
+  }
+  return !/\s/.test(trimmed) && /\.feature$/i.test(trimmed);
+}
+
+export const DeltaTargetSchema = z
+  .object({
+    file: z.string().min(1, 'target.file must be a non-empty path'),
+    base_sha256: z.union([
+      z.string().regex(SHA256_HEX_RE, 'base_sha256 must be a 64-character hex SHA-256 digest'),
+      z.null(),
+    ]),
+    expected_scenario_delta: z.number().int('expected_scenario_delta must be an integer'),
+    operations: z
+      .array(DeltaOperationSchema)
+      .min(1, 'target.operations must contain at least one operation'),
+  })
+  .superRefine((target, ctx) => {
+    target.operations.forEach((op, opIdx) => {
+      if ((op.op === 'add' || op.op === 'modify') && isLikelyFeaturePath(op.content)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['operations', opIdx, 'content'],
+          message: `Target "${target.file}" operation[${String(opIdx)}] (${op.op}) has a .feature file path ("${op.content.trim()}") in "content". targets[].operations[].content must contain embedded literal Gherkin (using a multiline \`content: |\` block), never a .feature file path.`,
+        });
+      }
+    });
+  });
 
 export const DeltaManifestSchema = z.object({
   schema_version: z.literal('2.0'),

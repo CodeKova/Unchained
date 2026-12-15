@@ -34,6 +34,14 @@ Feature: Fundación opt-in de integración local con Laya
       Then la validación estricta del perfil finaliza sin errores
       And la configuración resuelta fija "enabled" en falso con endpoint loopback "http://127.0.0.1:8000"
 
+    @sc-laya-43
+    Scenario: Mensaje portable de siguiente paso y defaults calibrados explícitos al habilitar Laya en init
+      Given un directorio temporal limpio sin configuración previa de "unchained"
+      When el desarrollador ejecuta "unchained init --agent antigravity --script ps --laya"
+      Then el comando retorna código de salida cero
+      And la salida sugiere "unchained laya setup" omitiendo rutas locales "./scripts/laya-sidecar"
+      And ".unchained/project-profile.yaml" registra "use_calibrated_defaults" en verdadero
+
   Rule: El cliente HTTP local degrada limpiamente respetando abstención y frontera arquitectónica
 
     @sc-laya-05

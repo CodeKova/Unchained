@@ -505,6 +505,7 @@ laya:
   min_confidence: ${String(DEFAULT_LAYA_MIN_CONFIDENCE)}
   timeout_ms: ${String(DEFAULT_LAYA_TIMEOUT_MS)}
   venv_path: "${DEFAULT_LAYA_VENV_PATH}"
+  use_calibrated_defaults: true
   features:
     loop2_evals: ${String(layaConfig.features.loop2_evals)}
     soft_guidelines: ${String(layaConfig.features.soft_guidelines)}
@@ -689,6 +690,9 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
       }
       if (!profileDoc.hasIn(['laya', 'venv_path'])) {
         profileDoc.setIn(['laya', 'venv_path'], DEFAULT_LAYA_VENV_PATH);
+      }
+      if (!profileDoc.hasIn(['laya', 'use_calibrated_defaults'])) {
+        profileDoc.setIn(['laya', 'use_calibrated_defaults'], true);
       }
       if (options.laya.features !== undefined || !profileDoc.hasIn(['laya', 'features'])) {
         profileDoc.setIn(['laya', 'features', 'loop2_evals'], requestedLayaFeatures.loop2_evals);

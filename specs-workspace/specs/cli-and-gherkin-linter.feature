@@ -133,6 +133,13 @@ Feature: CLI base con linter Gherkin en capas
       Then la ejecución aborta con código de salida 2
       And el directorio ".unchained" no llega a crearse en disco
 
+    @sc-cli-02
+    Scenario: Exposición del resumen de configuración Laya en unchained status
+      Given un perfil ".unchained/project-profile.yaml" válido con Laya habilitado en modo "laya-multilingual"
+      When el desarrollador consulta el estado con "unchained status --format json"
+      Then el comando retorna código de salida cero
+      And el JSON expone el objeto "laya" con estado habilitado, modelo junto al endpoint configurado
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

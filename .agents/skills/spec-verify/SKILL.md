@@ -58,7 +58,7 @@ Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that
      1. `unchained archive <change-id> --dry-run`
      2. If `--dry-run` detects a `git merge-tree` conflict or *span conflict*, **abort without mutating `specs-workspace/specs/`** and fall back to manual handoff `/spec-archive <change-id>`.
      3. If the preview is clean, run `unchained archive <change-id>` and validate the corpus with `unchained lint specs-workspace/specs --corpus`.
-     4. Execute repository terminal actions (commit/merge to `main`, `pnpm build`, and `unchained sync --update-lock`) if all gates are green.
+     4. Execute repository terminal actions (commit/merge to `main`, the repository's native build/verification command if applicable — e.g., `cargo test`, `pytest`, or the configured project build script — and `unchained sync --update-lock`) if all gates are green.
 5. **Tier >= 3 (manual):**
    - Never auto-archive **Tier 3 or higher** changes; after `unchained unlock`, hand off manually to `/spec-archive <change-id>`.
 

@@ -805,12 +805,8 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
     );
     if (result.laya.enabled) {
       process.stdout.write(`Laya: enabled (${result.laya.model} @ ${result.laya.endpoint})\n`);
-      const sidecarScript =
-        result.scriptType === 'ps'
-          ? './scripts/laya-sidecar.ps1 setup'
-          : './scripts/laya-sidecar.sh setup';
       process.stdout.write(
-        `Laya setup (manual/offline): run \`unchained laya setup\` or \`${sidecarScript}\` when ready. Unchained operates fully without the sidecar.\n`,
+        'Laya setup (manual/offline): run `unchained laya setup` (or complete guided setup with `/spec-init`) when ready. Unchained operates fully without the sidecar.\n',
       );
     } else {
       process.stdout.write('Laya: disabled\n');
@@ -982,6 +978,8 @@ function handleStatus(format: 'text' | 'json'): number {
       .filter((e) => e.isDirectory() && e.name !== 'archive').length;
   }
 
+  const resolvedLaya = resolveLayaConfig(profile);
+
   const status = {
     version: UNCHAINED_VERSION,
     root: info.root,
@@ -992,6 +990,11 @@ function handleStatus(format: 'text' | 'json'): number {
     agents: profile.project?.agents ?? null,
     scriptType: profile.project?.script_type ?? null,
     userLanguage: profile.project?.user_language ?? null,
+    laya: {
+      enabled: resolvedLaya.enabled,
+      model: resolvedLaya.model,
+      endpoint: resolvedLaya.endpoint,
+    },
     specsDir,
     featureFileCount,
     activeChangesCount,
@@ -1007,6 +1010,9 @@ function handleStatus(format: 'text' | 'json'): number {
     if (status.userLanguage !== null) {
       process.stdout.write(`userLanguage: ${status.userLanguage}\n`);
     }
+    process.stdout.write(
+      `laya: ${status.laya.enabled ? `enabled (${status.laya.model} @ ${status.laya.endpoint})` : 'disabled'}\n`,
+    );
     process.stdout.write(`features: ${String(status.featureFileCount)}\n`);
     process.stdout.write(`activeChanges: ${String(status.activeChangesCount)}\n`);
   }
@@ -1892,6 +1898,8 @@ export async function runCli(argv: string[]): Promise<number> {
 
   try {
     switch (command) {
+      case 'doctor':
+        return await handleDoctor(argv.slice(1));
       case 'init':
         return await handleInit(parsed);
       case 'lint':

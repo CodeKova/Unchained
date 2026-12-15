@@ -10,7 +10,7 @@
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "f3674a4136bc87b6c5c4ba5e428aea169aecc89d51326486f8192f31ce2a2559",
+      "sha256": "5a523aea5096028fe23fba874ffe893582213b7753d14bb3e18d5db7f0e9e4b3",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-explore": {
@@ -22,7 +22,7 @@
       "source": "skills/spec-hotfix/SKILL.md"
     },
     "spec-init": {
-      "sha256": "65906218b02372ee907cd850ff9babc34a5becf31a81e5abb16a0c683b1e5983",
+      "sha256": "f45f9430c9473560875ae7dfc1c162c0f46d1e0a60157fc5bb7984ca136bd866",
       "source": "skills/spec-init/SKILL.md"
     },
     "spec-interview": {
@@ -34,7 +34,7 @@
       "source": "skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "2748d946b0364aed4a5fdef4f3f721074244b24dfa22541d8cda07a7c3db2cd6",
+      "sha256": "cfdaddf83875f74de5f3db0cd7048d5287a6ace53dde3195ff80ead08cbce31f",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {
@@ -46,7 +46,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "8ecb61dc24fd696d0f0e8fe8d5166621be123c9f4863a0f0cbe397826fabe276",
+      "sha256": "adafcefd891a138cc245fb36579bc3503b6d087280c479be80ea67aa74223ede",
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {

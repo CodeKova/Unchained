@@ -16,6 +16,19 @@ Feature: Empalme quirúrgico por spans con detección de deriva
       When se ejecuta "unchained archive" sobre ese cambio
       Then el proceso aborta con código de salida uno sin alterar la especificación viva
 
+    @sc-merge-03
+    Scenario: Rechazo accionable cuando delta.yaml declara una ruta de archivo en content
+      Given un manifiesto "delta.yaml" con una ruta ".feature" en "content"
+      When el desarrollador ejecuta "unchained archive --dry-run" sobre ese delta
+      Then la validación aborta con código de salida 2
+      And el diagnóstico indica que "content" requiere Gherkin literal embebido con bloque multilínea
+
+    @sc-merge-04
+    Scenario: Aceptación sin falsos positivos en bloques parciales add o modify con tags y comentarios
+      Given un manifiesto "delta.yaml" con operaciones parciales que usan etiquetas "@sc-" con comentarios "#"
+      When se valida el manifiesto contra el esquema estricto de delta
+      Then la validación aprueba el contenido Gherkin parcial sin confundirlo con una ruta de archivo
+
   Rule: La detección de deriva controla la ventana de gracia de Carril 0
 
     @sc-drift-01

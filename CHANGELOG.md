@@ -5,6 +5,20 @@ All notable changes to `@codekova/unchained` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-15
+
+### Added
+
+- Exposed `laya` summary (`enabled`, `model`, `endpoint`) in `unchained status --format json` and text output.
+- Exported `isLikelyFeaturePath` from `src/core/delta.ts` with conservative `.feature` path detection in `validateDeltaManifest` and enriched `span-merge` diagnostics requiring embedded `content: |`.
+
+### Changed
+
+- Updated `unchained init --laya` to write `use_calibrated_defaults: true` in `.unchained/project-profile.yaml` and emit portable `unchained laya setup` guidance without `./scripts/laya-sidecar.*`.
+- Updated bundled `spec-init` skill with guided Laya setup, calibration verification, daemon startup, `unchained laya doctor` checks, and clean degradation without Python/GPU.
+- Updated bundled `spec-propose` skill to require literal multiline `content: |` in `delta.yaml` and `unchained archive <change-id> --dry-run` pre-validation.
+- Updated bundled `spec-verify` and `spec-archive` skills for multi-language neutrality (replacing hardcoded `pnpm build` with native repository build/verification commands) and BDD runner alignment toward `specs-workspace/specs/`.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

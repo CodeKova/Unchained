@@ -31,7 +31,8 @@ Classify the change before writing any artifact (`spec-propose` governs **Tiers 
     - `proposal.md` (`<500` words, mandatory sections: `Why`, `What Changes`, `Non-goals`, `Falsified by`, `Open Questions` with owner + trigger).
     - Declarative acceptance scenarios.
     - `tasks.md` with executable `Verify:` commands per task and a `Must-Be-True` section.
-    - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`).
+    - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`), where `targets[].operations[].content` **must** contain embedded literal Gherkin using a multiline block (`content: |`) and **never** a `.feature` file path.
+    - Validate with `unchained archive <change-id> --dry-run` before closing `/spec-propose`.
 - **Tier 3 — Critical / Business (full hybrid flow: complex business logic, multi-module, regulated, or involving Product/QA):**
   1. **Prior grilling:** Run `spec-interview` if high-impact unknowns exist.
   2. **Example Mapping:** Break down business rules, concrete examples, edge/negative cases, and open questions before writing Gherkin.
@@ -41,8 +42,11 @@ Classify the change before writing any artifact (`spec-propose` governs **Tiers 
      - `design.md` (technical decisions, contracts, and trade-offs).
      - Executable, declarative `.feature` specifications.
      - `tasks.md` with executable `Verify:` commands on every task and a `Must-Be-True` section.
-     - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`).
-  5. **Gherkin validation:** Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain.
+     - `delta.yaml` v2 (`schema_version: "2.0"`, `change_id`, `horizon`, `must_be_true`, `impact_map`, `targets[]`), where `targets[].operations[].content` **must** contain embedded literal Gherkin using a multiline block (`content: |`) and **never** a `.feature` file path.
+  5. **Gherkin and Delta Pre-Validation:**
+     - Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain.
+     - Run `unchained archive <change-id> --dry-run` before closing `/spec-propose` to verify `delta.yaml` schema and span-merge readiness.
+     - Ensure any project BDD harness/runner (e.g., `tests/bdd.rs` in Rust with `cucumber-rs`) aligns with `specs-workspace/specs/` when new living specs are archived.
 - **Tier 4 — High Risk / Architectural or Regulatory:**
   - Applies all Tier 3 artifacts and gates plus explicit human review of `design.md`, invariants, and contracts before approving `/spec-apply`, and requires manual `/spec-archive <change-id>` after verification (no auto-archive).
 

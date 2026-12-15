@@ -112,6 +112,27 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then la salida mantiene "phase" en "idle" sin romper el esquema vigente
       And recomienda "next_skill" como "/spec-reconcile" con el comando "unchained drift --format json"
 
+    @sc-init-13
+    Scenario: Provisión, calibración y arranque asistido de Laya en spec-init con degradación limpia
+      Given un repositorio inicializado con "laya.enabled" activo en su perfil
+      When se audita el contrato operativo de la skill "spec-init"
+      Then la skill instruye verificar "unchained laya status" antes de aprovisionar con "unchained laya setup"
+      And exige comprobar calibración activa junto al arranque del sidecar validando "unchained laya doctor"
+
+    @sc-wf-11
+    Scenario: Contrato explícito de content multilínea y pre-validación dry-run en spec-propose
+      Given la skill "spec-propose" compilada en ".agents/skills/"
+      When se inspeccionan los requisitos de generación de "delta.yaml"
+      Then la skill exige contenido Gherkin literal embebido en "content" prohibiendo rutas de archivo
+      And obliga a validar "unchained archive --dry-run" antes de emitir el handoff de cierre
+
+    @sc-wf-12
+    Scenario: Neutralidad multi-lenguaje y alineación del runner BDD hacia specs-workspace en skills
+      Given las skills "spec-init", "spec-propose", "spec-verify" junto con "spec-archive"
+      When se auditan sus comandos terminales junto a sus guías de pruebas BDD
+      Then las skills evitan exigir "pnpm build" usando el comando nativo del repositorio
+      And guían a apuntar el arnés BDD del proyecto hacia "specs-workspace/specs/" tras archivar
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

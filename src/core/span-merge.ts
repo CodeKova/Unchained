@@ -1,5 +1,5 @@
 import type { DeltaOperation, DeltaTarget } from './delta.js';
-import { computeSha256 } from './delta.js';
+import { computeSha256, isLikelyFeaturePath } from './delta.js';
 import { parseFeatureContent } from './parser.js';
 import type { ClassifiedCommentBlock, NodeSpan, ParsedFeatureFile } from './parser.js';
 
@@ -135,6 +135,19 @@ function resolveAnchorSpans(
   });
 }
 
+function formatSuspectedFeaturePathHint(operations: readonly DeltaOperation[]): string {
+  const suspectedPaths = operations
+    .filter(
+      (op): op is Extract<DeltaOperation, { op: 'add' | 'modify' }> =>
+        (op.op === 'add' || op.op === 'modify') && isLikelyFeaturePath(op.content),
+    )
+    .map((op) => op.content.trim());
+  if (suspectedPaths.length === 0) {
+    return '';
+  }
+  return ` Detected .feature file path(s) (${suspectedPaths.join(', ')}) in operations[].content: targets[].operations[].content requires embedded literal Gherkin (multiline \`content: |\`), never a .feature file path.`;
+}
+
 function handleNewFileTarget(
   target: DeltaTarget,
   existingContent: string | null,
@@ -172,6 +185,9 @@ function handleNewFileTarget(
   const mergedContent = rawContent.endsWith('\n') ? rawContent : `${rawContent}\n`;
   const parsedAfter = parseFeatureContent(mergedContent, filePath);
   if (parsedAfter.parseErrors.length > 0) {
+    const pathHint = isLikelyFeaturePath(rawContent)
+      ? ` Detected a .feature file path ("${rawContent.trim()}") in operations[0].content: targets[].operations[].content requires embedded literal Gherkin (multiline \`content: |\`), never a .feature file path.`
+      : '';
     return {
       ok: false,
       file: target.file,
@@ -179,7 +195,7 @@ function handleNewFileTarget(
         {
           code: 'parse-error',
           file: target.file,
-          message: `New feature file "${target.file}" failed Gherkin parsing: ${parsedAfter.parseErrors.map((e) => `L${String(e.line)}: ${e.message}`).join('; ')}`,
+          message: `New feature file "${target.file}" failed Gherkin parsing: ${parsedAfter.parseErrors.map((e) => `L${String(e.line)}: ${e.message}`).join('; ')}.${pathHint}`,
         },
       ],
     };
@@ -426,6 +442,7 @@ export function applyTargetSpanMerge(
   const parsedAfter = parseFeatureContent(mergedContent, filePath);
 
   if (parsedAfter.parseErrors.length > 0) {
+    const pathHint = formatSuspectedFeaturePathHint(target.operations);
     return {
       ok: false,
       file: target.file,
@@ -433,7 +450,7 @@ export function applyTargetSpanMerge(
         {
           code: 'parse-error',
           file: target.file,
-          message: `Merged content for "${target.file}" failed Gherkin parsing: ${parsedAfter.parseErrors.map((e) => `L${String(e.line)}: ${e.message}`).join('; ')}`,
+          message: `Merged content for "${target.file}" failed Gherkin parsing: ${parsedAfter.parseErrors.map((e) => `L${String(e.line)}: ${e.message}`).join('; ')}.${pathHint}`,
         },
       ],
     };
@@ -442,6 +459,7 @@ export function applyTargetSpanMerge(
   const afterScenarioCount = countScenarios(parsedAfter);
   const expectedAfter = beforeScenarioCount + target.expected_scenario_delta;
   if (afterScenarioCount !== expectedAfter) {
+    const pathHint = formatSuspectedFeaturePathHint(target.operations);
     return {
       ok: false,
       file: target.file,
@@ -449,7 +467,7 @@ export function applyTargetSpanMerge(
         {
           code: 'scenario-count-mismatch',
           file: target.file,
-          message: `Scenario count mismatch for "${target.file}": expected ${String(expectedAfter)} (${String(beforeScenarioCount)} + ${String(target.expected_scenario_delta)}), got ${String(afterScenarioCount)}`,
+          message: `Scenario count mismatch for "${target.file}": expected ${String(expectedAfter)} (${String(beforeScenarioCount)} + ${String(target.expected_scenario_delta)}), got ${String(afterScenarioCount)}.${pathHint}`,
           details: {
             before: beforeScenarioCount,
             expectedDelta: target.expected_scenario_delta,

@@ -127,6 +127,7 @@ export {
   DeltaTargetSchema,
   DeltaValidationError,
   ImpactMapEntrySchema,
+  isLikelyFeaturePath,
   loadDeltaFile,
   ModifyOperationSchema,
   ModifyRemoveAnchorSchema,

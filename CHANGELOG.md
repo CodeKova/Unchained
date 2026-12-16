@@ -5,6 +5,18 @@ All notable changes to `@codekova/unchained` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-16
+
+### Added
+
+- Added portable `unchained laya calibrate` CLI command (`--mode calibrate|finetune`, `--review-dataset`, `--dry-run`, `--format json`) packaged in the npm tarball (`scripts/laya-calibrate.mjs`, `scripts/laya-dataset-miner.mjs`, `scripts/laya-calibrate-worker.py`) with historical `.feature` mining from `specs-workspace/changes/archive/*/features/*.feature`.
+- Added bundled `spec-laya` workflow skill (`skills/spec-laya/SKILL.md`, 13th bundled skill / 12th operational skill) for idempotent Laya setup, corpus validation, `--review-dataset` calibration, and `ACCEPT` head promotion with clean degradation without Python/GPU.
+
+### Changed
+
+- Updated `AGENTS.md` with Laya sidecar commands and non-blocking architecture guardrails.
+- Updated bilingual documentation (`README.md`, `docs/USER_GUIDE.md`, `SOURCE_OF_TRUTH.md`, `WHY_UNCHAINED.md`, and `docs/spanish/` mirrors) plus `laya-adoption.md` with 1:1 H2 parity.
+
 ## [1.1.1] - 2026-12-15
 
 ### Added

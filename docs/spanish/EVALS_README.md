@@ -2,6 +2,16 @@
 
 # Dual-Loop Lean Evals (`evals/`)
 
+## 0. Introducción Conceptual: Bucle Dual y Calibración de *System 1*
+
+¿Por qué Unchained separa el **Bucle 1** del **Bucle 2**, y qué significa «calibrar» *System 1* (Laya)?
+
+- **Bucle 1 (CI determinista) vs. Bucle 2 (evaluaciones estocásticas de agentes):** Las pruebas tradicionales de software (`pnpm test`) son 100% deterministas: ante el mismo código, siempre pasan o fallan sin consumir tokens LLM. En cambio, evaluar si un agente de código sigue correctamente una *skill* (`/spec-propose`, `/spec-apply`, `/spec-verify`) es **estocástico**: un agente puede acertar 2 de cada 3 intentos (`pass@k`). Mezclar evaluaciones probabilísticas en la CI de PRs ralentizaría cada commit con falsos negativos; por eso Unchained deja el Bucle 1 en CI y ejecuta el Bucle 2 bajo demanda.
+- **Cómo funcionan la calibración, *fine-tuning* y abstención de *System 1* (Laya):** Laya es un modelo local compacto (~220M–300M parámetros) que actúa como clasificador rápido *System 1* (`15–50 ms` en CPU). Sin calibrar, la confianza cruda de un modelo genérico puede estar desajustada respecto al dominio de tu repositorio:
+  - **Calibración (`--mode calibrate`):** Ajusta un parámetro de escalado de temperatura y umbrales de abstención por tarea (`0.50–0.90`) sobre ejemplos apartados para que un «80% de confianza» corresponda realmente a ~80% de precisión.
+  - ***Fine-tuning* (`--mode finetune`):** Entrena cabezales ligeros específicos por tarea (*fitted heads*: `risk_triage`, `soft_guidelines`, `loop2_evals`) con el historial `.feature` y el dataset de revisión del repositorio, guardando *checkpoints* fuera de Git en `~/.unchained/laya-models/`.
+  - **Abstención (`ABSTAIN`):** Cuando la confianza calibrada de Laya queda por debajo de `min_confidence`, emite `ABSTAIN` en lugar de adivinar, derivando los casos ambiguos a reglas deterministas o a una revisión *System 2*.
+
 ## 1. Separación de Bucle Dual (Dual-Loop)
 
 `unchained` separa estrictamente dos bucles de evaluación para mantener CI rápido, determinista y de **0 tokens**:

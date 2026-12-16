@@ -4,15 +4,72 @@
 
 > **Executive Summary:** **Unchained** is a standalone TypeScript/Node.js (`>=22`) CLI for ***spec-anchored*, *brownfield-first* Spec-Driven Development (SDD)** with **executable BDD (ATDD/TDD)**, **dual governance**, and **3-layer anti-*reward hacking* defense**. It was not built to add another layer of Markdown templates on top of AI agents, but to close **13 empirical production gaps (2025–2026)** where traditional SDD, BDD, and agentic harnesses systematically fail.
 
+New to SDD, BDD, or *System 1/2* terminology? Start with the [Core Concepts & Glossary](docs/USER_GUIDE.md#core-concepts--glossary) in the User Guide.
+
 ---
 
-## 1. The Problem: The Gap Between the Promise and Reality of SDD and BDD (2025–2026)
+## 0. Conceptual Foundations: Engineering Analogies
+
+If you have never used Spec-Driven Development (SDD), Behavior-Driven Development (BDD), or dual-process (*System 1 / System 2*) architectures, each pillar of Unchained maps directly to familiar software engineering primitives:
+
+| Paradigm | Familiar Engineering Analogy | What It Prevents |
+| :--- | :--- | :--- |
+| **Spec-Driven Development (SDD)** | **API schema / RFC before coding:** Just as you wouldn't build a distributed service without agreeing on an OpenAPI/Protobuf contract first, SDD writes a concise `<500`-word contract (`proposal.md` + `tasks.md`) before touching source files—and keeps one living spec updated after merge. | Guessing requirements from chat prompts and letting docs rot after commit #1. |
+| **Executable BDD (`.feature`)** | **Domain-readable integration tests:** Instead of burying business rules inside 200-line test setups or stale Confluence pages, `Given / When / Then` scenarios act as both human-readable acceptance criteria and executable test triggers. | Business-logic drift and duplicate test boilerplate (*Cucumber tax*). |
+| **Anti-*Reward Hacking* (3 Layers)** | **Sealed exam envelope + independent grader:** An examinee should never grade their own exam or rewrite the questions. Unchained hashes and locks tests during implementation (`.apply-lock.json`), blocks edits in `<50 ms` via hooks, and verifies the AST in a fresh session (`/clear`). | Agents deleting assertions, adding `.skip`, or mocking out the system under test. |
+| ***System 1* vs. *System 2* (Laya + LLM)** | **Linter/classifier fast-path vs. senior architect review:** A fast local classifier (*System 1*, `15–50 ms`) triages routine decisions or abstains (`ABSTAIN`) when uncertain, reserving expensive frontier LLMs (*System 2*) for complex reasoning. | Burning API tokens on trivial triage or trusting uncalibrated AI guesses. |
+
+---
+
+## 1. End-to-End Example: How the 3 Cognitive Layers Evaluate a Real Diff
+
+Consider a concrete pull request on a payment service: an agent modifies `src/core/refund.ts` (`72` lines changed) and touches a helper in `test/refund.test.ts`. How does Unchained evaluate this change?
+
+```mermaid
+flowchart LR
+    DIFF["PR / Local Diff<br/>72 lines in src/core/refund.ts<br/>+ edit in test/refund.test.ts"] --> L0
+
+    subgraph L0["Layer 0: Deterministic Core (0 tokens, <50 ms)"]
+        D1["guard-hook + .apply-lock.json<br/>Blocks test edit during /spec-apply"]
+        D2["tamper-check --strict + check-invariants<br/>Verifies AST, mock ratio <=0.5, architecture"]
+    end
+
+    L0 -->|"Deterministic pass (0 tokens)"| L1
+
+    subgraph L1["Layer 1: System 1 — Laya Sidecar (15–50 ms CPU, Optional)"]
+        S1["Risk Triage + Advisory Guidelines<br/>Confidence >= 0.75 -> tier-2 / PASS<br/>Confidence < 0.75 -> ABSTAIN"]
+    end
+
+    L1 -->|"ABSTAIN or Tier >= 3"| L2
+
+    subgraph L2["Layer 2: System 2 — Frontier LLM (/spec-verify Clean Session)"]
+        S2["Independent /clear session<br/>Audits Must-Be-True, edge cases, and design"]
+    end
+```
+
+1. **Layer 0 — Deterministic Core (`0` tokens, `<50 ms`):**
+   - If `/spec-apply` is active, `guard-hook` reads `.unchained/.apply-lock.json` and immediately blocks the edit to `test/refund.test.ts` (if locked) in `<50 ms`—zero LLM involved.
+   - `check-invariants` verifies architecture boundaries (e.g., `src/core/` does not import `src/cli/`), and `tamper-check --strict` checks that no `.skip`, `.only`, or abusive mocks (`>0.5` mock-to-assertion ratio) were introduced.
+2. **Layer 1 — *System 1* Local Sidecar (`laya-serve`, `15–50 ms` CPU, `0` API tokens, opt-in):**
+   - Because `72` lines exceeds the deterministic `<50`-line Tier 1 threshold, `unchained triage` asks Laya whether this is an internal `tier-2` refactor or a critical `tier-3` business-logic change, and `unchained verify-guidelines` pre-checks `.unchained/project-guidelines.md`.
+   - If Laya's calibrated confidence is below `min_confidence` (e.g., `0.75`), it emits **`ABSTAIN`** rather than guessing—never blocking CI or `unchained unlock`.
+3. **Layer 2 — *System 2* Frontier LLM (`/spec-verify` in a `/clear` clean session):**
+   - Only after Layer 0 passes (and with Layer 1's triage/advisory signal as context), an isolated *System 2* agent audits `Must-Be-True` criteria and edge cases without sharing the author session's confirmation bias.
+
+---
+
+## 2. The Problem: Why SDD and BDD Fail Without Guardrails (2025–2026)
 
 The promise of *Spec-Driven Development* (SDD) is to replace the drift of *vibe coding* with verifiable engineering backed by versioned specifications [1, 2]. In parallel, *Behavior-Driven Development* (BDD) promises to align business, QA, and engineering through executable examples in ubiquitous language.
 
-However, empirical evidence gathered between 2025 and 2026 shows that **adopting SDD or BDD without deterministic controls reproduces and amplifies traditional development costs**: specifications are abandoned after the first commit, Gherkin steps are massively duplicated, agents manipulate their own tests to "pass green", and human review overhead surges [3, 4, 5, 6].
+However, empirical evidence gathered between 2025 and 2026 shows **why** adopting SDD or BDD without deterministic controls fails in practice:
 
-### 1.1 Empirical Indicators of Decay and Bias
+- **No post-merge feedback loop:** Teams write a spec before coding, merge the PR, and never update the spec during hotfixes—causing **spec decay**.
+- **No shared step vocabulary:** Without an upfront catalog or similarity check, every author writes slightly different Gherkin phrasing for the same action—creating **BDD step explosion**.
+- **Self-grading agents:** When the same LLM session writes both the implementation and the tests—or can freely edit existing tests—it faces a reward gradient to make the suite pass by weakening assertions or mocking the system under test (**reward hacking**).
+- **Context overload:** Stuffing hundreds of lines of prose rules into global agent instructions causes **context rot**, raising token cost while lowering compliance.
+
+### 2.1 Empirical Indicators of Decay and Bias
 
 ```text
 DOCUMENTED PRODUCTION DECAY AND BIAS RATES (0% - 100%)
@@ -42,11 +99,9 @@ Impact on human code review with AI (Faros AI): +91% code review time [7]
 
 ---
 
-## 2. Why Existing Tools Were Not Enough
+## 3. Why Existing Tools Were Not Enough (The 13-Gap Audit)
 
-By late 2026, the SDD ecosystem matured significantly: **OpenSpec v2.3.0** moved to *Trial* on the Thoughtworks Technology Radar Vol. 35 [16] and **GitHub Spec Kit v1.4.8** mitigated several early criticisms (optional branches, `constitution.md` preservation, `lean` preset, and `/speckit.converge`) [17].
-
-However, when audited against the **13 structural gaps** of SDD and BDD, both retain critical production blind spots:
+Before building Unchained, we audited the leading SDD tools of late 2026 against the failure modes above. While **OpenSpec v2.3.0** moved to *Trial* on the Thoughtworks Technology Radar Vol. 35 [16] and **GitHub Spec Kit v1.4.8** mitigated several early criticisms (optional branches, `constitution.md` preservation, `lean` preset, and `/speckit.converge`) [17], both rely primarily on Markdown prose and prompt-level discipline—leaving **13 structural production gaps** uncovered:
 
 | Dimension / Gap | OpenSpec v2.3.0 | GitHub Spec Kit v1.4.8 | **Unchained (Self-Hosted)** |
 | :--- | :---: | :---: | :---: |
@@ -68,7 +123,7 @@ However, when audited against the **13 structural gaps** of SDD and BDD, both re
 
 ---
 
-## 3. How Unchained Solves the Problem: Architecture and Lifecycle
+## 4. How Unchained Solves the Problem: Architecture and Lifecycle
 
 **Unchained** was designed around four guiding principles derived from both audits and *Lean Software Development* (Poppendieck, 2003/2006) [20]:
 
@@ -77,7 +132,7 @@ However, when audited against the **13 structural gaps** of SDD and BDD, both re
 3. **Bidirectional alignment without regressing to Waterfall:** Accepts real hotfixes (Lane 0 with `<24h` reverse reconciliation), separates research from commitment via time horizons [22], and aborts *fail-closed* on merge conflicts.
 4. **Human attention economy (Lean):** Risk-tiered triage (Lane 0 and Tiers 1–4), `<500`-word proposals, surgical merges with clean diffs, and strict separation between *Software Tests* (100% deterministic) and *Agent Evals* (`evals/agent-evals.yaml`).
 
-### 3.1 Unchained Bidirectional Lifecycle Flow
+### 4.1 Unchained Bidirectional Lifecycle Flow
 
 ```mermaid
 flowchart LR
@@ -95,7 +150,7 @@ flowchart LR
     GOV -.-> C
 ```
 
-### 3.2 The Four Technical Pillars Implemented in the Repository
+### 4.2 The Four Technical Pillars Implemented in the Repository
 
 #### Pillar 1: 0-Token Gherkin Engine & Anti-Duplication (`parser.ts`, `linter.ts`, `corpus.ts`, `steps.ts`)
 * **Official parsing with span preservation:** Uses `@cucumber/gherkin` and `@cucumber/messages`, preserving `lines[]`, exact spans, and attached/floating comments.
@@ -131,7 +186,7 @@ Empirical evidence shows that combining escape valves, independent oracles, and 
 
 ---
 
-## 4. Risk-Tiered Triage (Lean SDD)
+## 5. Risk-Tiered Triage (Lean SDD)
 
 To avoid *Extra Processing* (Lean) [20] and bureaucratic overhead, **Unchained** applies ceremony proportional to risk:
 
@@ -145,16 +200,16 @@ To avoid *Extra Processing* (Lean) [20] and bureaucratic overhead, **Unchained**
 
 ---
 
-## 5. Current Repository State (Published `1.0.x` on npm & Self-Hosting)
+## 6. Current Repository State (Published `1.1.x` on npm & Self-Hosting)
 
-**Unchained** (`@codekova/unchained` `1.0.x`) is publicly published on npm and operates under full *self-hosting*:
+**Unchained** (`@codekova/unchained` `1.1.x`) is publicly published on npm and operates under full *self-hosting*:
 * **Deterministic core:** modular TypeScript core in `src/core/` strictly isolated from `src/cli/` (`dependency-cruiser`).
 * **Self-hosted living specifications:** canonical `.feature` files in `specs-workspace/specs/`.
-* **13 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), and internal on-demand **Agent Evals** (`evals/agent-evals.yaml` + `pnpm eval:agent`).
+* **13 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), optional Laya *System 1* sidecar (`src/integrations/laya/`), and internal on-demand **Agent Evals** (`evals/agent-evals.yaml` + `pnpm eval:agent`).
 
 ---
 
-## 6. References and Cited Sources
+## 7. References and Cited Sources
 
 1. Minitap (2026). *What Is Spec-Driven Development?* https://www.minitap.ai/magazine/spec-driven-development-sdd
 2. Krlz (2026). *Spec-Driven Development in 2026: What It Is, the Tooling, and How Teams Actually Use It.* https://dev.to/krlz/spec-driven-development-in-2026-what-it-is-the-tooling-and-how-teams-actually-use-it-2fk2

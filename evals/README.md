@@ -2,6 +2,16 @@
 
 # Dual-Loop Lean Evals (`evals/`)
 
+## 0. Conceptual Introduction: Dual-Loop & *System 1* Calibration
+
+Why does Unchained separate **Loop 1** from **Loop 2**, and what does it mean to "calibrate" *System 1* (Laya)?
+
+- **Loop 1 (Deterministic CI) vs. Loop 2 (Stochastic Agent Evals):** Traditional software tests (`pnpm test`) are 100% deterministic—given the same code, they always pass or fail with zero LLM tokens. By contrast, evaluating whether an AI coding agent follows a workflow skill (`/spec-propose`, `/spec-apply`, `/spec-verify`) is **stochastic**: an agent might succeed 2 out of 3 times (`pass@k`). Mixing flaky LLM evals into PR CI would slow down every commit and cause false failures, so Unchained keeps Loop 1 in CI and runs Loop 2 on demand.
+- **How *System 1* (Laya) Calibration, Fine-Tuning, and Abstention Work:** Laya is a compact local model (~220M–300M parameters) that acts as a fast *System 1* classifier (`15–50 ms` on CPU). Out of the box, a generic model's raw confidence scores may be over-confident on your repository's domain.
+  - **Calibration (`--mode calibrate`):** Fits a temperature-scaling parameter and per-task abstention thresholds (`0.50–0.90`) on held-out examples so that "80% confidence" actually means ~80% accuracy.
+  - **Fine-tuning (`--mode finetune`):** Trains lightweight task-specific *fitted heads* (`risk_triage`, `soft_guidelines`, `loop2_evals`) on your repository's `.feature` history and review dataset, storing checkpoints outside Git in `~/.unchained/laya-models/`.
+  - **Abstention (`ABSTAIN`):** Whenever Laya's calibrated confidence is below `min_confidence`, it emits `ABSTAIN` instead of guessing—routing ambiguous cases to deterministic rules or a *System 2* review.
+
 ## 1. Dual-Loop Separation
 
 `unchained` strictly separates two evaluation loops to keep CI fast, deterministic, and **0-token**:

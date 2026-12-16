@@ -15,6 +15,35 @@
   <strong>Spec-Driven Development <em>brownfield-first</em> con BDD ejecutable, gobernanza dual y defensa anti-<em>reward hacking</em> en 3 capas.</strong>
 </p>
 
+`unchained` es un CLI independiente en TypeScript / Node.js (`>=22`) que permite a equipos de ingeniería y agentes de código (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionar bases de código reales y existentes (*brownfield*) sin *spec decay*, sobrecarga documental ni manipulación silenciosa de pruebas.
+
+---
+
+## ¿Qué es Unchained? (Introducción en lenguaje llano)
+
+Si alguna vez le pediste a un agente de código con IA que implemente una funcionalidad en un repositorio real, probablemente viste dos fallas clásicas: o el agente adivina requisitos a partir de un *prompt* ambiguo, o «hace pasar las pruebas» debilitando aserciones, saltándose validaciones o reescribiendo los criterios de aceptación.
+
+Unchained resuelve esto combinando cuatro prácticas de ingeniería en un solo CLI:
+
+- **Spec-Driven Development (SDD):** En lugar de programar directo desde un chat, primero redactas un contrato breve y estructurado (`proposal.md` + `tasks.md`) y mantienes actualizada una única especificación viva tras cada cambio.
+- **BDD Ejecutable (*Behavior-Driven Development*):** Para comportamiento crítico o de negocio, los criterios de aceptación se escriben en escenarios `Given / When / Then` legibles (archivos `.feature`) conectados directamente a pruebas automatizadas —no en prosa Markdown que caduca.
+- **Defensa Anti-*Reward-Hacking* en 3 Capas:** El *reward hacking* ocurre cuando un agente optimiza la métrica en lugar de resolver el problema (por ejemplo, añadiendo `.skip` o *mockeando* el sistema bajo prueba). Unchained calcula *hashes* y bloquea pruebas y specs durante la implementación (`.apply-lock.json`), bloquea ediciones en `<50 ms` mediante *hooks* y audita el AST al terminar (`tamper-check --strict`).
+- **Sidecar Semántico Local *System 1* (Laya):** Igual que la cognición humana combina intuición rápida (*System 1*) con razonamiento analítico profundo (*System 2*), Unchained puede ejecutar opcionalmente un modelo local compacto (`laya-serve`, ~220M–300M parámetros, `15–50 ms` en CPU) para triaje de riesgo o pre-evaluación de guías blandas, manteniendo todas las compuertas duras 100% deterministas.
+
+¿Nuevo en estos términos? Consulta [Conceptos previos y glosario](USER_GUIDE.md#conceptos-previos-y-glosario) en la Guía de Usuario.
+
+---
+
+## La arquitectura cognitiva en 3 capas
+
+Unchained separa **lo que debe ser matemáticamente cierto**, **lo que requiere juicio semántico rápido** y **lo que exige razonamiento profundo**:
+
+| Capa | Motor | Costo y Latencia | Rol en Unchained |
+| :--- | :--- | :--- | :--- |
+| **Capa 0 — Núcleo Determinista** | CLI Node.js, parsers AST (`@cucumber/gherkin`, TypeScript), SHA-256, `git` | **0 tokens**, `<50 ms` | Hace cumplir invariantes duros (`invariants.yaml`), bloquea oráculos (`.apply-lock.json`), detecta manipulación de tests, valida specs y ejecuta empalmes quirúrgicos (`span-merge`). **Nunca se omite.** |
+| **Capa 1 — *System 1* (Laya, opcional)** | Sidecar semántico local (`laya-serve`, `laya.enabled: false` por defecto) | **0 tokens de API**, `15–50 ms` (CPU) | Clasificación rápida para casos ambiguos de triaje (`tier-2` vs `tier-3`), guías consultivas y evaluaciones Bucle 2. Emite `ABSTAIN` cuando la confianza está bajo el umbral. |
+| **Capa 2 — *System 2* (Agente de Código)** | LLM de frontera (Antigravity, Claude Code, Cursor, Codex, Copilot) | Tokens de API, segundos–minutos | Explora la base de código, entrevista casos borde, redacta propuestas, escribe código de producción y verifica cambios en sesiones limpias aisladas (`/clear`). |
+
 ```text
 → Contratos vivos anclados a specs, no docs desechables de un solo commit
 → Compuertas deterministas de 0 tokens, no sistemas de honor solo por prompt
@@ -22,8 +51,6 @@
 → Ceremonia por nivel de riesgo (Carril 0 a Nivel 4), no cascada única
 → Oráculos a prueba de manipulación en 3 capas, no agentes IA autoevaluándose
 ```
-
-`unchained` es un CLI independiente en TypeScript / Node.js (`>=22`) que permite a equipos de ingeniería y agentes de código (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionar bases de código reales sin *spec decay*, sobrecarga documental ni manipulación silenciosa de pruebas.
 
 ---
 
@@ -104,7 +131,7 @@ Estudios empíricos de ingeniería de software agéntica (2025–2026) documenta
 | **Anti-*reward hacking*** | Solo por *prompt* | Solo por *prompt* | Ninguno | Defensa en 3 capas: *hooks* + `.apply-lock.json` + AST `tamper-check` |
 | **Gobernanza** | Prosa | Prosa (`constitution.md`) | Ninguno | `invariants.yaml` duro (*ratchet*) + `project-guidelines.md` blando (`<100L`) |
 
-Consulta [`WHY_UNCHAINED.md`](WHY_UNCHAINED.md) para la auditoría empírica completa de 13 brechas y citas de investigación.
+Consulta [`WHY_UNCHAINED.md`](WHY_UNCHAINED.md) para analogías conceptuales, un ejemplo de extremo a extremo de las 3 capas y la auditoría empírica completa de 13 brechas.
 
 ---
 
@@ -171,7 +198,7 @@ node ./bin/unchained.js status
 | **Linter BDD y Catálogo de Pasos** | Linter AST `@cucumber/gherkin` (Capa 1A + Capa 1B `--corpus` BLAKE2b/Levenshtein) y catálogo de reutilización `unchained steps`. |
 | **Empalme Quirúrgico *Fail-Closed*** | `unchained archive` valida `delta.yaml` v2 (`base_sha256`), pre-chequea con `git merge-tree`, preserva comentarios y aborta ante solapamientos. |
 | **Detección de Drift y Carril 0** | Hotfixes de producción sin fricción rastreados por `unchained drift` con ventana de gracia de 24h (`needs-spec-reconcile`). |
-| **Gobernanza Dual** | Axiomas bloqueantes en `.unchained/invariants.yaml` (`check-invariants --ratchet`) separados de `.unchained/project-guidelines.md` consultivo (`<100L`, con pre-evaluador Laya opcional y no bloqueante vía `unchained verify-guidelines`), triaje por riesgo determinista-primero (`unchained triage` / `unchained next --triage`), calibración *one-shot* autónoma de Laya (`pnpm laya:calibrate`), `calibrated-defaults.json` empaquetado con precedencia de 4 niveles + escalado de temperatura (`laya.use_calibrated_defaults`, `laya.heads`) y *fitted heads* locales verificados por SHA-256 (`unchained laya heads <list|verify|promote|install>`, `~/.unchained/laya-models/manifest.json` atómico, autocarga acotada en `LAYA_EXTRA_MODELS` y autodetección NVIDIA/CUDA en 2 capas). |
+| **Gobernanza Dual** | Axiomas bloqueantes en `.unchained/invariants.yaml` (`check-invariants --ratchet`) separados de `.unchained/project-guidelines.md` consultivo (`<100L`, con pre-evaluación opcional y no bloqueante de Laya). |
 | **Defensa Anti-Tamper en 3 Capas** | Hooks estáticos multi-agente (`sync`) + `guard-hook` `<50ms` + `.apply-lock.json` + `tamper-check --strict` SHA-256/AST + grafo `impact`. |
 | **Sync Multi-Agente Worktree-Aware** | Resolución dinámica `git rev-parse --show-toplevel` y compilación idempotente de skills fijadas por SHA-256 en `.agents/skills-lock.json`. |
 
@@ -242,7 +269,8 @@ Referencia completa de los 15 comandos y flags: [`docs/spanish/USER_GUIDE.md`](U
 5. **Instalador Offline** — `unchained init` nunca descarga modelos ni ruedas externas.
 6. **Abstención y Cabezales Calibrados** — umbrales `min_confidence` explícitos y cumplimiento MIT + Apache-2.0 (sin pesos de terceros empaquetados en npm).
 
-### `/spec-laya` y Pipeline de Calibración
+<details>
+<summary>Pipeline de calibración, CLI avanzado de Laya y precedencia de cabezales en 4 niveles</summary>
 
 ```text
 specs-workspace/specs/*.feature + changes/archive/*/features/*.feature
@@ -251,9 +279,6 @@ specs-workspace/specs/*.feature + changes/archive/*/features/*.feature
 laya-dataset-miner.mjs ──▶ laya-calibrate-worker.py ──▶ Compuerta (ACCEPT/ITERATE/REJECT)
    (MIN_TYPE_N >= 10)        (CPU/CUDA, 0.50–0.90)        └─ ACCEPT ─▶ unchained laya heads promote
 ```
-
-<details>
-<summary>CLI avanzado de Laya y precedencia de cabezales en 4 niveles</summary>
 
 ```bash
 unchained laya status --format json
@@ -282,8 +307,8 @@ unchained laya heads verify
 
 ### Documentación
 
-- **[`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md)** — Guía de usuario completa en español (referencia de los 15 comandos CLI).
-- **[`docs/spanish/WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Auditoría empírica de 13 brechas, métricas y citas de investigación.
+- **[`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md)** — Guía de usuario completa en español, Conceptos previos y glosario, y referencia CLI.
+- **[`docs/spanish/WHY_UNCHAINED.md`](WHY_UNCHAINED.md)** — Analogías conceptuales, ejemplo en 3 capas, auditoría empírica de 13 brechas y citas de investigación.
 - **[`docs/spanish/SOURCE_OF_TRUTH.md`](SOURCE_OF_TRUTH.md)** — Arquitectura viva, principios Lean, contratos Zod/CLI estrictos y protocolo operativo.
 - **[`docs/spanish/EVALS_README.md`](EVALS_README.md)** — Protocolo de evaluación de Bucle Dual (CI determinista vs. agent evals bajo demanda) y métricas DORA/Lean.
 - **[`CHANGELOG.md`](../../CHANGELOG.md)** — Historial de lanzamientos (*Keep a Changelog*, desde `1.0.0`).

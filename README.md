@@ -15,6 +15,35 @@
   <strong>Brownfield-first Spec-Driven Development with executable BDD, dual governance, and 3-layer anti-reward-hacking defense.</strong>
 </p>
 
+`unchained` is a standalone TypeScript / Node.js (`>=22`) CLI that lets engineering teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real, existing (*brownfield*) codebases without specification decay, documentation bloat, or silent test tampering.
+
+---
+
+## What is Unchained? (Plain-Language Intro)
+
+If you have ever asked an AI coding agent to implement a feature on a real repository, you have likely seen two failure modes: either the agent guesses requirements from a vague prompt, or it "makes tests pass" by weakening assertions, skipping checks, or rewriting the acceptance criteria.
+
+Unchained solves this by combining four engineering practices into one CLI:
+
+- **Spec-Driven Development (SDD):** Instead of coding directly from chat prompts, you write a short, structured contract first (`proposal.md` + `tasks.md`) and keep a single living specification up to date after each change.
+- **Executable BDD (Behavior-Driven Development):** For critical or user-facing behavior, acceptance criteria are written in plain-language `Given / When / Then` scenarios (`.feature` files) that map directly to automated tests—not stale Markdown prose.
+- **3-Layer Anti-*Reward-Hacking* Defense:** *Reward hacking* happens when an AI agent games the metric instead of solving the problem (for example, adding `.skip` or mocking out the system under test). Unchained hashes and locks test and spec files during implementation (`.apply-lock.json`), blocks edits in `<50 ms` via hooks, and audits the AST afterward (`tamper-check --strict`).
+- ***System 1* Local Semantic Sidecar (Laya):** Just as human cognition pairs fast intuition (*System 1*) with slow analytical reasoning (*System 2*), Unchained can optionally run a small local model (`laya-serve`, ~220M–300M parameters, `15–50 ms` on CPU) to triage risk or pre-check soft coding guidelines—while leaving all hard gates 100% deterministic.
+
+New to these terms? Read the [Core Concepts & Glossary](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md#core-concepts--glossary) in the User Guide.
+
+---
+
+## The 3-Layer Cognitive Architecture
+
+Unchained separates **what must be mathematically true**, **what needs fast semantic judgment**, and **what requires deep reasoning**:
+
+| Layer | Engine | Cost & Latency | Role in Unchained |
+| :--- | :--- | :--- | :--- |
+| **Layer 0 — Deterministic Core** | Node.js CLI, AST parsers (`@cucumber/gherkin`, TypeScript), SHA-256, `git` | **0 tokens**, `<50 ms` | Enforces hard invariants (`invariants.yaml`), locks oracles (`.apply-lock.json`), detects test tampering, lints specs, and performs surgical merges (`span-merge`). **Never bypassed.** |
+| **Layer 1 — *System 1* (Laya, optional)** | Local semantic sidecar (`laya-serve`, `laya.enabled: false` by default) | **0 API tokens**, `15–50 ms` (CPU) | Fast classification for ambiguous `tier-2` vs `tier-3` risk triage, advisory guideline checks, and Loop 2 evals. Emits `ABSTAIN` when confidence is below threshold. |
+| **Layer 2 — *System 2* (Coding Agent)** | Frontier LLM (Antigravity, Claude Code, Cursor, Codex, Copilot) | API tokens, seconds–minutes | Explores the codebase, interviews for edge cases, drafts proposals, writes production code, and verifies changes in isolated clean sessions (`/clear`). |
+
 ```text
 → Spec-anchored living contracts, not one-commit throwaway docs
 → Zero-token deterministic gates, not prompt-only honor systems
@@ -22,8 +51,6 @@
 → Risk-tiered ceremony (Lane 0 to Level 4), not one-size-fits-all waterfall
 → 3-layer tamper-proof oracles, not self-grading AI agents
 ```
-
-`unchained` is a standalone TypeScript / Node.js (`>=22`) CLI that lets engineering teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real codebases without spec decay, documentation bloat, or silent test tampering.
 
 ---
 
@@ -104,7 +131,7 @@ Empirical studies of agentic software engineering (2025–2026) document four re
 | **Anti-reward hacking** | Prompt-only | Prompt-only | None | 3-layer defense: hooks + `.apply-lock.json` + AST `tamper-check` |
 | **Governance** | Prose | Prose (`constitution.md`) | None | Hard `invariants.yaml` (ratchet) + soft `project-guidelines.md` (`<100L`) |
 
-See [`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md) for the full 13-gap empirical audit and research citations.
+See [`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md) for conceptual analogies, an end-to-end 3-layer example, and the full 13-gap empirical audit.
 
 ---
 
@@ -171,7 +198,7 @@ node ./bin/unchained.js status
 | **BDD Linter & Step Catalog** | `@cucumber/gherkin` AST linter (Layer 1A + Layer 1B `--corpus` BLAKE2b/Levenshtein dedup) and `unchained steps` reuse catalog. |
 | **Fail-Closed Surgical Merge** | `unchained archive` validates `delta.yaml` v2 (`base_sha256`), pre-checks with `git merge-tree`, preserves comments, and aborts on overlap. |
 | **Drift Detection & Lane 0** | Frictionless production hotfixes tracked by `unchained drift` under a 24h `needs-spec-reconcile` grace window. |
-| **Dual Governance** | Blocking axioms in `.unchained/invariants.yaml` (`check-invariants --ratchet`) separated from advisory `<100L` `.unchained/project-guidelines.md` (optional non-blocking Laya pre-evaluator via `unchained verify-guidelines`), deterministic-first risk triage (`unchained triage` / `unchained next --triage`), autonomous one-shot Laya calibration (`pnpm laya:calibrate`), packaged `calibrated-defaults.json` with 4-level head precedence + temperature scaling (`laya.use_calibrated_defaults`, `laya.heads`), and SHA-256-verified local fitted heads (`unchained laya heads <list|verify|promote|install>`, atomic `~/.unchained/laya-models/manifest.json`, bounded `LAYA_EXTRA_MODELS` autoload, and 2-layer NVIDIA/CUDA auto-detection). |
+| **Dual Governance** | Blocking axioms in `.unchained/invariants.yaml` (`check-invariants --ratchet`) separated from advisory `<100L` `.unchained/project-guidelines.md` (with optional non-blocking Laya pre-evaluation). |
 | **3-Layer Anti-Tamper Defense** | Static multi-agent hooks (`sync`) + `<50ms` `guard-hook` + `.apply-lock.json` + SHA-256/AST `tamper-check --strict` + `impact` graph. |
 | **Worktree-Aware Multi-Agent Sync** | Dynamic `git rev-parse --show-toplevel` resolution and idempotent skill compilation pinned by SHA-256 in `.agents/skills-lock.json`. |
 
@@ -229,7 +256,7 @@ Full 15-command reference and flags: [`docs/USER_GUIDE.md`](https://github.com/C
 
 ### 3 Opt-In Capabilities
 
-- **Risk Triage (`unchained triage` / `unchained next --triage`):** Deterministic-first (`<50` lines Tier 1 / Carril 0 never overridden), using Laya only for ambiguous `tier-2` vs `tier-3` cases.
+- **Risk Triage (`unchained triage` / `unchained next --triage`):** Deterministic-first (`<50` lines Tier 1 / Lane 0 never overridden), using Laya only for ambiguous `tier-2` vs `tier-3` cases.
 - **Advisory Guidelines (`unchained verify-guidelines`):** Non-blocking pre-evaluation of `<100L` `.unchained/project-guidelines.md` against sanitized diffs.
 - **Loop 2 Evals:** Semantic grading of agentic traces with explicit confidence abstention (`ABSTAIN`).
 
@@ -242,7 +269,8 @@ Full 15-command reference and flags: [`docs/USER_GUIDE.md`](https://github.com/C
 5. **Offline Installer** — `unchained init` never fetches external models or wheels.
 6. **Abstention & Calibrated Heads** — explicit `min_confidence` thresholds and MIT + Apache-2.0 compliance (no third-party weights packed in npm).
 
-### `/spec-laya` & Calibration Pipeline
+<details>
+<summary>Calibration pipeline, advanced Laya CLI, and 4-level head precedence</summary>
 
 ```text
 specs-workspace/specs/*.feature + changes/archive/*/features/*.feature
@@ -251,9 +279,6 @@ specs-workspace/specs/*.feature + changes/archive/*/features/*.feature
 laya-dataset-miner.mjs ──▶ laya-calibrate-worker.py ──▶ Decision Gate (ACCEPT/ITERATE/REJECT)
    (MIN_TYPE_N >= 10)        (CPU/CUDA, 0.50–0.90)        └─ ACCEPT ─▶ unchained laya heads promote
 ```
-
-<details>
-<summary>Advanced Laya CLI & 4-level head precedence</summary>
 
 ```bash
 unchained laya status --format json
@@ -282,8 +307,8 @@ unchained laya heads verify
 
 ### Documentation
 
-- **[`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md)** — Complete user guide, workflow walkthroughs, and full 15-command CLI reference.
-- **[`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md)** — Empirical 13-gap audit, benchmark metrics, and research citations.
+- **[`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md)** — Complete user guide, Core Concepts & Glossary, workflow walkthroughs, and CLI reference.
+- **[`WHY_UNCHAINED.md`](https://github.com/CodeKova/Unchained/blob/main/WHY_UNCHAINED.md)** — Conceptual analogies, 3-layer example, empirical 13-gap audit, and research citations.
 - **[`SOURCE_OF_TRUTH.md`](https://github.com/CodeKova/Unchained/blob/main/SOURCE_OF_TRUTH.md)** — Living architecture, Lean principles, strict Zod/CLI contracts, and operational protocol.
 - **[`evals/README.md`](https://github.com/CodeKova/Unchained/blob/main/evals/README.md)** — Dual-loop evaluation protocol (deterministic CI vs. on-demand agent evals) and DORA/Lean metrics.
 - **[`CHANGELOG.md`](https://github.com/CodeKova/Unchained/blob/main/CHANGELOG.md)** — Release history (Keep a Changelog, from `1.0.0`).

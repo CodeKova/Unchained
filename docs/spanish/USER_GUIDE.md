@@ -12,6 +12,23 @@ Esta guía se divide en dos partes:
 
 # Parte 1 — Resumen Rápido: Cómo Funciona el Flujo y Cuándo Usarlo
 
+## Conceptos previos y glosario
+
+Si eres nuevo en *Spec-Driven Development*, BDD o arquitecturas *System 1/2*, aquí tienes los conceptos fundamentales que usa Unchained:
+
+| Término | Definición en Lenguaje Llano |
+| :--- | :--- |
+| **SDD (*Spec-Driven Development*)** | Redactar una especificación concisa y estructurada (`proposal.md` + `tasks.md`) *antes* de editar el código fuente, y mantener actualizada una única especificación viva tras cada merge para que la documentación no caduque. |
+| **BDD (*Behavior-Driven Development*)** | Describir el comportamiento del sistema mediante ejemplos concretos `Given / When / Then` acordados entre ingeniería, QA y producto, conectados directamente a pruebas automatizadas. |
+| **Gherkin** | La sintaxis estructurada en lenguaje llano (`Feature`, `Rule`, `Scenario`, `Given`, `When`, `Then`) usada en archivos `.feature` para que humanos y parsers AST lean el mismo contrato. |
+| ***System 1* / *System 2*** | Modelo cognitivo dual: ***System 1*** (sidecar local opcional Laya, `15–50 ms`) resuelve clasificación rápida y se abstiene cuando duda; ***System 2*** (LLM de frontera) realiza razonamiento profundo y revisión de código. |
+| **Ratchet** | Línea base monotónica unidireccional (`.unchained/invariants-baseline.json`). Las métricas pueden volverse más estrictas con `check-invariants --ratchet`, nunca retroceder en silencio. |
+| **Span-Merge** | Fusión quirúrgica de archivos (`unchained archive`) que empalma solo los rangos exactos de líneas (`spans`) declarados en `delta.yaml` en lugar de re-serializar todo el `.feature`, preservando comentarios y formato bit a bit. |
+| ***Reward Hacking*** | Cuando un agente de IA manipula su métrica de éxito —por ejemplo borrando aserciones, añadiendo `.skip` o *mockeando* el sistema bajo prueba— en lugar de resolver el problema real. |
+| ***Context Rot*** | Degradación en la calidad de razonamiento del LLM y mayor costo de tokens por sobrecargar el *prompt* global con reglas largas o contexto irrelevante (`AGENTS.md` se mantiene `<150` líneas para evitarlo). |
+| ***Fitted Heads*** | Cabezales ligeros de clasificación específicos por tarea entrenados o calibrados sobre Laya (`risk_triage`, `soft_guidelines`, `loop2_evals`) y almacenados con verificación SHA-256 en `~/.unchained/laya-models/manifest.json`. |
+| **Bucle Dual (*Dual-Loop*)** | Separación estricta entre **Bucle 1** (compuertas CI 100% deterministas y de 0 tokens vía `pnpm test`) y **Bucle 2** (evaluaciones estocásticas bajo demanda sobre agentes en `evals/`). |
+
 ## 1.1 El Modelo Mental Central
 
 `unchained` es un CLI independiente en TypeScript/Node.js (`>=22`) y suite de *skills* diseñado para equipos que trabajan con agentes de código IA (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot). Resuelve cuatro fallas comunes de la ingeniería asistida por IA:
@@ -52,6 +69,23 @@ Realiza siempre el triaje de una tarea antes de crear archivos de especificació
 3. **Respeta la Válvula de Escape:** Si un test o escenario de especificación es contradictorio o está roto durante `/spec-apply`, **detente y reporta al humano**. Nunca ejecutes `unchained unlock` unilateralmente, nunca debilites aserciones y nunca añadas `.skip` ni `.only`.
 4. **Reutiliza primero los pasos BDD existentes:** Ejecuta siempre `unchained steps --format json` antes de redactar nuevos pasos Gherkin.
 5. **Archiva el mismo día:** Ejecuta `/spec-archive <change-id>` el mismo día en que un cambio se aprueba y fusiona para evitar *spec decay*.
+
+## 1.5 Recorrido Guiado: Tu Primer Cambio de Extremo a Extremo
+
+Imagina que vas a añadir un *rate limiter* a una API existente (`add-rate-limit`, **Nivel 3**). Así colaboran los artefactos internos de principio a fin:
+
+1. **Gobernanza ya instalada (`.unchained/`):**
+   - **`.unchained/invariants.yaml`** guarda reglas duras y bloqueantes (p. ej. fronteras de arquitectura o *lint*) que CI y `/spec-verify` hacen cumplir con código de salida `1`.
+   - **`.unchained/project-guidelines.md`** (`<100` líneas) guarda preferencias de diseño blandas y consultivas (`Prefer`, `Avoid`, `Context-Dependent`) que nunca bloquean CI.
+   - **`.agents/skills-lock.json`** fija los digests SHA-256 de las *skills* compiladas por `unchained sync --update-lock` para que ninguna *skill* no verificada pueda ejecutarse.
+2. **Proponer (`/spec-propose add-rate-limit`):**
+   - En la rama `feat/add-rate-limit`, el agente consulta `unchained steps --format json` para reutilizar pasos BDD existentes, redacta un `proposal.md` `<500` palabras, un `tasks.md` ordenado con comandos `Verify:` y **`delta.yaml`** (que registra el `base_sha256` del `.feature` objetivo, `impact_map` y las operaciones exactas por rango de líneas).
+3. **Implementación Protegida (`/clear` → `/spec-apply add-rate-limit`):**
+   - En una sesión nueva, `unchained lock --change add-rate-limit` guarda instantáneas SHA-256 de pruebas protegidas, archivos `.feature`, pasos y *hooks* en **`.unchained/.apply-lock.json`**.
+   - Mientras `.apply-lock.json` está activo, `guard-hook` bloquea cualquier intento de editar rutas de test/spec protegidas en `<50 ms`. Si un test contradice la especificación, el agente se detiene y reporta vía **Válvula de Escape** sin ejecutar jamás `unchained unlock`.
+4. **Verificación Independiente y Archivado (`/clear` → `/spec-verify` → `/spec-archive`):**
+   - Otra sesión nueva ejecuta `tamper-check --require-lock --strict` y `check-invariants`, verifica cada criterio `Must-Be-True` y solo entonces ejecuta `unchained unlock`.
+   - Finalmente, `/spec-archive add-rate-limit` usa `delta.yaml` para ejecutar un `span-merge` *fail-closed* sobre `specs-workspace/specs/` y mueve la carpeta del cambio a `specs-workspace/changes/archive/`.
 
 ---
 
@@ -111,7 +145,7 @@ Ejecuta `npx unchained init` (o `npx @codekova/unchained init` sin instalación 
 ├── skills/                     # Skills base operativas/migración desempaquetadas por unchained init
 └── .apply-lock.json            # Lock efímero SHA-256 de oráculo (en .gitignore, creado por unchained lock)
 
-skills/                         # Definiciones Markdown fuente de las 12 skills de flujo
+skills/                         # Definiciones Markdown fuente de las 13 skills de flujo (12 de ciclo SDD/migración + spec-laya)
 .agents/
 ├── rules/                      # Reglas de divulgación progresiva (<80 líneas c/u, ej. gherkin-semantics.md)
 ├── skills/                     # Skills compiladas idempotentemente por unchained sync
@@ -153,7 +187,7 @@ Organizado en tres secciones concisas:
 Durante `/spec-verify`, el auditor evalúa los cambios contra `project-guidelines.md` como **juez consultivo**, emitiendo `PASS` o `WARN` con `Confidence` (`high` / `medium` / `low`). Las guías blandas **nunca** bloquean CI. Si un hallazgo blando se repite en múltiples PRs y puede verificarse mecánicamente, promuévelo a `.unchained/invariants.yaml`.
 
 ### Compilación de Skills y Hooks Estáticos (`unchained sync`)
-Las 12 *skills* de flujo (`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado) se redactan en `skills/<name>/SKILL.md`, se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json`:
+Las 13 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya) se redactan en `skills/<name>/SKILL.md`, se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json`:
 ```bash
 # Verificación en seco (CI / auditoría)
 npx unchained sync --dry-run --format json
@@ -366,7 +400,7 @@ Mide resultados operativos — nunca líneas de Markdown ni LOC generadas:
 
 ## 2.10 Referencia Completa de Comandos CLI y Códigos de Salida
 
-Los 15 comandos son *worktree-aware* y soportan `--format json`.
+Los 15 comandos base (más subcomandos `laya`, `15+` puntos de entrada en total) son *worktree-aware* y soportan `--format json`.
 
 ### Códigos de Salida
 - **`0`**: Éxito / todas las compuertas superadas.
@@ -444,7 +478,12 @@ npx unchained next [--change <id>] [--base <ref>] [--format text|json]
 
 ## 2.12 Sidecar Semántico Local Opcional (Laya) y Calibración Portable
 
-**Laya** (`laya-serve`, Apache-2.0) aporta inferencia semántica local opcional (`triage`, `verify-guidelines`, Bucle 2) sin bloquear jamás Bucle 1 (`pnpm test`), `tamper-check`, `check-invariants` ni `unchained unlock`.
+**Laya** (`laya-serve`, Apache-2.0) es la capa opcional **System 1** de Unchained: un modelo local compacto (~220M–300M parámetros, `15–50 ms` en CPU) que resuelve clasificación semántica rápida (`triage`, `verify-guidelines`, evaluaciones Bucle 2) sin enviar *diffs* a una API externa ni bloquear jamás Bucle 1 (`pnpm test`), `tamper-check`, `check-invariants` o `unchained unlock`.
+
+### Cómo Funcionan la Calibración y Abstención de *System 1*
+- ***Fitted heads*:** En lugar de invocar un LLM gigante para clasificación rutinaria, Laya acopla pequeños cabezales de clasificación específicos por tarea (`risk_triage`, `soft_guidelines`, `loop2_evals`) sobre *embeddings* locales.
+- **Calibración y escalado de temperatura:** `unchained laya calibrate` ajusta umbrales de decisión (`0.50–0.90`) y escalado de temperatura contra el corpus `.feature` del repositorio o un `--review-dataset` balanceado para que la confianza refleje la precisión real.
+- **Abstención explícita (`ABSTAIN`):** Cuando la confianza calibrada de Laya cae bajo `min_confidence` (p. ej., `0.75`), emite `ABSTAIN` en lugar de adivinar, delegando limpiamente a reglas deterministas o a una revisión humana/LLM *System 2*.
 
 ### Separación de Adopción en 3 Etapas
 

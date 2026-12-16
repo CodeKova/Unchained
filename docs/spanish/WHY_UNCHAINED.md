@@ -150,7 +150,7 @@ Para evitar el *Extra Processing* (Lean) [20] y la sobrecarga burocrática, **Un
 **Unchained** (`@codekova/unchained` `1.0.x`) está publicado públicamente en npm y opera bajo *self-hosting* completo:
 * **Núcleo determinista:** núcleo modular en TypeScript dentro de `src/core/` estrictamente aislado de `src/cli/` (`dependency-cruiser`).
 * **Especificaciones vivas propias:** archivos `.feature` canónicos en `specs-workspace/specs/`.
-* **12 *skills* de flujo compiladas** (`skills/` y `.agents/skills/`), suites deterministas de tests (`test/`) y **Agent Evals** internos bajo demanda (`evals/agent-evals.yaml` + `pnpm eval:agent`).
+* **13 *skills* de flujo compiladas** (`skills/` y `.agents/skills/`), suites deterministas de tests (`test/`) y **Agent Evals** internos bajo demanda (`evals/agent-evals.yaml` + `pnpm eval:agent`).
 
 ---
 

@@ -54,3 +54,5 @@
 - [x] unchained-doctor (archived 2026-12-15)
 - [x] release-1-1-and-tag-publish (archived 2026-12-15)
 - [x] onboarding-laya-and-delta-hardening (archived 2026-12-15)
+- [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
+- [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)

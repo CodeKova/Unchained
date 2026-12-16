@@ -282,14 +282,14 @@ describe('core/init initializeWorkspace', () => {
       .readdirSync(path.join(root, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(11);
+    expect(unpackedDirs).toHaveLength(12);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).not.toContain('spec-migrate-speckit');
 
     const registry = loadSkillsRegistry(root);
     expect(registry.exists).toBe(true);
-    expect(registry.data.skills).toHaveLength(11);
+    expect(registry.data.skills).toHaveLength(12);
     expect(registry.data.skills.some((s) => s.name === 'spec-init')).toBe(false);
     expect(registry.data.skills.some((s) => s.name === 'spec-migrate')).toBe(true);
     expect(registry.data.skills.some((s) => s.name === 'spec-migrate-speckit')).toBe(false);

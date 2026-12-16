@@ -133,6 +133,21 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then las skills evitan exigir "pnpm build" usando el comando nativo del repositorio
       And guían a apuntar el arnés BDD del proyecto hacia "specs-workspace/specs/" tras archivar
 
+    @sc-wf-13
+    Scenario: Operación idempotente y calibración guiada desde especificaciones en la skill spec-laya
+      Given la skill "spec-laya" compilada en ".agents/skills/"
+      When se invoca "spec-laya" para levantar Laya con calibración desde "specs-workspace/specs/"
+      Then la skill ejecuta "unchained laya status", "setup", "start --daemon" junto con "doctor"
+      And valida el corpus antes de generar un "--review-dataset" con "unchained laya calibrate"
+      And promueve reportes "ACCEPT" con "unchained laya heads promote" sin bloquear sin Python
+
+    @sc-wf-14
+    Scenario: Empaquetado de trece skills base con paridad documental bilingüe de Laya
+      Given trece skills empaquetadas en "skills/" con "spec-laya" en "src/core/init.ts"
+      When se ejecuta "unchained sync --update-lock" junto con la auditoría documental
+      Then todas las skills declaran "Language Check (First Step)" con "AGENTS.md" menor a "150" líneas
+      And "README.md" junto con "docs/USER_GUIDE.md" mantienen paridad en "docs/spanish/"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

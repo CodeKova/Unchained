@@ -91,7 +91,7 @@ Unchained/
 │       ├── sandbox.ts                   # Isolated temp sandbox for eval runs
 │       └── schema.ts                    # Strict Zod schema for evals/agent-evals.yaml
 ├── test/                                # Deterministic unit and E2E suites in Vitest
-├── skills/                              # 12 source workflow skills for unchained
+├── skills/                              # 13 source workflow skills for unchained
 ├── .unchained/                          # Git-versioned adaptive layer (dual governance)
 ├── .agents/
 │   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, post-verify-docs-sync.md, source-of-truth-consult.md, user-language.md

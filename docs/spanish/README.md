@@ -208,9 +208,67 @@ npx unchained archive <change-id> [--dry-run]
 npx unchained drift [--format json]
 npx unchained sync [--dry-run]
 npx unchained resolve-skills --phase <phase> [--change <id>] [--format json]
+npx unchained laya <status|setup|start|stop|doctor|heads|calibrate> [--format json]
 ```
 
 Referencia completa de los 15 comandos y flags: [`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md).
+
+</details>
+
+---
+
+## Sidecar Semántico Local Opcional (Laya)
+
+**Laya** (`laya-serve`, Apache-2.0) es un sidecar opcional de inferencia semántica local (~220M–300M parámetros, `15–50 ms` en CPU). `unchained` funciona 100% determinista sin él (`laya.enabled: false` por defecto).
+
+### Flujo de Adopción en 3 Etapas
+
+1. **Etapa 1 — Arranque Offline (`unchained init --laya`):** Persiste la configuración declarativa en `.unchained/project-profile.yaml` (`use_calibrated_defaults: true`) sin descargas de PyPI ni Hugging Face.
+2. **Etapa 2 — Configuración Guiada (`/spec-init` o `/spec-laya`):** Verifica `unchained laya status --format json`, aprovisiona `~/.unchained/laya-venv` con `unchained laya setup`, inicia el daemon (`unchained laya start --daemon`) y valida salud (`unchained laya doctor --format json`).
+3. **Etapa 3 — Calibración Portable (`unchained laya calibrate`):** Disponible directamente en instalaciones npm de `@codekova/unchained`. Mina `specs-workspace/specs/*.feature` y `specs-workspace/changes/archive/*/features/*.feature` (más `--review-dataset <path>` opcional), ejecuta calibración de umbrales (`--mode calibrate`) o *fine-tuning* local (`--mode finetune`), y promueve cabezales `ACCEPT` vía `unchained laya heads promote`.
+
+### 3 Capacidades Opt-In
+
+- **Triaje de Riesgo (`unchained triage` / `unchained next --triage`):** Determinista-primero (`<50` líneas Nivel 1 / Carril 0 nunca sobrescritos), usando Laya solo para casos ambiguos `tier-2` vs `tier-3`.
+- **Guías Consultivas (`unchained verify-guidelines`):** Pre-evaluación no bloqueante de `.unchained/project-guidelines.md` (`<100L`) sobre diffs sanitizados.
+- **Evaluaciones Bucle 2:** Calificación semántica de trazas agénticas con abstención explícita (`ABSTAIN`).
+
+### 6 Principios No Negociables y Licencias
+
+1. **100% Opt-In (`laya.enabled: false`)** — el núcleo y CI requieren cero Python.
+2. **Degradación Limpia** — la ausencia de Python `3.10–3.13`, GPU o daemon apagado nunca bloquea el flujo.
+3. **Aislamiento `INV-ARCH-01`** — `src/core/` nunca importa adaptadores de Laya (`src/integrations/laya/`).
+4. **Cero Bloqueo en Bucle 1 / Anti-Tamper** — Laya nunca bloquea `pnpm test`, `tamper-check`, `check-invariants`, `guard-hook` ni `unchained unlock`.
+5. **Instalador Offline** — `unchained init` nunca descarga modelos ni ruedas externas.
+6. **Abstención y Cabezales Calibrados** — umbrales `min_confidence` explícitos y cumplimiento MIT + Apache-2.0 (sin pesos de terceros empaquetados en npm).
+
+### `/spec-laya` y Pipeline de Calibración
+
+```text
+specs-workspace/specs/*.feature + changes/archive/*/features/*.feature
+   │  (o JSONL balanceado de /spec-laya vía --review-dataset <path>)
+   ▼
+laya-dataset-miner.mjs ──▶ laya-calibrate-worker.py ──▶ Compuerta (ACCEPT/ITERATE/REJECT)
+   (MIN_TYPE_N >= 10)        (CPU/CUDA, 0.50–0.90)        └─ ACCEPT ─▶ unchained laya heads promote
+```
+
+<details>
+<summary>CLI avanzado de Laya y precedencia de cabezales en 4 niveles</summary>
+
+```bash
+unchained laya status --format json
+unchained laya setup [--model laya-multilingual]
+unchained laya start --daemon
+unchained laya doctor --format json
+unchained laya calibrate --review-dataset .unchained/laya-calibration/review-dataset.jsonl --dry-run --format json
+unchained laya calibrate --mode calibrate --format json
+unchained laya heads list --format json
+unchained laya heads promote --from-report evals/results/laya-calibration/calibration-report.json
+unchained laya heads verify
+```
+
+- **Precedencia de cabezales en 4 niveles:** flag explícito `--laya-head` → cabezal activo en `~/.unchained/laya-models/manifest.json` (máx. 3 cabezales activos) → `laya.heads.<task>` en `project-profile.yaml` → `dist/integrations/laya/calibrated-defaults.json` empaquetado.
+- **Controles de calibración:** escalado de temperatura, umbrales de abstención por tarea y autodetección NVIDIA/CUDA en 2 capas (respaldo automático a CPU).
 
 </details>
 

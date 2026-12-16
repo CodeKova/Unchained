@@ -60,6 +60,7 @@ import {
   installLayaHead,
   listLayaHeads,
   promoteLayaHead,
+  runLayaCalibrate,
   runLayaDoctor,
   runLayaSidecarAction,
   verifyLayaHeads,
@@ -668,7 +669,7 @@ function printHelp(): void {
     '  unchained next [--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text|json]',
     '  unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]',
     '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
-    '  unchained laya <setup|start|stop|status|doctor> [--venv <path>] [--model <name>] [--laya-version <ver>] [--skip-model-download] [--force] [--daemon] [--port <port>] [--format text|json]',
+    '  unchained laya <setup|start|stop|status|doctor|heads|calibrate> [options] [--format text|json]',
     '  unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]',
     '  unchained doctor [--format text|json] [--strict]',
     '  unchained status [--format json]',
@@ -1549,7 +1550,7 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
   if (!subcommand) {
     return emitError(
       'MISSING_SUBCOMMAND',
-      'Missing laya subcommand. Expected one of: setup, start, stop, status, doctor, heads.',
+      'Missing laya subcommand. Expected one of: setup, start, stop, status, doctor, heads, calibrate.',
     );
   }
 
@@ -1763,7 +1764,7 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
 
   return emitError(
     'UNKNOWN_SUBCOMMAND',
-    `Unknown laya subcommand "${subcommand}". Expected one of: setup, start, stop, status, doctor, heads.`,
+    `Unknown laya subcommand "${subcommand}". Expected one of: setup, start, stop, status, doctor, heads, calibrate.`,
   );
 }
 
@@ -1888,6 +1889,15 @@ export async function runCli(argv: string[]): Promise<number> {
   }
   if (command === 'doctor') {
     return await handleDoctor(argv.slice(1));
+  }
+  if (command === 'laya' && argv[1] === 'calibrate') {
+    const res = runLayaCalibrate(argv.slice(2), { cwd: process.cwd() });
+    if (res.stdout) process.stdout.write(res.stdout);
+    if (res.stderr) process.stderr.write(res.stderr);
+    if (!res.ok && res.error && !res.stderr.includes(res.error)) {
+      process.stderr.write(`Error: ${res.error}\n`);
+    }
+    return res.exitCode;
   }
 
   const parsed = parseFlags(argv.slice(1));

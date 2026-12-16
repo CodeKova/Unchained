@@ -69,4 +69,37 @@ describe('workflow skills Laya onboarding, delta.yaml contract, and multi-langua
       expect(content).toMatch(/tests\/bdd\.rs|cucumber-rs|BDD/i);
     }
   });
+
+  // @sc-wf-13
+  it('enforces idempotent Laya startup, corpus validation, --review-dataset calibration, and clean degradation in spec-laya', () => {
+    const { source, compiled } = readSkillPair('spec-laya');
+
+    for (const content of [source, compiled]) {
+      expect(content).toMatch(/^## Language Check \(First Step\)/m);
+      expect(content).toMatch(/pasted handoff block in English/i);
+      expect(content).toContain('unchained laya status --format json');
+      expect(content).toContain('unchained laya setup');
+      expect(content).toContain('unchained laya start --daemon');
+      expect(content).toContain('unchained laya doctor --format json');
+      expect(content).toContain('unchained lint specs-workspace/specs --corpus');
+      expect(content).toContain('--review-dataset');
+      expect(content).toContain('unchained laya calibrate');
+      expect(content).toContain('unchained laya heads promote');
+      expect(content).toContain('## Guardrails');
+      expect(content).not.toContain('unchained next');
+    }
+  });
+
+  // @sc-wf-14
+  it('packages 13 skills in skills/ and keeps AGENTS.md under 150 lines', () => {
+    const skillDirs = fs
+      .readdirSync(path.join(REPO_ROOT, 'skills'), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+    expect(skillDirs).toHaveLength(13);
+    expect(skillDirs).toContain('spec-laya');
+
+    const agentsLines = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8').split(/\r?\n/);
+    expect(agentsLines.length).toBeLessThan(150);
+  });
 });

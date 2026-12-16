@@ -36,12 +36,15 @@ export {
   getLayaSidecarStatus,
   loadLayaEnvFile,
   MIN_FREE_DISK_BYTES,
+  resolveLayaCalibrateScript,
   resolveLayaSidecarScript,
   resolveSidecarPaths,
+  runLayaCalibrate,
   runLayaDoctor,
   runLayaSidecarAction,
 } from './sidecar.js';
 export type {
+  LayaCalibrateActionResult,
   LayaDoctorCheck,
   LayaDoctorCheckStatus,
   LayaDoctorReport,

@@ -29,6 +29,10 @@
       "sha256": "3a349c79cda1b875a843f1b38d3f0c1d8fe4011a206c403f753d1d55b6c808c2",
       "source": "skills/spec-interview/SKILL.md"
     },
+    "spec-laya": {
+      "sha256": "f003c254371bc6257bc8ed4006ad0cf3e49b6f84471b27d03f4ffc6b29623a33",
+      "source": "skills/spec-laya/SKILL.md"
+    },
     "spec-migrate": {
       "sha256": "b0fcf15c69e1e97dc6f2bf15316ee5f4f4b8a634e4a39af7ea72ce4654997c90",
       "source": "skills/spec-migrate/SKILL.md"

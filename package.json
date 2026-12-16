@@ -31,6 +31,9 @@
     "skills/",
     "scripts/laya-sidecar.sh",
     "scripts/laya-sidecar.ps1",
+    "scripts/laya-calibrate.mjs",
+    "scripts/laya-dataset-miner.mjs",
+    "scripts/laya-calibrate-worker.py",
     "CHANGELOG.md"
   ],
   "private": false,

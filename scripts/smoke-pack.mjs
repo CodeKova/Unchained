@@ -54,6 +54,30 @@ function runNpm(args, cwd) {
   return runCommand(isWin ? 'npm.cmd' : 'npm', args, cwd, isWin, env);
 }
 
+function runInstalledBinRaw(sandboxDir, args) {
+  const isWin = process.platform === 'win32';
+  const binPath = path.join(
+    sandboxDir,
+    'node_modules',
+    '.bin',
+    isWin ? 'unchained.cmd' : 'unchained',
+  );
+  assert(fs.existsSync(binPath), `Installed binary shim missing at ${binPath}`);
+  return isWin
+    ? spawnSync([quoteForShell(binPath), ...args.map(quoteForShell)].join(' '), {
+        cwd: sandboxDir,
+        encoding: 'utf8',
+        shell: true,
+        env: process.env,
+      })
+    : spawnSync(binPath, args, {
+        cwd: sandboxDir,
+        encoding: 'utf8',
+        shell: false,
+        env: process.env,
+      });
+}
+
 function runInstalledBin(sandboxDir, args) {
   const isWin = process.platform === 'win32';
   const binPath = path.join(
@@ -177,6 +201,22 @@ function main() {
       'Tarball missing scripts/laya-sidecar.ps1',
     );
     assert(
+      packedPaths.includes('scripts/laya-calibrate.mjs'),
+      'Tarball missing scripts/laya-calibrate.mjs',
+    );
+    assert(
+      packedPaths.includes('scripts/laya-dataset-miner.mjs'),
+      'Tarball missing scripts/laya-dataset-miner.mjs',
+    );
+    assert(
+      packedPaths.includes('scripts/laya-calibrate-worker.py'),
+      'Tarball missing scripts/laya-calibrate-worker.py',
+    );
+    assert(
+      !packedPaths.some((p) => p.startsWith('evals/datasets/')),
+      'Tarball leaked evals/datasets/',
+    );
+    assert(
       !packedPaths.includes('scripts/smoke-pack.mjs'),
       'Tarball leaked scripts/smoke-pack.mjs',
     );
@@ -216,6 +256,18 @@ function main() {
     assert(
       fs.existsSync(path.join(installedPkgDir, 'scripts', 'laya-sidecar.ps1')),
       'Installed package missing scripts/laya-sidecar.ps1',
+    );
+    assert(
+      fs.existsSync(path.join(installedPkgDir, 'scripts', 'laya-calibrate.mjs')),
+      'Installed package missing scripts/laya-calibrate.mjs',
+    );
+    assert(
+      fs.existsSync(path.join(installedPkgDir, 'scripts', 'laya-dataset-miner.mjs')),
+      'Installed package missing scripts/laya-dataset-miner.mjs',
+    );
+    assert(
+      fs.existsSync(path.join(installedPkgDir, 'scripts', 'laya-calibrate-worker.py')),
+      'Installed package missing scripts/laya-calibrate-worker.py',
     );
     assert(
       fs.existsSync(path.join(installedPkgDir, 'CHANGELOG.md')),
@@ -270,8 +322,8 @@ function main() {
       .readdirSync(path.join(sandboxDir, '.unchained', 'skills'), { withFileTypes: true })
       .filter((entry) => entry.isDirectory());
     assert(
-      unpackedSkills.length === 11,
-      `Expected 11 unpacked operational skills, found ${String(unpackedSkills.length)}`,
+      unpackedSkills.length === 12,
+      `Expected 12 unpacked operational skills, found ${String(unpackedSkills.length)}`,
     );
     assert(
       fs.existsSync(path.join(sandboxDir, '.agents', 'skills', 'spec-init', 'SKILL.md')),
@@ -289,8 +341,8 @@ function main() {
     assert(lockJson.lockfileVersion === 2, 'Expected skills-lock.json lockfileVersion === 2');
     const lockedEntries = Object.entries(lockJson.skills ?? {});
     assert(
-      lockedEntries.length === 11,
-      `Expected 11 locked skills, found ${String(lockedEntries.length)}`,
+      lockedEntries.length === 12,
+      `Expected 12 locked skills, found ${String(lockedEntries.length)}`,
     );
     for (const [skillName, entry] of lockedEntries) {
       assert(
@@ -317,6 +369,20 @@ function main() {
     assert(
       ['running', 'stale', 'missing'].includes(layaStatusJson.pidState),
       `Unexpected laya status pidState: ${String(layaStatusJson.pidState)}`,
+    );
+
+    const layaCalibrateRes = runInstalledBinRaw(sandboxDir, [
+      'laya',
+      'calibrate',
+      '--dry-run',
+      '--format',
+      'json',
+    ]);
+    assert(!layaCalibrateRes.error, `laya calibrate failed to spawn: ${layaCalibrateRes.error?.message}`);
+    const layaCalibrateJson = JSON.parse(layaCalibrateRes.stdout);
+    assert(
+      typeof layaCalibrateJson.ok === 'boolean' && typeof layaCalibrateJson.exitCode === 'number',
+      'Expected laya calibrate --dry-run --format json to return structured JSON with ok and exitCode',
     );
 
     console.log(

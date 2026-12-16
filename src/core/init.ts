@@ -191,6 +191,11 @@ const BUNDLED_SKILL_METADATA: Readonly<Record<string, BundledSkillMetadata>> = {
     tags: ['carril-0', 'hotfix', 'emergency'],
     keywords: ['hotfix', 'carril-0', 'needs-spec-reconcile', 'invariants', 'reconcile'],
   },
+  'spec-laya': {
+    disable_model_invocation: true,
+    tags: ['laya', 'sidecar', 'calibration'],
+    keywords: ['laya', 'sidecar', 'setup', 'calibrate', 'heads', 'doctor'],
+  },
 };
 
 const AGENT_SPEC_INIT_REL_PATH: Readonly<Record<AgentId, string>> = {

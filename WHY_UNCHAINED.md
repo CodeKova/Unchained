@@ -150,7 +150,7 @@ To avoid *Extra Processing* (Lean) [20] and bureaucratic overhead, **Unchained**
 **Unchained** (`@codekova/unchained` `1.0.x`) is publicly published on npm and operates under full *self-hosting*:
 * **Deterministic core:** modular TypeScript core in `src/core/` strictly isolated from `src/cli/` (`dependency-cruiser`).
 * **Self-hosted living specifications:** canonical `.feature` files in `specs-workspace/specs/`.
-* **12 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), and internal on-demand **Agent Evals** (`evals/agent-evals.yaml` + `pnpm eval:agent`).
+* **13 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), and internal on-demand **Agent Evals** (`evals/agent-evals.yaml` + `pnpm eval:agent`).
 
 ---
 

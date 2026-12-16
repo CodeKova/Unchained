@@ -397,8 +397,9 @@ npx unchained laya heads install --name <name> --task <risk_triage|soft_guidelin
 npx unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]
 npx unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]
 npx unchained next [--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text|json]
-# Autonomous one-shot Laya calibration kit (semantic criteria + laya.calibrate, or --finetune with checkpoints in ~/.unchained/laya-models/)
-pnpm laya:calibrate [--mode calibrate|finetune] [--finetune] [--dry-run] [--timeout-s <n>] [--max-epochs <n>] [--output-dir <dir>] [--format json|text]
+# Autonomous one-shot Laya calibration kit (portable npm CLI + semantic criteria + laya.calibrate, or --finetune with checkpoints in ~/.unchained/laya-models/)
+npx unchained laya calibrate [--mode calibrate|finetune] [--finetune] [--dry-run] [--review-dataset <path>] [--datasets-dir <dir>] [--output-dir <dir>] [--timeout-s <n>] [--max-epochs <n>] [--endpoint <url>] [--format json|text]
+pnpm laya:calibrate [--mode calibrate|finetune] [--finetune] [--dry-run] [--review-dataset <path>] [--timeout-s <n>] [--max-epochs <n>] [--output-dir <dir>] [--format json|text]
 
 # 0-token Gherkin linting & step catalog
 npx unchained lint [path] [--corpus] [--format json]
@@ -438,3 +439,31 @@ npx unchained next [--change <id>] [--base <ref>] [--format text|json]
 | `tamper-check` reports `TEST_SKIPPED_OR_FOCUSED` or `MOCK_TO_ASSERTION_RATIO_EXCEEDED` | A test contains `.skip`/`.only` or excessive mocking relative to assertions. | Remove `.skip`/`.only`, prefer in-memory fakes or `mkdtemp` over fragile mocks, and restore real behavioral assertions. |
 | `unchained drift` fails with exit `1` | `src/` was modified without a covering archived `delta.yaml` `impact_map`, or a `needs-spec-reconcile` hotfix exceeded 24 hours. | Archive the change's `delta.yaml` with `unchained archive`, or run `/spec-reconcile` for Lane 0 hotfixes. |
 | `unchained sync --dry-run` reports modified skills or hooks | A source file in `skills/` or `.unchained/hooks.yaml` changed without recompiling. | Run `npx unchained sync --update-lock` and commit the updated `.agents/skills/`, `.agents/skills-lock.json`, and hook files. |
+
+---
+
+## 2.12 Optional Local Semantic Sidecar (Laya) & Portable Calibration
+
+**Laya** (`laya-serve`, Apache-2.0) provides optional local semantic inference (`triage`, `verify-guidelines`, Loop 2) without ever blocking Loop 1 (`pnpm test`), `tamper-check`, `check-invariants`, or `unchained unlock`.
+
+### 3-Stage Adoption Separation
+
+| Stage | Command | Network / Python | Purpose |
+| :--- | :--- | :--- | :--- |
+| **1. Offline Bootstrap** | `unchained init --laya` | 0 downloads, 0 Python | Persists `laya` config in `.unchained/project-profile.yaml` (`use_calibrated_defaults: true`). |
+| **2. Guided Setup** | `/spec-init` or `/spec-laya` | Optional venv (`3.10–3.13`) | Runs `status` → `setup` → `start --daemon` → `doctor --format json` idempotently. |
+| **3. Portable Calibration** | `unchained laya calibrate` | Loopback `127.0.0.1` | Mines historical `.feature` specs + optional `--review-dataset` and calibrates/fine-tunes heads. |
+
+### Portable npm Calibration & Historical `.feature` Mining
+
+Consumers of `@codekova/unchained` can run `unchained laya calibrate` directly from the npm package without cloning the source repository (`scripts/laya-calibrate.mjs`, `scripts/laya-dataset-miner.mjs`, and `scripts/laya-calibrate-worker.py` are packaged, while `evals/datasets/`, `dist-evals/`, `scripts/smoke-pack.mjs`, and heavy model weights remain excluded):
+
+1. **Miner (`laya-dataset-miner.mjs`):** Extracts `specs-workspace/specs/*.feature` (`spec:<name>`) and `specs-workspace/changes/archive/*/features/*.feature` (`archive-spec:<change>:<name>`) with disjoint `change_id` grouping for zero train/calibration/holdout leakage, redacts secrets, and enforces `16 KiB` / `64 KiB` UTF-8 caps.
+2. **Balanced JSONL (`--review-dataset <path>`):** When a consumer repo has historical `.feature` files but lacks `evals/datasets/laya-calibration-review.jsonl` or contrastive negatives, `/spec-laya` synthesizes a balanced JSONL file (`{id, use_case, labels, instruction, text, expected_label, change_id}`) covering `risk_triage`, `soft_guidelines`, and `loop2_evals` and validates it fail-closed (`MIN_TYPE_N >= 10` per split).
+3. **Worker (`laya-calibrate-worker.py`):** Sweeps abstention thresholds `0.50–0.90` subject to abstention `<= 0.25` (CPU lightweight `--mode calibrate` or CUDA/CPU `--mode finetune` with checkpoints stored outside the repo in `~/.unchained/laya-models/`).
+4. **Promotion & Registry (`manifest.json`):** `ACCEPT` reports (`>=85%` `risk_triage`, `>=80%` `soft_guidelines`/`loop2_evals`, zero holdout regressions) promote via `unchained laya heads promote --from-report <path>` into `~/.unchained/laya-models/manifest.json` (max `3` active heads, SHA-256 verified via `unchained laya heads verify`).
+
+### `/spec-laya` Skill Workflow
+
+- Invokes `unchained laya status --format json` → `setup` → `start --daemon` → `doctor --format json` (degrades cleanly if Python `3.10–3.13` or GPU is absent).
+- Validates the corpus (`unchained lint specs-workspace/specs --corpus`), synthesizes `--review-dataset` when needed, dry-runs `unchained laya calibrate --review-dataset <path> --dry-run --format json`, executes calibration/fine-tuning, and promotes `ACCEPT` heads followed by daemon restart (`stop` + `start --daemon`).

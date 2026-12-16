@@ -309,6 +309,13 @@ Feature: Fundación opt-in de integración local con Laya
       Then la ejecución en vivo aborta con código de salida 2 entregando diagnóstico estructurado accionable
       And la validación con "--dry-run" retorna código de salida cero sin abrir conexiones ni invocar Python real
 
+    @sc-laya-44
+    Scenario: Calibración portable vía unchained laya calibrate desde paquete npm con especificaciones históricas
+      Given un paquete "@codekova/unchained" instalado en un proyecto con ".feature" históricos
+      When el consumidor ejecuta "unchained laya calibrate --review-dataset" en modo "--dry-run"
+      Then el minero incluye "specs-workspace/changes/archive/*/features/*.feature" sin fuga
+      And el comando completa de forma portable manteniendo "dist-evals/" fuera del paquete npm
+
   Rule: El manifiesto calibrado distribuido, la precedencia y el escalado de temperatura operan con degradación limpia
 
     @sc-laya-37

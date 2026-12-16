@@ -215,27 +215,21 @@ function mineArchivedProposals(cwd, warnings, skippedWarnings, forceShallow) {
   return records;
 }
 
-function mineLivingSpecs(cwd) {
-  const specsDir = path.join(cwd, 'specs-workspace', 'specs');
-  if (!fs.existsSync(specsDir)) return [];
-  const files = fs.readdirSync(specsDir)
-    .filter((f) => f.endsWith('.feature'))
-    .sort((a, b) => a.localeCompare(b));
-
+function collectLivingSpecRecords(featureFiles, changeIdForFile, sourceName, idPrefix) {
   const records = [];
-  for (const file of files) {
-    const content = fs.readFileSync(path.join(specsDir, file), 'utf8');
+  for (const { file, fullPath } of featureFiles) {
+    const content = fs.readFileSync(fullPath, 'utf8');
     const baseName = file.replace(/\.feature$/, '');
-    const changeId = `spec:${baseName}`;
+    const changeId = changeIdForFile(baseName);
     const scenarios = content.split(/(?=^\s*Scenario(?:\s+Outline)?:)/m).slice(1);
     scenarios.slice(0, 8).forEach((block, idx) => {
       const firstLine = (block.split(/\r?\n/, 1)[0] ?? '').trim();
       const title = firstLine.replace(/^Scenario(?:\s+Outline)?:\s*/i, '').trim() || `scenario-${String(idx + 1)}`;
       const bounded = truncateUtf8Bytes(redactSecretsText(block.trim()), MAX_TRIAGE_BYTES);
       records.push({
-        id: `spec-eval-${baseName}-${String(idx + 1)}`,
+        id: `${idPrefix}-${baseName}-${String(idx + 1)}`,
         change_id: changeId,
-        source: 'specs',
+        source: sourceName,
         use_case: 'loop2_evals',
         lang: 'es',
         labels: ['PASS', 'FAIL'],
@@ -246,6 +240,95 @@ function mineLivingSpecs(cwd) {
     });
   }
   return records;
+}
+
+function mineLivingSpecs(cwd) {
+  const records = [];
+  const specsDir = path.join(cwd, 'specs-workspace', 'specs');
+  if (fs.existsSync(specsDir)) {
+    const files = fs.readdirSync(specsDir)
+      .filter((f) => f.endsWith('.feature'))
+      .sort((a, b) => a.localeCompare(b))
+      .map((file) => ({ file, fullPath: path.join(specsDir, file) }));
+    records.push(
+      ...collectLivingSpecRecords(files, (baseName) => `spec:${baseName}`, 'specs', 'spec-eval'),
+    );
+  }
+
+  const archiveDir = path.join(cwd, 'specs-workspace', 'changes', 'archive');
+  if (fs.existsSync(archiveDir)) {
+    const archiveEntries = fs.readdirSync(archiveDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of archiveEntries) {
+      const changeId = entry.name;
+      const featuresDir = path.join(archiveDir, changeId, 'features');
+      if (!fs.existsSync(featuresDir)) continue;
+      const featureFiles = fs.readdirSync(featuresDir)
+        .filter((f) => f.endsWith('.feature'))
+        .sort((a, b) => a.localeCompare(b))
+        .map((file) => ({ file, fullPath: path.join(featuresDir, file) }));
+      records.push(
+        ...collectLivingSpecRecords(
+          featureFiles,
+          (baseName) => `archive-spec:${changeId}:${baseName}`,
+          'archive-specs',
+          `archive-spec-eval-${changeId}`,
+        ),
+      );
+    }
+  }
+  return records;
+}
+
+function loadReviewDataset(reviewDatasetPath) {
+  if (!fs.existsSync(reviewDatasetPath)) {
+    return { ok: false, error: `Missing review dataset JSONL file: ${reviewDatasetPath}` };
+  }
+  const raw = fs.readFileSync(reviewDatasetPath, 'utf8');
+  const records = [];
+  const lines = raw.split(/\r?\n/);
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const trimmed = (lines[idx] ?? '').trim();
+    if (!trimmed) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: `Corrupt JSONL in review dataset ${reviewDatasetPath} line ${String(idx + 1)}: ${msg}` };
+    }
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      typeof parsed.id !== 'string' ||
+      typeof parsed.use_case !== 'string' ||
+      !Array.isArray(parsed.labels) ||
+      typeof parsed.instruction !== 'string' ||
+      typeof parsed.text !== 'string' ||
+      typeof parsed.expected_label !== 'string'
+    ) {
+      return {
+        ok: false,
+        error: `Invalid review dataset record schema in ${reviewDatasetPath} line ${String(idx + 1)}: missing required fields.`,
+      };
+    }
+    const maxBytes = parsed.use_case === 'soft_guidelines' ? MAX_GUIDELINES_BYTES : MAX_TRIAGE_BYTES;
+    const bounded = truncateUtf8Bytes(redactSecretsText(parsed.text), maxBytes);
+    const boundedInstruction = redactSecretsText(parsed.instruction);
+    const changeId =
+      typeof parsed.change_id === 'string' && parsed.change_id.trim().length > 0
+        ? parsed.change_id
+        : `review:${String(parsed.id)}`;
+    records.push({
+      ...parsed,
+      instruction: boundedInstruction,
+      change_id: changeId,
+      source: 'review-dataset',
+      text: bounded.value,
+    });
+  }
+  return { ok: true, records };
 }
 
 function loadSyntheticAugmentation(syntheticPath) {
@@ -377,7 +460,23 @@ export function mineLayaDatasets(options = {}) {
 
   const archiveRecords = mineArchivedProposals(cwd, warnings, skippedWarnings, forceShallow);
   const specRecords = mineLivingSpecs(cwd);
-  const syntheticRecords = loadSyntheticAugmentation(syntheticPath);
+  let syntheticRecords;
+  if (options.reviewDatasetPath) {
+    const reviewRes = loadReviewDataset(options.reviewDatasetPath);
+    if (!reviewRes.ok) {
+      return {
+        ok: false,
+        exitCode: 2,
+        errors: [reviewRes.error],
+        warnings,
+        skipped_warnings: skippedWarnings,
+        counts: { train: 0, calibration: 0, holdout: 0 },
+      };
+    }
+    syntheticRecords = reviewRes.records;
+  } else {
+    syntheticRecords = loadSyntheticAugmentation(syntheticPath);
+  }
 
   const realRecords = [...archiveRecords, ...specRecords];
   const splits = partitionByChangeId(realRecords, syntheticRecords, 0.4);
@@ -443,17 +542,24 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const args = process.argv.slice(2);
   let outputDir;
+  let reviewDatasetPath;
   let format = 'text';
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--output-dir' && args[i + 1]) {
       outputDir = args[i + 1];
+      i += 1;
+    } else if (args[i] === '--review-dataset' && args[i + 1]) {
+      reviewDatasetPath = args[i + 1];
       i += 1;
     } else if (args[i] === '--format' && args[i + 1]) {
       format = args[i + 1];
       i += 1;
     }
   }
-  const result = mineLayaDatasets({ ...(outputDir ? { outputDir } : {}) });
+  const result = mineLayaDatasets({
+    ...(outputDir ? { outputDir } : {}),
+    ...(reviewDatasetPath ? { reviewDatasetPath } : {}),
+  });
   if (format === 'json') {
     console.log(JSON.stringify({ ...result, splits: undefined }, null, 2));
   } else if (result.ok) {

@@ -966,3 +966,58 @@ export function runLayaSidecarAction(
     ...(result.exitCode !== 0 ? { code: 'SIDECAR_ACTION_FAILED', error: result.stderr.trim() || `Sidecar ${action} failed with exit code ${String(result.exitCode)}` } : {}),
   };
 }
+
+export interface LayaCalibrateActionResult {
+  ok: boolean;
+  exitCode: number;
+  scriptPath: string;
+  stdout: string;
+  stderr: string;
+  error?: string;
+}
+
+export function resolveLayaCalibrateScript(packageRoot?: string): string {
+  const root = packageRoot ?? defaultPackageRoot();
+  return path.join(root, 'scripts', 'laya-calibrate.mjs');
+}
+
+export function runLayaCalibrate(
+  args: string[],
+  options: {
+    cwd?: string;
+    env?: NodeJS.ProcessEnv;
+    packageRoot?: string;
+    runCommand?: SidecarCommandRunner;
+  } = {},
+): LayaCalibrateActionResult {
+  const cwd = options.cwd ?? process.cwd();
+  const baseEnv = options.env ?? process.env;
+  const runCommand = options.runCommand ?? defaultRunCommand;
+  const scriptPath = resolveLayaCalibrateScript(options.packageRoot);
+
+  if (!fs.existsSync(scriptPath)) {
+    return {
+      ok: false,
+      exitCode: 2,
+      scriptPath,
+      stdout: '',
+      stderr: '',
+      error: `Missing Laya calibration script at ${scriptPath}`,
+    };
+  }
+
+  const result = runCommand(process.execPath, [scriptPath, ...args], { cwd, env: baseEnv });
+  return {
+    ok: result.exitCode === 0,
+    exitCode: result.exitCode,
+    scriptPath,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    ...(result.exitCode !== 0
+      ? {
+          error:
+            result.stderr.trim() || `Laya calibration failed with exit code ${String(result.exitCode)}`,
+        }
+      : {}),
+  };
+}

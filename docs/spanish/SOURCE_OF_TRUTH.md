@@ -91,7 +91,7 @@ Unchained/
 │       ├── sandbox.ts                   # Sandbox temporal aislado para corridas de evals
 │       └── schema.ts                    # Esquema Zod estricto para evals/agent-evals.yaml
 ├── test/                                # Suites unitarias y E2E deterministas en Vitest
-├── skills/                              # 12 skills fuente de unchained
+├── skills/                              # 13 skills fuente de unchained
 ├── .unchained/                          # Capa adaptativa versionada en Git (gobernanza dual)
 ├── .agents/
 │   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, post-verify-docs-sync.md, source-of-truth-consult.md, user-language.md

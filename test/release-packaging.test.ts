@@ -243,6 +243,9 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       'skills/',
       'scripts/laya-sidecar.sh',
       'scripts/laya-sidecar.ps1',
+      'scripts/laya-calibrate.mjs',
+      'scripts/laya-dataset-miner.mjs',
+      'scripts/laya-calibrate-worker.py',
       'CHANGELOG.md',
     ]);
     expect(pkg.main).toBeUndefined();

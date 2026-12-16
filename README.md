@@ -208,9 +208,67 @@ npx unchained archive <change-id> [--dry-run]
 npx unchained drift [--format json]
 npx unchained sync [--dry-run]
 npx unchained resolve-skills --phase <phase> [--change <id>] [--format json]
+npx unchained laya <status|setup|start|stop|doctor|heads|calibrate> [--format json]
 ```
 
 Full 15-command reference and flags: [`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md).
+
+</details>
+
+---
+
+## Optional Local Semantic Sidecar (Laya)
+
+**Laya** (`laya-serve`, Apache-2.0) is an optional ~220M–300M parameter local semantic inference sidecar (`15–50 ms` CPU latency). `unchained` works 100% deterministically without it (`laya.enabled: false` by default).
+
+### 3-Stage Adoption Flow
+
+1. **Stage 1 — Offline Bootstrap (`unchained init --laya`):** Persists declarative configuration in `.unchained/project-profile.yaml` (`use_calibrated_defaults: true`) with zero PyPI or Hugging Face downloads.
+2. **Stage 2 — Guided Setup (`/spec-init` or `/spec-laya`):** Checks `unchained laya status --format json`, provisions `~/.unchained/laya-venv` via `unchained laya setup`, starts the daemon (`unchained laya start --daemon`), and verifies health (`unchained laya doctor --format json`).
+3. **Stage 3 — Portable Calibration (`unchained laya calibrate`):** Available directly in `@codekova/unchained` npm installs. Mines `specs-workspace/specs/*.feature` and `specs-workspace/changes/archive/*/features/*.feature` (plus optional `--review-dataset <path>`), runs threshold calibration (`--mode calibrate`) or local fine-tuning (`--mode finetune`), and promotes `ACCEPT` heads via `unchained laya heads promote`.
+
+### 3 Opt-In Capabilities
+
+- **Risk Triage (`unchained triage` / `unchained next --triage`):** Deterministic-first (`<50` lines Tier 1 / Carril 0 never overridden), using Laya only for ambiguous `tier-2` vs `tier-3` cases.
+- **Advisory Guidelines (`unchained verify-guidelines`):** Non-blocking pre-evaluation of `<100L` `.unchained/project-guidelines.md` against sanitized diffs.
+- **Loop 2 Evals:** Semantic grading of agentic traces with explicit confidence abstention (`ABSTAIN`).
+
+### 6 Non-Negotiable Principles & Licensing
+
+1. **100% Opt-In (`laya.enabled: false`)** — core lifecycle and CI require zero Python.
+2. **Clean Degradation** — missing Python `3.10–3.13`, GPU, or stopped daemon never blocks workflow.
+3. **`INV-ARCH-01` Isolation** — `src/core/` never imports Laya adapters (`src/integrations/laya/`).
+4. **Zero Loop 1 / Anti-Tamper Blocking** — Laya never blocks `pnpm test`, `tamper-check`, `check-invariants`, `guard-hook`, or `unchained unlock`.
+5. **Offline Installer** — `unchained init` never fetches external models or wheels.
+6. **Abstention & Calibrated Heads** — explicit `min_confidence` thresholds and MIT + Apache-2.0 compliance (no third-party weights packed in npm).
+
+### `/spec-laya` & Calibration Pipeline
+
+```text
+specs-workspace/specs/*.feature + changes/archive/*/features/*.feature
+   │  (or /spec-laya balanced JSONL via --review-dataset <path>)
+   ▼
+laya-dataset-miner.mjs ──▶ laya-calibrate-worker.py ──▶ Decision Gate (ACCEPT/ITERATE/REJECT)
+   (MIN_TYPE_N >= 10)        (CPU/CUDA, 0.50–0.90)        └─ ACCEPT ─▶ unchained laya heads promote
+```
+
+<details>
+<summary>Advanced Laya CLI & 4-level head precedence</summary>
+
+```bash
+unchained laya status --format json
+unchained laya setup [--model laya-multilingual]
+unchained laya start --daemon
+unchained laya doctor --format json
+unchained laya calibrate --review-dataset .unchained/laya-calibration/review-dataset.jsonl --dry-run --format json
+unchained laya calibrate --mode calibrate --format json
+unchained laya heads list --format json
+unchained laya heads promote --from-report evals/results/laya-calibration/calibration-report.json
+unchained laya heads verify
+```
+
+- **4-level head precedence:** explicit `--laya-head` CLI flag → active head in `~/.unchained/laya-models/manifest.json` (max 3 active heads) → `laya.heads.<task>` in `project-profile.yaml` → packaged `dist/integrations/laya/calibrated-defaults.json`.
+- **Calibration controls:** temperature scaling, per-task abstention thresholds, and 2-layer NVIDIA/CUDA auto-detection (automatic CPU fallback).
 
 </details>
 

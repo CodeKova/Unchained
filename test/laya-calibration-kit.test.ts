@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -395,5 +396,104 @@ describe('laya-calibrate orchestrator', () => {
     });
     expect(rejected.decision).toBe('REJECT');
     expect(rejected.regressions).toBe(1);
+  });
+
+  // @sc-laya-44
+  it('mines specs-workspace/changes/archive/*/features/*.feature with disjoint change_id and validates --review-dataset fail-closed', async () => {
+    const repoDir = makeTempDir('unchained-cal-review-');
+    const archiveFeatureDir = path.join(
+      repoDir,
+      'specs-workspace',
+      'changes',
+      'archive',
+      '2026-12-15-sample-change',
+      'features',
+    );
+    fs.mkdirSync(archiveFeatureDir, { recursive: true });
+    for (let f = 1; f <= 4; f += 1) {
+      const scenarios = Array.from({ length: 6 }, (_, s) => [
+        `    @sc-sample-${String(f)}-${String(s + 1)}`,
+        `    Scenario: Archived scenario ${String(f)}-${String(s + 1)}`,
+        `      Given an archived feature`,
+        `      When mined`,
+        `      Then it emits archive-spec change_id`,
+      ].join('\n')).join('\n');
+      fs.writeFileSync(
+        path.join(archiveFeatureDir, `sample-${String(f)}.feature`),
+        ['Feature: Archived sample', '  Rule: Sample rule', scenarios].join('\n'),
+        'utf8',
+      );
+    }
+
+    const reviewPath = path.join(repoDir, 'review-dataset.jsonl');
+    const rows = Array.from({ length: 30 }, (_, idx) => ({
+      id: `rev-${String(idx + 1)}`,
+      use_case: idx % 3 === 0 ? 'risk_triage' : idx % 3 === 1 ? 'soft_guidelines' : 'loop2_evals',
+      labels: idx % 3 === 0 ? ['tier-2', 'tier-3'] : idx % 3 === 1 ? ['PASS', 'WARN'] : ['PASS', 'FAIL'],
+      instruction: 'Evaluate sample',
+      text: `Sample text ${String(idx + 1)} with sk-secret123456`,
+      expected_label: idx % 2 === 0 ? (idx % 3 === 0 ? 'tier-2' : 'PASS') : (idx % 3 === 0 ? 'tier-3' : idx % 3 === 1 ? 'WARN' : 'FAIL'),
+      change_id: `review-group-${String(idx % 6)}`,
+    }));
+    fs.writeFileSync(reviewPath, rows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+
+    const outDir = path.join(repoDir, 'out');
+    const mined = mineLayaDatasets({
+      cwd: repoDir,
+      outputDir: path.join(outDir, 'datasets'),
+      reviewDatasetPath: reviewPath,
+    });
+    expect(mined.ok).toBe(true);
+    const allMined = [...mined.splits.train, ...mined.splits.calibration, ...mined.splits.holdout];
+    expect(allMined.some((r) => r.change_id === 'archive-spec:2026-12-15-sample-change:sample-1')).toBe(true);
+    expect(allMined.some((r) => r.text.includes('sk-secret123456'))).toBe(false);
+    expect(allMined.some((r) => r.text.includes('[REDACTED]'))).toBe(true);
+
+    const dryRunRes = await runCalibrationPipeline(
+      ['--review-dataset', reviewPath, '--dry-run', '--format', 'json', '--output-dir', outDir],
+      { cwd: repoDir },
+    );
+    expect(dryRunRes.ok).toBe(true);
+    expect(dryRunRes.exitCode).toBe(0);
+
+    const missingRes = await runCalibrationPipeline(
+      ['--review-dataset', path.join(repoDir, 'missing.jsonl'), '--dry-run', '--format', 'json'],
+      { cwd: repoDir },
+    );
+    expect(missingRes.ok).toBe(false);
+    expect(missingRes.exitCode).toBe(2);
+
+    const corruptPath = path.join(repoDir, 'corrupt.jsonl');
+    fs.writeFileSync(corruptPath, '{"id": "bad"}\n', 'utf8');
+    const corruptRes = await runCalibrationPipeline(
+      ['--review-dataset', corruptPath, '--dry-run', '--format', 'json'],
+      { cwd: repoDir },
+    );
+    expect(corruptRes.ok).toBe(false);
+    expect(corruptRes.exitCode).toBe(2);
+  });
+
+  it('exposes unchained laya calibrate --dry-run --format json via CLI', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '..');
+    const outDir = makeTempDir('unchained-cli-cal-');
+    const res = spawnSync(
+      process.execPath,
+      [
+        path.join(repoRoot, 'bin', 'unchained.js'),
+        'laya',
+        'calibrate',
+        '--dry-run',
+        '--format',
+        'json',
+        '--output-dir',
+        outDir,
+      ],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout) as { ok: boolean; dryRun: boolean; counts: { train: number } };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.dryRun).toBe(true);
+    expect(parsed.counts.train).toBeGreaterThanOrEqual(MIN_TYPE_N);
   });
 });

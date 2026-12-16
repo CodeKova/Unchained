@@ -47,6 +47,9 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       'skills/',
       'scripts/laya-sidecar.sh',
       'scripts/laya-sidecar.ps1',
+      'scripts/laya-calibrate.mjs',
+      'scripts/laya-dataset-miner.mjs',
+      'scripts/laya-calibrate-worker.py',
       'CHANGELOG.md',
     ]);
   });
@@ -64,7 +67,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       .readdirSync(path.join(tmpDir, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(11);
+    expect(unpackedDirs).toHaveLength(12);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).not.toContain('spec-migrate-speckit');
@@ -84,7 +87,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       skills: Record<string, { sha256: string; source?: string }>;
     };
     expect(lockJson.lockfileVersion).toBe(2);
-    expect(Object.keys(lockJson.skills)).toHaveLength(11);
+    expect(Object.keys(lockJson.skills)).toHaveLength(12);
     expect(lockJson.skills['spec-apply']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate-speckit']).toBeUndefined();

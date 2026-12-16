@@ -39,6 +39,7 @@ export function parseCalibrateArgs(argv) {
     format: 'text',
     endpoint: process.env.LAYA_ENDPOINT || 'http://127.0.0.1:8000',
     datasetsDir: undefined,
+    reviewDataset: undefined,
     pythonBin: process.env.LAYA_CALIBRATE_PYTHON || undefined,
     checkpointDir: path.join(os.homedir(), '.unchained', 'laya-models'),
     minConfidence: 0.75,
@@ -93,6 +94,15 @@ export function parseCalibrateArgs(argv) {
       if (!val) return { ok: false, error: '--datasets-dir requires a value.' };
       opts.datasetsDir = val;
       i += 1;
+    } else if (arg === '--review-dataset') {
+      const val = argv[i + 1];
+      if (!val) return { ok: false, error: '--review-dataset requires a value.' };
+      opts.reviewDataset = val;
+      i += 1;
+    } else if (arg.startsWith('--review-dataset=')) {
+      const val = arg.slice('--review-dataset='.length);
+      if (!val) return { ok: false, error: '--review-dataset requires a value.' };
+      opts.reviewDataset = val;
     } else if (arg === '--python-bin') {
       const val = argv[i + 1];
       if (!val) return { ok: false, error: '--python-bin requires a value.' };
@@ -442,6 +452,7 @@ export async function runCalibrationPipeline(argv, envOptions = {}) {
     const mined = mineLayaDatasets({
       cwd,
       outputDir: path.join(outputDir, 'datasets'),
+      ...(opts.reviewDataset ? { reviewDatasetPath: path.resolve(cwd, opts.reviewDataset) } : {}),
     });
     if (!mined.ok) {
       return { ok: false, exitCode: 2, format: opts.format, error: mined.errors.join(' | ') };

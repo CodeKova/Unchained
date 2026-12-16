@@ -358,7 +358,7 @@ describe('horizon-workflow-skills', () => {
     expect(specHotfix).toContain('Next Goal');
   });
 
-  it('enforces the user-language response directive across all 12 core workflow skills', () => {
+  it('enforces the user-language response directive across all 13 core workflow skills', () => {
     const coreSkills = [
       'spec-init',
       'spec-interview',
@@ -372,6 +372,7 @@ describe('horizon-workflow-skills', () => {
       'spec-migrate',
       'spec-wire',
       'spec-hotfix',
+      'spec-laya',
     ];
     for (const name of coreSkills) {
       const compiledPath = path.join(REPO_ROOT, '.agents', 'skills', name, 'SKILL.md');

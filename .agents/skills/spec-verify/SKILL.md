@@ -24,6 +24,9 @@ Independently audit a change implemented with `spec-apply`, validating oracle in
 ## 2. Blocking Deterministic Gates (Hard Plane)
 Run in order and stop approval if any fails:
 1. **Anti-tamper integrity:** `unchained tamper-check --require-lock --strict`
+   - **Automatic `--base` resolution:** When `--base` is omitted, `tamper-check` resolves it automatically from `lock.base_commit` in `.unchained/.apply-lock.json` v2.
+   - **Additive JSON contract (`--format json`):** Reports `baseRefResolved`, `lockVersion`, and per-violation `classification` (`inviolable_path` | `hard_cheat` | `rebase_drift` | `legitimate_candidate`) and `fingerprint` (`BLAKE2b-64`, 16 hex chars).
+   - **Auto-migration notice:** A legacy v1 lock in a valid Git repository is auto-migrated to v2 (`migrated_from_v1: true`) and emits the `LOCK_V1_MIGRATED_TO_V2` degradation notice (without a valid Git/`HEAD`, it fails *fail-closed* with `LOCKFILE_CORRUPT`).
 2. **Project invariants:** `unchained check-invariants`
 3. **Full repository gates:** build, lint, full test suite, and architecture check.
 

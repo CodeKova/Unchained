@@ -3,9 +3,9 @@ name: spec-autopilot
 description: >-
   Orchestrates the full Unchained lifecycle for a single change using a swarm:
   proposer (explore -> interview -> propose with parallelizable tasks) -> lock ->
-  parallel lane appliers with lane verifiers -> clean-session fail-closed gatekeeper,
-  leaving the change unlocked and ready for /spec-archive <change-id> (or archived
-  with --auto-archive). Use when the user invokes /spec-autopilot or asks to
+  parallel lane appliers with lane verifiers -> clean-session fail-closed gatekeeper ->
+  automatic archiver worker/subagent by default (unless --no-auto-archive or
+  SOURCE_OF_TRUTH_NOTES is non-empty). Use when the user invokes /spec-autopilot or asks to
   automate the Unchained lifecycle for a change.
 disable-model-invocation: true
 ---
@@ -29,7 +29,7 @@ All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, 
 - `--max-retries <N>` (optional, default `3`): maximum `gate <-> applier` rounds and `applier <-> lverif` cycles per lane.
 - `--max-parallel <N>` (optional, default `4`): maximum number of appliers running concurrently inside a single wave.
 - `--fully-autonomous` (optional, default `false` when invoking `/spec-autopilot` directly; implicitly `true` under `/spec-autoroadmap`): forces Option A auto-answers on `spec-interview` questions without pausing on UX or configuration ambiguities.
-- `--auto-archive` (optional, default `false`): only when explicitly requested by the user, spawns a final `archiver` worker after gatekeeper approval. **Blocked if `SOURCE_OF_TRUTH_NOTES` is non-empty** until explicit human confirmation.
+- `--auto-archive` (optional, default `true`): automatically spawns a final `archiver` worker (`MODE: AUTOPILOT`, or `unchained-archiver` subagent in `SEQUENTIAL_FALLBACK`) after gatekeeper approval to archive the change; pass `--no-auto-archive` (or `--auto-archive=false`) to skip auto-archiving. **Blocked if `SOURCE_OF_TRUTH_NOTES` is non-empty** until explicit human confirmation.
 
 ## Orchestrator Role & `/spec-autopilot` Specifics
 - The main agent acts exclusively as the root spec coordinator (`coordinator`): it manages orchestration state, dispatches workers per [references/swarm-protocol.md](./references/swarm-protocol.md), handles governance CLI calls, checks off `tasks.md` as single-writer, and reports concise outcomes.
@@ -37,8 +37,8 @@ All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, 
 - **Interview pause rule:** on `NEEDS_USER_ANSWERS`, pause and ask the user unless `--fully-autonomous` is set.
 - **Sequential fallback:** when `swarm` tooling is unavailable or `swarm add` fails, execute the same phases sequentially via subagents (one lane at a time, fresh gatekeeper per round) and report `EXECUTION_MODE: SEQUENTIAL_FALLBACK` (see [references/swarm-protocol.md](./references/swarm-protocol.md)).
 - **Completion output:**
-  - By default (`--auto-archive` off): verify no apply lock remains, confirm `archive <change-id> --dry-run` passes, present an executive summary in the user's language (`EXECUTION_MODE`, branch, `Risk Tier`, lanes per wave, gate rounds, interview decisions, gate status, advisory notes, `LATENT_DEFECTS_FOUND`, `ESCAPE_VALVE_NOTES`, `SOURCE_OF_TRUTH_NOTES`), and emit a copyable `text` handoff block for `/spec-archive <change-id>`.
-  - With `--auto-archive`: spawn `archiver` (`MODE: AUTOPILOT`) **only** when `SOURCE_OF_TRUTH_NOTES` has no pending unapproved amendments; otherwise stop before archiving and request explicit human confirmation.
+  - By default (`--auto-archive` enabled): verify no apply lock remains, confirm `archive <change-id> --dry-run` passes, and spawn `archiver` (`MODE: AUTOPILOT`, or the `unchained-archiver` subagent in `SEQUENTIAL_FALLBACK`) **only** when `SOURCE_OF_TRUTH_NOTES` has no pending unapproved amendments; once `archiver` finishes, present the executive summary in the user's language (`EXECUTION_MODE`, branch, `Risk Tier`, lanes per wave, gate rounds, interview decisions, gate status, advisory notes, `LATENT_DEFECTS_FOUND`, `ESCAPE_VALVE_NOTES`, `SOURCE_OF_TRUTH_NOTES`, and archive/merge outcome). If `SOURCE_OF_TRUTH_NOTES` has pending unapproved amendments, stop before archiving and request explicit human confirmation.
+  - With `--no-auto-archive` (`--auto-archive=false`): skip spawning `archiver`, verify no apply lock remains, confirm `archive <change-id> --dry-run` passes, present the executive summary in the user's language, and emit a copyable `text` handoff block for `/spec-archive <change-id>`.
 
 ## Non-Negotiable Boundaries
 - Preserve `SOURCE_OF_TRUTH.md` unchanged until explicit human confirmation is recorded (it serves as the repository's constitutional baseline).

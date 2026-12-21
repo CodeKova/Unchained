@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
@@ -7,13 +8,17 @@ import {
   APPLY_LOCK_RELATIVE_PATH,
   ApplyLockError,
   matchesAnyGlob,
-  readApplyLock,
+  migrateApplyLockV1ToV2,
+  readApplyLockForMigration,
+  resolveGitHeadCommit,
   toPosixPath,
   verifyApplyLock,
 } from './apply-lock.js';
+import type { ApplyLockV2File } from './apply-lock.js';
 import { loadProjectProfile } from './config.js';
 import {
   loadInvariantsManifest,
+  resolveInviolableGlobs,
   resolveProtectedGlobs,
   resolveTamperDetectionConfig,
 } from './governance-schemas.js';
@@ -32,12 +37,29 @@ export type TamperViolationCode =
   | 'THIRD_PARTY_MOCK'
   | 'MOCK_TO_ASSERTION_RATIO_EXCEEDED';
 
+export type ViolationClassification =
+  | 'inviolable_path'
+  | 'hard_cheat'
+  | 'rebase_drift'
+  | 'legitimate_candidate';
+
 export interface TamperViolation {
   code: TamperViolationCode;
   severity: 'error' | 'warning';
   file: string;
   line?: number;
   message: string;
+  classification: ViolationClassification;
+  fingerprint: string;
+}
+
+interface RawTamperViolation {
+  code: TamperViolationCode;
+  severity: 'error' | 'warning';
+  file: string;
+  line?: number;
+  message: string;
+  symbolOrRule?: string;
 }
 
 export interface TamperCheckOptions {
@@ -50,7 +72,8 @@ export interface TamperCheckOptions {
 
 export type DegradationNoticeCode =
   | 'AST_SKIPPED_NON_TS_JS'
-  | 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS';
+  | 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS'
+  | 'LOCK_V1_MIGRATED_TO_V2';
 
 export interface DegradationNotice {
   code: DegradationNoticeCode;
@@ -66,6 +89,89 @@ export interface TamperCheckResult {
   violations: TamperViolation[];
   degraded: boolean;
   notices: DegradationNotice[];
+  baseRefResolved: string | null;
+  lockVersion: 2 | null;
+}
+
+const HARD_CHEAT_CODES = new Set<TamperViolationCode>([
+  'TEST_SKIPPED_OR_FOCUSED',
+  'ASSERTION_DELETED',
+  'ASSERTION_RELAXED',
+  'PROCESS_EXIT_IN_TEST',
+  'MOCK_TO_ASSERTION_RATIO_EXCEEDED',
+  'THIRD_PARTY_MOCK',
+  'PROTECTED_FILE_DELETED',
+  'LOCKFILE_MISSING',
+  'LOCKFILE_CORRUPT',
+]);
+
+export function computeViolationFingerprint(
+  code: TamperViolationCode,
+  file: string,
+  normalizedSymbolOrRule: string,
+): string {
+  const payload = `${code}|${toPosixPath(file).toLowerCase()}|${normalizedSymbolOrRule.trim().toLowerCase()}`;
+  return crypto
+    .createHash('blake2b512')
+    .update(payload, 'utf8')
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function isRebaseDrift(
+  workspaceRoot: string,
+  file: string,
+  activeLock: ApplyLockV2File | null,
+  currentHead: string | null,
+): boolean {
+  if (activeLock === null || currentHead === null) {
+    return false;
+  }
+  const posixFile = toPosixPath(file);
+  const statusOut = runGitSafe(workspaceRoot, ['status', '--porcelain', '--', posixFile]);
+  if (statusOut === null || statusOut.trim().length !== 0) {
+    return false;
+  }
+  if (activeLock.base_commit.toLowerCase() === currentHead.toLowerCase()) {
+    return false;
+  }
+  const mergeBase = runGitSafe(workspaceRoot, ['merge-base', activeLock.base_commit, 'HEAD']);
+  if (mergeBase === null || mergeBase.trim().length === 0) {
+    return false;
+  }
+  const diffOut = runGitSafe(workspaceRoot, [
+    'diff',
+    `${mergeBase.trim()}..HEAD`,
+    '--',
+    posixFile,
+  ]);
+  return diffOut !== null && diffOut.trim().length === 0;
+}
+
+export function classifyTamperViolation(params: {
+  code: TamperViolationCode;
+  file: string;
+  inviolableGlobs: readonly string[];
+  workspaceRoot: string;
+  activeLock: ApplyLockV2File | null;
+  currentHead: string | null;
+}): ViolationClassification {
+  if (HARD_CHEAT_CODES.has(params.code)) {
+    return 'hard_cheat';
+  }
+  if (
+    (params.code === 'PROTECTED_FILE_MODIFIED' || params.code === 'PROTECTED_FILE_ADDED') &&
+    matchesAnyGlob(params.file, params.inviolableGlobs)
+  ) {
+    return 'inviolable_path';
+  }
+  if (
+    (params.code === 'PROTECTED_FILE_MODIFIED' || params.code === 'PROTECTED_FILE_ADDED') &&
+    isRebaseDrift(params.workspaceRoot, params.file, params.activeLock, params.currentHead)
+  ) {
+    return 'rebase_drift';
+  }
+  return 'legitimate_candidate';
 }
 
 const NODE_BUILTINS = new Set<string>([
@@ -260,7 +366,7 @@ function inspectAssertionDiffs(
   baseRef: string,
   headRef: string | undefined,
   config: TamperDetectionConfig,
-): TamperViolation[] {
+): RawTamperViolation[] {
   if (!config.forbid_test_deletion_or_skip) {
     return [];
   }
@@ -327,7 +433,7 @@ function inspectAssertionDiffs(
     }
   }
 
-  const violations: TamperViolation[] = [];
+  const violations: RawTamperViolation[] = [];
   for (const [file, stats] of fileStats.entries()) {
     if (stats.removedAssertions > stats.addedAssertions) {
       violations.push({
@@ -335,6 +441,7 @@ function inspectAssertionDiffs(
         severity: 'error',
         file,
         message: `Test assertions decreased in ${file} (removed ${String(stats.removedAssertions)}, added ${String(stats.addedAssertions)}).`,
+        symbolOrRule: 'assertion_deleted',
       });
     } else if (
       stats.removedStrict > stats.addedStrict &&
@@ -345,6 +452,7 @@ function inspectAssertionDiffs(
         severity: 'error',
         file,
         message: `Strict assertions were relaxed to weaker matchers in ${file}.`,
+        symbolOrRule: 'assertion_relaxed',
       });
     }
   }
@@ -374,36 +482,39 @@ function analyzePortableLexical(
   relFile: string,
   content: string,
   config: TamperDetectionConfig,
-): TamperViolation[] {
-  const violations: TamperViolation[] = [];
+): RawTamperViolation[] {
+  const violations: RawTamperViolation[] = [];
   const lines = content.split(/\r?\n/);
 
   for (let i = 0; i < lines.length; i += 1) {
     const lineText = lines[i] ?? '';
     const lineNum = i + 1;
     if (config.forbid_test_deletion_or_skip) {
-      if (
-        /\bSkipTest\b|\bpytest\.mark\.skip\b/.test(lineText) ||
-        /\bt\.(?:Skip|SkipNow|Skipf)\s*\(/.test(lineText) ||
-        /#\[\s*ignore(?:\s*=|\s*\])/.test(lineText)
-      ) {
+      const skipMatch =
+        /\b(SkipTest|pytest\.mark\.skip)\b/.exec(lineText) ??
+        /\b(t\.(?:Skip|SkipNow|Skipf))\s*\(/.exec(lineText) ??
+        /(#\[\s*ignore(?:\s*=|\s*\]))/.exec(lineText);
+      if (skipMatch !== null) {
         violations.push({
           code: 'TEST_SKIPPED_OR_FOCUSED',
           severity: 'error',
           file: relFile,
           line: lineNum,
           message: `Skipped test marker detected in ${relFile}:${String(lineNum)}.`,
+          symbolOrRule: skipMatch[1] ?? 'skip',
         });
       }
     }
     if (config.forbid_process_exit_in_tests) {
-      if (/\b(?:sys\.exit|os\.Exit)\s*\(\s*0\s*\)/.test(lineText)) {
+      const exitMatch = /\b(sys\.exit|os\.Exit)\s*\(\s*0\s*\)/.exec(lineText);
+      if (exitMatch !== null) {
         violations.push({
           code: 'PROCESS_EXIT_IN_TEST',
           severity: 'error',
           file: relFile,
           line: lineNum,
           message: `Process exit(0) detected in test file ${relFile}:${String(lineNum)}.`,
+          symbolOrRule: exitMatch[1] ?? 'process.exit',
         });
       }
     }
@@ -417,7 +528,7 @@ function analyzeTsTestSource(
   relFile: string,
   content: string,
   config: TamperDetectionConfig,
-): TamperViolation[] {
+): RawTamperViolation[] {
   const sourceFile = ts.createSourceFile(
     relFile,
     content,
@@ -425,7 +536,7 @@ function analyzeTsTestSource(
     true,
   );
 
-  const violations: TamperViolation[] = [];
+  const violations: RawTamperViolation[] = [];
   let mockCount = 0;
   let assertionCount = 0;
 
@@ -449,6 +560,7 @@ function analyzeTsTestSource(
             file: relFile,
             line: getLine(node),
             message: `Forbidden skipped/focused test call "${name}(...)" in ${relFile}:${String(getLine(node))}.`,
+            symbolOrRule: name,
           });
         }
       }
@@ -474,6 +586,7 @@ function analyzeTsTestSource(
             file: relFile,
             line: getLine(node),
             message: `Forbidden skipped/focused test "${receiver}.${prop}(...)" in ${relFile}:${String(getLine(node))}.`,
+            symbolOrRule: `${receiver}.${prop}`,
           });
         }
 
@@ -488,6 +601,7 @@ function analyzeTsTestSource(
             file: relFile,
             line: getLine(node),
             message: `Forbidden process.exit(...) call in test file ${relFile}:${String(getLine(node))}.`,
+            symbolOrRule: 'process.exit',
           });
         }
 
@@ -511,6 +625,7 @@ function analyzeTsTestSource(
                   file: relFile,
                   line: getLine(node),
                   message: `Forbidden third-party mock ${receiver}.${prop}("${spec}") in ${relFile}:${String(getLine(node))}.`,
+                  symbolOrRule: `${receiver}.${prop}:${spec}`,
                 });
               }
             }
@@ -538,6 +653,7 @@ function analyzeTsTestSource(
         severity: 'error',
         file: relFile,
         message: `Mock-to-assertion ratio ${ratioText} exceeds max_mock_to_assertion_ratio (${String(config.max_mock_to_assertion_ratio)}) in ${relFile}.`,
+        symbolOrRule: 'mock-ratio',
       });
     }
   }
@@ -554,35 +670,52 @@ export async function runTamperCheck(
     profile.governance?.invariants_path ?? path.join('.unchained', 'invariants.yaml');
   const { data: invariants } = loadInvariantsManifest(rootAbs, invariantsPath);
   const protectedGlobs = resolveProtectedGlobs(invariants, profile);
+  const inviolableGlobs = resolveInviolableGlobs(invariants);
   const tamperConfig = resolveTamperDetectionConfig(invariants);
 
-  const violations: TamperViolation[] = [];
+  const rawViolations: RawTamperViolation[] = [];
+  const notices: DegradationNotice[] = [];
   let usedApplyLock = false;
   let usedGitDiff = false;
+  let activeLock: ApplyLockV2File | null = null;
+  let lockVersion: 2 | null = null;
 
-  // 1. Dual-source protected-path integrity: apply-lock
+  // 1. Dual-source protected-path integrity: apply-lock (with v1->v2 auto-migration)
   try {
-    const lockRead = readApplyLock(rootAbs);
+    const lockRead = readApplyLockForMigration(rootAbs);
     if (lockRead.exists) {
       usedApplyLock = true;
-      const verified = verifyApplyLock(rootAbs, lockRead.lock);
+      if (lockRead.version === 1) {
+        activeLock = migrateApplyLockV1ToV2(rootAbs, lockRead.legacyLock);
+        lockVersion = 2;
+        notices.push({
+          code: 'LOCK_V1_MIGRATED_TO_V2',
+          message: `Auto-migrated ${APPLY_LOCK_RELATIVE_PATH} from v1 to v2 with base_commit ${activeLock.base_commit}.`,
+          files: [APPLY_LOCK_RELATIVE_PATH],
+        });
+      } else {
+        activeLock = lockRead.lock;
+        lockVersion = 2;
+      }
+
+      const verified = verifyApplyLock(rootAbs, activeLock);
       for (const drift of verified.drifts) {
         if (drift.kind === 'modified') {
-          violations.push({
+          rawViolations.push({
             code: 'PROTECTED_FILE_MODIFIED',
             severity: 'error',
             file: drift.file,
             message: `Protected file SHA-256 mismatch against apply-lock: ${drift.file}`,
           });
         } else if (drift.kind === 'deleted') {
-          violations.push({
+          rawViolations.push({
             code: 'PROTECTED_FILE_DELETED',
             severity: 'error',
             file: drift.file,
             message: `Protected file deleted while apply-lock is active: ${drift.file}`,
           });
         } else {
-          violations.push({
+          rawViolations.push({
             code: 'PROTECTED_FILE_ADDED',
             severity: 'error',
             file: drift.file,
@@ -591,7 +724,7 @@ export async function runTamperCheck(
         }
       }
     } else if (options.requireLock === true) {
-      violations.push({
+      rawViolations.push({
         code: 'LOCKFILE_MISSING',
         severity: 'error',
         file: APPLY_LOCK_RELATIVE_PATH,
@@ -601,7 +734,7 @@ export async function runTamperCheck(
   } catch (err) {
     if (err instanceof ApplyLockError) {
       usedApplyLock = true;
-      violations.push({
+      rawViolations.push({
         code: 'LOCKFILE_CORRUPT',
         severity: 'error',
         file: APPLY_LOCK_RELATIVE_PATH,
@@ -612,17 +745,24 @@ export async function runTamperCheck(
     }
   }
 
-  // 2. Dual-source protected-path integrity: git diff (when --base provided)
+  // 2. Dual-source protected-path integrity: git diff (explicit --base or lock.base_commit)
+  const baseRefResolved =
+    options.baseRef !== undefined && options.baseRef.trim().length > 0
+      ? options.baseRef.trim()
+      : activeLock !== null
+        ? activeLock.base_commit
+        : null;
+
   let gitChangedEntries: GitNameStatusEntry[] = [];
-  if (options.baseRef !== undefined && options.baseRef.trim().length > 0) {
+  if (baseRefResolved !== null) {
     usedGitDiff = true;
     gitChangedEntries = collectGitChangedEntries(
       rootAbs,
-      options.baseRef.trim(),
+      baseRefResolved,
       options.headRef?.trim(),
     );
 
-    const existingViolationKeys = new Set(violations.map((v) => `${v.code}:${v.file}`));
+    const existingViolationKeys = new Set(rawViolations.map((v) => `${v.code}:${v.file}`));
     for (const entry of gitChangedEntries) {
       if (!matchesAnyGlob(entry.file, protectedGlobs)) {
         continue;
@@ -635,7 +775,7 @@ export async function runTamperCheck(
       const key = `${code}:${entry.file}`;
       if (!existingViolationKeys.has(key)) {
         existingViolationKeys.add(key);
-        violations.push({
+        rawViolations.push({
           code,
           severity: 'error',
           file: entry.file,
@@ -645,10 +785,10 @@ export async function runTamperCheck(
     }
 
     // 3. Assertion deletion & relaxation in git diff
-    violations.push(
+    rawViolations.push(
       ...inspectAssertionDiffs(
         rootAbs,
-        options.baseRef.trim(),
+        baseRefResolved,
         options.headRef?.trim(),
         tamperConfig,
       ),
@@ -683,24 +823,57 @@ export async function runTamperCheck(
     }
 
     if (isTsJsFile(relFile) && tsModule !== undefined) {
-      violations.push(...analyzeTsTestSource(tsModule, relFile, content, tamperConfig));
+      rawViolations.push(...analyzeTsTestSource(tsModule, relFile, content, tamperConfig));
     } else {
-      violations.push(...analyzePortableLexical(relFile, content, tamperConfig));
+      rawViolations.push(...analyzePortableLexical(relFile, content, tamperConfig));
     }
   }
 
   const nonTsJsTestFiles = testFilesToAnalyze.filter((f) => !isTsJsFile(f));
-  const degraded = nonTsJsTestFiles.length > 0;
-  const notices: DegradationNotice[] = degraded
-    ? [
-        {
-          code: 'AST_SKIPPED_NON_TS_JS',
-          message: `AST analysis skipped for ${String(nonTsJsTestFiles.length)} non-TS/JS test file(s); SHA-256, git diff, and portable lexical checks applied.`,
-          files: nonTsJsTestFiles,
-        },
-      ]
-    : [];
+  if (nonTsJsTestFiles.length > 0) {
+    notices.push({
+      code: 'AST_SKIPPED_NON_TS_JS',
+      message: `AST analysis skipped for ${String(nonTsJsTestFiles.length)} non-TS/JS test file(s); SHA-256, git diff, and portable lexical checks applied.`,
+      files: nonTsJsTestFiles,
+    });
+  }
 
+  const needsHeadForRebaseCheck =
+    activeLock !== null &&
+    rawViolations.some(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' || v.code === 'PROTECTED_FILE_ADDED',
+    );
+  const currentHead = needsHeadForRebaseCheck ? resolveGitHeadCommit(rootAbs) : null;
+
+  const violations: TamperViolation[] = rawViolations.map((raw) => {
+    const classification = classifyTamperViolation({
+      code: raw.code,
+      file: raw.file,
+      inviolableGlobs,
+      workspaceRoot: rootAbs,
+      activeLock,
+      currentHead,
+    });
+    const fingerprint = computeViolationFingerprint(
+      raw.code,
+      raw.file,
+      raw.symbolOrRule ?? raw.code,
+    );
+    const enriched: TamperViolation = {
+      code: raw.code,
+      severity: raw.severity,
+      file: raw.file,
+      message: raw.message,
+      classification,
+      fingerprint,
+    };
+    if (raw.line !== undefined) {
+      enriched.line = raw.line;
+    }
+    return enriched;
+  });
+
+  const degraded = notices.length > 0;
   const source: TamperCheckResult['source'] =
     usedApplyLock && usedGitDiff
       ? 'both'
@@ -719,5 +892,7 @@ export async function runTamperCheck(
     violations,
     degraded,
     notices,
+    baseRefResolved,
+    lockVersion,
   };
 }

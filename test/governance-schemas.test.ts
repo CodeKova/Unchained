@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../src/cli/index.js';
 import {
+  CLASS_0_INVIOLABLE_PATHS,
   ConfigError,
   loadHooksConfig,
   loadInvariantsBaseline,
@@ -11,6 +12,7 @@ import {
   loadProjectProfile,
   loadSkillsLock,
   loadSkillsRegistry,
+  resolveInviolableGlobs,
   resolveProtectedGlobs,
   resolveTamperDetectionConfig,
 } from '../src/core/index.js';
@@ -483,6 +485,56 @@ tamper_detection:
     );
     expect(() => loadInvariantsManifest(root)).toThrow(ConfigError);
     expect(() => loadInvariantsManifest(root)).toThrow(/max_mock_to_assertion_ratio/);
+  });
+
+  it('keeps CLASS_0_INVIOLABLE_PATHS immutable when overriding locked_paths_during_apply and merges inviolable_paths additively', () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'project-profile.yaml'),
+      `testing:
+  step_definitions_globs:
+    - "test/steps/**/*.ts"
+`,
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `schema_version: "2.0"
+invariants: []
+locked_paths_during_apply: []
+inviolable_paths:
+  - "security/policies/**"
+  - ".agents\\\\skills-lock.json"
+`,
+      'utf8',
+    );
+
+    const profile = loadProjectProfile(root).profile;
+    const loaded = loadInvariantsManifest(root);
+    const inviolable = resolveInviolableGlobs(loaded.data);
+    const protectedGlobs = resolveProtectedGlobs(loaded.data, profile);
+
+    expect(CLASS_0_INVIOLABLE_PATHS).toContain('.agents/skills-lock.json');
+    expect(CLASS_0_INVIOLABLE_PATHS).toHaveLength(9);
+    for (const required of CLASS_0_INVIOLABLE_PATHS) {
+      expect(inviolable).toContain(required);
+      expect(protectedGlobs).toContain(required);
+    }
+    expect(inviolable).toContain('security/policies/**');
+    expect(protectedGlobs).toContain('security/policies/**');
+    expect(protectedGlobs).toContain('test/steps/**/*.ts');
+    // Normalized deduplication check
+    expect(inviolable.filter((g) => g === '.agents/skills-lock.json')).toHaveLength(1);
+
+    // Empty string in inviolable_paths is rejected
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `inviolable_paths:
+  - ""
+`,
+      'utf8',
+    );
+    expect(() => loadInvariantsManifest(root)).toThrow(ConfigError);
   });
 
   it('emits structured JSON on stdout with exitCode 2 when ConfigError occurs under --format json', async () => {

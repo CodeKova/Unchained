@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   analyzeCorpus,
+  ApplyLockError,
   archiveChange,
   buildImpactMap,
   checkInvariants,
@@ -1251,27 +1252,49 @@ function handleLock(parsed: ParsedFlags): number {
     lockOptions.changeId = parsed.changeId;
   }
 
-  const result = createApplyLock(lockOptions);
-  if (parsed.format === 'json') {
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          ok: true,
-          root: info.root,
-          lockPath: result.lockPath,
-          fileCount: result.fileCount,
-          lock: result.lock,
-        },
-        null,
-        2,
-      )}\n`,
-    );
-  } else {
-    process.stdout.write(
-      `Locked ${String(result.fileCount)} protected file(s) -> ${result.lockPath}\n`,
-    );
+  try {
+    const result = createApplyLock(lockOptions);
+    if (parsed.format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            ok: true,
+            root: info.root,
+            lockPath: result.lockPath,
+            fileCount: result.fileCount,
+            lock: result.lock,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else {
+      process.stdout.write(
+        `Locked ${String(result.fileCount)} protected file(s) -> ${result.lockPath}\n`,
+      );
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof ApplyLockError) {
+      if (parsed.format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: false,
+              code: err.code,
+              errorMessage: err.message,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        process.stderr.write(`Lock error (${err.code}): ${err.message}\n`);
+      }
+      return 1;
+    }
+    throw err;
   }
-  return 0;
 }
 
 function handleUnlock(parsed: ParsedFlags): number {
@@ -1377,7 +1400,9 @@ async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
     }
     for (const v of result.violations) {
       const loc = v.line !== undefined ? `${v.file}:${String(v.line)}` : v.file;
-      process.stdout.write(`[${v.severity.toUpperCase()}] (${v.code}) ${loc} - ${v.message}\n`);
+      process.stdout.write(
+        `[${v.severity.toUpperCase()}] [${v.classification}] (${v.code}) ${loc} fp=${v.fingerprint} - ${v.message}\n`,
+      );
     }
     if (result.ok) {
       process.stdout.write(

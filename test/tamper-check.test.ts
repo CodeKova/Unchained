@@ -7,6 +7,7 @@ import {
   computeViolationFingerprint,
   createApplyLock,
   readApplyLock,
+  removeApplyLock,
   resolveGitHeadCommit,
   runTamperCheck,
 } from '../src/core/index.js';
@@ -520,6 +521,7 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
     expect(sameHeadV?.classification).toBe('legitimate_candidate');
 
     // Negative C: committed change since merge-base (git diff <merge-base>..HEAD non-empty) -> legitimate_candidate
+    removeApplyLock(root);
     createApplyLock({
       workspaceRoot: root,
       lockedGlobs: ['test/fixtures/**'],

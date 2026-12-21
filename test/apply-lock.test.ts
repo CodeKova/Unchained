@@ -16,6 +16,7 @@ import {
   resolveGitHeadCommit,
   resolveProposalRiskTier,
   verifyApplyLock,
+  writeApplyLockFileAtomic,
 } from '../src/core/index.js';
 
 const TEST_BASE_COMMIT = 'a'.repeat(40);
@@ -250,6 +251,86 @@ describe('apply-lock core', () => {
       ApplyLockV2Schema.safeParse({ ...created.lock, base_commit: 'b'.repeat(50) }).success,
     ).toBe(false);
   });
+
+  it('rejects createApplyLock with LOCK_ALREADY_ACTIVE without overwriting active lock', () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'test/steps/auth.ts', 'export const step = true;\n');
+
+    const first = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'first-change',
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: ['test/steps/**/*.ts'],
+    });
+    const modifiedLock = {
+      ...first.lock,
+      reconcile_count: 1,
+      revert_count: 1,
+      seen_fingerprints: ['0123456789abcdef'],
+    };
+    writeApplyLockFileAtomic(first.lockPath, modifiedLock);
+
+    let caught: unknown;
+    try {
+      createApplyLock({
+        workspaceRoot: root,
+        changeId: 'second-change',
+        baseCommit: 'b'.repeat(40),
+        lockedGlobs: ['test/steps/**/*.ts'],
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ApplyLockError);
+    expect((caught as ApplyLockError).code).toBe('LOCK_ALREADY_ACTIVE');
+
+    const readBack = readApplyLock(root);
+    expect(readBack.exists).toBe(true);
+    if (readBack.exists) {
+      expect(readBack.lock.change_id).toBe('first-change');
+      expect(readBack.lock.base_commit).toBe(TEST_BASE_COMMIT);
+      expect(readBack.lock.reconcile_count).toBe(1);
+      expect(readBack.lock.revert_count).toBe(1);
+      expect(readBack.lock.seen_fingerprints).toEqual(['0123456789abcdef']);
+    }
+  });
+
+  it('rejects removeApplyLock with POST_RECONCILE_UNVERIFIED until post_reconcile_verified is true', () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'test/steps/auth.ts', 'export const step = true;\n');
+
+    const created = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'reconciled-change',
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: ['test/steps/**/*.ts'],
+    });
+
+    writeApplyLockFileAtomic(created.lockPath, {
+      ...created.lock,
+      reconcile_count: 1,
+      post_reconcile_verified: false,
+    });
+
+    let caught: unknown;
+    try {
+      removeApplyLock(root);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(ApplyLockError);
+    expect((caught as ApplyLockError).code).toBe('POST_RECONCILE_UNVERIFIED');
+    expect(fs.existsSync(created.lockPath)).toBe(true);
+
+    writeApplyLockFileAtomic(created.lockPath, {
+      ...created.lock,
+      reconcile_count: 1,
+      post_reconcile_verified: true,
+    });
+    expect(removeApplyLock(root).removed).toBe(true);
+    expect(fs.existsSync(created.lockPath)).toBe(false);
+  });
 });
 
 describe('unchained lock / unlock CLI', () => {
@@ -349,6 +430,59 @@ describe('unchained lock / unlock CLI', () => {
       expect(payload.ok).toBe(false);
       expect(payload.code).toBe('GIT_HEAD_UNAVAILABLE');
       expect(fs.existsSync(getApplyLockPath(root))).toBe(false);
+    } finally {
+      stdoutSpy.mockRestore();
+      process.chdir(prevCwd);
+    }
+  });
+
+  it('fails closed on CLI lock when already active and on unlock when POST_RECONCILE_UNVERIFIED', async () => {
+    const root = createTempWorkspace();
+    writeFile(
+      root,
+      '.unchained/project-profile.yaml',
+      `testing:\n  step_definitions_globs:\n    - "test/steps/**/*.ts"\n`,
+    );
+    writeFile(root, 'test/steps/login.ts', 'export const s = 1;\n');
+    initTempGitRepo(root);
+
+    const prevCwd = process.cwd();
+    const chunks: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation((chunk: string | Uint8Array) => {
+        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      });
+
+    try {
+      process.chdir(root);
+      expect(await runCli(['lock', '--change', 'c1', '--format', 'json'])).toBe(0);
+
+      chunks.length = 0;
+      const secondLockCode = await runCli(['lock', '--change', 'c2', '--format', 'json']);
+      expect(secondLockCode).toBe(1);
+      const secondLockPayload = JSON.parse(chunks.join('')) as { ok: boolean; code: string };
+      expect(secondLockPayload.ok).toBe(false);
+      expect(secondLockPayload.code).toBe('LOCK_ALREADY_ACTIVE');
+
+      const lockRead = readApplyLock(root);
+      expect(lockRead.exists).toBe(true);
+      if (lockRead.exists) {
+        writeApplyLockFileAtomic(lockRead.lockPath, {
+          ...lockRead.lock,
+          reconcile_count: 1,
+          post_reconcile_verified: false,
+        });
+      }
+
+      chunks.length = 0;
+      const unlockBlocked = await runCli(['unlock', '--format', 'json']);
+      expect(unlockBlocked).toBe(1);
+      const unlockPayload = JSON.parse(chunks.join('')) as { ok: boolean; code: string };
+      expect(unlockPayload.ok).toBe(false);
+      expect(unlockPayload.code).toBe('POST_RECONCILE_UNVERIFIED');
+      expect(fs.existsSync(getApplyLockPath(root))).toBe(true);
     } finally {
       stdoutSpy.mockRestore();
       process.chdir(prevCwd);

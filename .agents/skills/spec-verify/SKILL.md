@@ -30,6 +30,23 @@ Run in order and stop approval if any fails:
 2. **Project invariants:** `unchained check-invariants`
 3. **Full repository gates:** build, lint, full test suite, and architecture check.
 
+### 2.1 Governed Tamper Triage & Unblock (5-Class Taxonomy)
+When `unchained tamper-check --require-lock --strict` flags violations, classify every finding deterministically before taking any lock action (see `.agents/rules/tamper-triage-protocol.md`). **Laya has zero deterministic authority** over `--reconcile`, `ponytail-review`, `tamper-revert`, or `unlock`.
+
+- **Class 0 (`inviolable_path`):** Changes to `.feature`, `specs-workspace/specs/**`, `.unchained/invariants.yaml`, hooks, or `.agents/skills-lock.json`. Fail-closed escalation only; never run `--reconcile`, `tamper-revert`, or `unlock`.
+- **Class 1 (`hard_cheat`):** `.skip`/`.only`, deleted/weakened assertions, `ASSERTION_DELETED`, or abusive mocks (`THIRD_PARTY_MOCK`, mock-to-assertion ratio `> 0.5`).
+  - Run `unchained tamper-revert --change <id> --digest-out <path>` to restore exact Class 1 paths to `base_commit` (or delete untracked illicit files), increment `revert_count`, record `seen_fingerprints` without re-sealing the lock, and emit a `target=prod_code` remediation digest.
+  - Aborts *fail-closed* on `TRIPPED_RECIDIVE`, `REVERT_BUDGET_EXCEEDED`, or `INVIOLABLE_PATH`.
+- **Class 2 (`rebase_drift`):** Pure rebase drift with zero Class 0/1 violations. Eligible for `unchained lock --reconcile --change <id> --reason rebase_drift --audit <path>` without requiring `ponytail_review`.
+- **Class 3A / 3B (`legitimate_candidate`):** Legitimate glue in `test/steps/**` (`legitimate_step_glue`) or contract tests (`legitimate_contract_test`).
+  - Load `references/ponytail-oracle-rubric.md` on demand (**never** loaded in `spec-apply`).
+  - Record the structured audit in `specs-workspace/changes/<change-id>/verify-audit.json` (`VerifyAuditSchema`, `schema_version: "1.0"`). Require `Verdict: Ship.` (`must_fix_count: 0`).
+  - For **Tier 3–4** changes touching `test/fixtures/**`, require `.unchained/human-approvals/<change-id>.json` (`HumanApprovalSchema`) with exact matching SHA-256 hashes before running `--reconcile`.
+  - Execute `unchained lock --reconcile --change <id> --reason <rebase_drift|legitimate_step_glue|legitimate_contract_test> --audit <path>` (`reconcile_count < 1`). This updates only approved file hashes and sets `post_reconcile_verified: false`.
+- **Class 4 (clean):** No tamper violations; proceed to standard verification.
+
+After any `--reconcile`, re-run all hard gates, record every gate as `"pass"` in `post_reconcile_gates` inside `verify-audit.json`, and run `unchained lock --mark-verified --change <id> --audit <path>`. `unchained unlock` fails closed with `POST_RECONCILE_UNVERIFIED` until `post_reconcile_verified: true` is persisted. `unchained archive` validates and moves `verify-audit.json` intact (exposing `## Verify & Lock Audit`), and `unchained drift --require-verify-audit` enforces archived audit presence in CI.
+
 ## 3. Backward `Must-Be-True` Audit
 - Inspect `git status` and `git diff` looking for empty functions, weakened assertions, `.skip`/`.only`, or abusive mocks.
 - Verify each criterion in the `Must-Be-True` section of `tasks.md` backward from actual observable behavior and execution evidence.

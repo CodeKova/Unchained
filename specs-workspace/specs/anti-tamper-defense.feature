@@ -113,3 +113,55 @@ Feature: Defensa anti-reward hacking en tres capas
       Then conserva el comando "unchained tamper-check --require-lock --strict" sin invocar "unchained next"
       And documenta "baseRefResolved", "classification" junto con "fingerprint"
       And documenta el aviso auditable "LOCK_V1_MIGRATED_TO_V2"
+
+    @sc-lock-04
+    Scenario: Rechazo cerrado de unchained lock cuando ya existe un lock activo
+      Given un repositorio Git con ".unchained/.apply-lock.json" v2 activo
+      When se ejecuta "unchained lock --change cambio-activo --format json"
+      Then el comando aborta con código de salida uno reportando "LOCK_ALREADY_ACTIVE"
+      And el archivo ".unchained/.apply-lock.json" conserva intactos sus contadores previos
+
+    @sc-lock-05
+    Scenario: Reconciliación gobernada de test/steps tras veredicto Ship de ponytail-review
+      Given un lock v2 activo en Tier 2 con una edición legítima en "test/steps/auth.ts"
+      And un archivo "verify-audit.json" válido con "ponytail_review.verdict" igual a "Ship"
+      When se ejecuta "unchained lock --reconcile --change cambio-demo --reason legitimate_step_glue"
+      Then el comando retorna código de salida cero
+      And el lock v2 actualiza únicamente el SHA-256 del archivo aprobado incrementando "reconcile_count"
+      And fija "post_reconcile_verified" en falso registrando hashes previos junto con finales en "verify-audit.json"
+
+    @sc-lock-06
+    Scenario: Rechazo cerrado de lock --reconcile ante Clase 0, Clase 1 o fixtures Tier 3 sin aprobación
+      Given un lock v2 activo en Tier 3 con modificación en "test/fixtures/order.ts" sin aprobación humana
+      When se ejecuta "unchained lock --reconcile --change cambio-tier3 --reason legitimate_contract_test"
+      Then el comando aborta con código de salida uno reportando "HUMAN_APPROVAL_REQUIRED"
+      And rechaza también cualquier intento con "inviolable_path" junto con "hard_cheat" sin mutar el lock
+
+    @sc-lock-07
+    Scenario: Compuerta post_reconcile_verified obligatoria antes de ejecutar unchained unlock
+      Given un lock v2 activo tras una reconciliación con "post_reconcile_verified" en falso
+      When se ejecuta "unchained unlock --format json" sin acreditar los gates post-reconciliación
+      Then el comando aborta con código de salida uno reportando "POST_RECONCILE_UNVERIFIED"
+      And tras acreditar "verify-audit.json" en "pass" con "tamper-check" limpio el desbloqueo retorna cero
+
+    @sc-revert-01
+    Scenario: Auto-reversión determinista de trampa dura Clase 1 hacia base_commit
+      Given un lock v2 activo con una violación "TEST_SKIPPED_OR_FOCUSED" en un archivo de prueba
+      When se ejecuta "unchained tamper-revert --change cambio-demo --digest-out digest.json"
+      Then el comando retorna código de salida cero restaurando exactamente el archivo desde "base_commit"
+      And incrementa "revert_count" agregando el fingerprint en "seen_fingerprints" sin re-sellar el lock
+      And emite un digest dirigido a "prod_code" sin alterar archivos de producción
+
+    @sc-revert-02
+    Scenario: Aborto cerrado de tamper-revert ante reincidencia de fingerprint o ruta Clase 0
+      Given un lock v2 activo cuyo "seen_fingerprints" ya contiene el fingerprint de la violación actual
+      When se ejecuta "unchained tamper-revert --change cambio-demo --digest-out digest.json"
+      Then el comando aborta con código de salida uno sin modificar ningún archivo en disco
+      And rechaza con "INVIOLABLE_PATH" cualquier violación sobre rutas Clase 0
+
+    @sc-verify-01
+    Scenario: Distribución de ponytail-oracle-rubric.md vía sync sin autoridad determinista de Laya
+      Given "skills/spec-verify/references/ponytail-oracle-rubric.md" junto con "skills/spec-verify/SKILL.md"
+      When se ejecuta "unchained sync --update-lock" sobre un workspace limpio
+      Then la rúbrica compilada conserva paridad SHA-256 con la fuente declarando "Verdict: Ship."
+      And "spec-verify" junto con "tamper-triage-protocol.md" prohíben que Laya autorice reconciliación

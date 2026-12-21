@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadDeltaFile } from './delta.js';
+import { arePostReconcileGatesPassing, loadVerifyAudit } from './verify-audit.js';
 
 export class DriftCheckError extends Error {
   constructor(message: string) {
@@ -13,7 +14,8 @@ export class DriftCheckError extends Error {
 export type DriftFindingCode =
   | 'unreconciled-source-drift'
   | 'hotfix-grace-active'
-  | 'overdue-hotfix-reconcile';
+  | 'overdue-hotfix-reconcile'
+  | 'missing-or-invalid-verify-audit';
 
 export type DriftSeverity = 'error' | 'warning';
 
@@ -35,6 +37,7 @@ export interface DriftCheckOptions {
   headRef?: string;
   sourcePrefixes?: readonly string[];
   graceWindowHours?: number;
+  requireVerifyAudit?: boolean;
   now?: Date;
 }
 
@@ -56,6 +59,8 @@ interface GitCommitRecord {
 }
 
 const ARCHIVED_DELTA_RE = /^specs-workspace\/changes\/archive\/[^/]+\/delta\.yaml$/;
+const ARCHIVED_VERIFY_AUDIT_RE = /^specs-workspace\/changes\/archive\/[^/]+\/verify-audit\.json$/;
+const PROTECTED_TEST_GLUE_RE = /^test\/(?:steps|fixtures)\//;
 const GRACE_MARKER_RE = /\bneeds-spec-reconcile\b/i;
 
 function normalizePosix(filePath: string): string {
@@ -186,16 +191,55 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
     .filter((f) => f.length > 0);
 
   const changedSourceFiles = changedFiles.filter((f) => isTrackedSourceFile(f, sourcePrefixes));
+  const auditFindings: DriftFinding[] = [];
+
+  if (options.requireVerifyAudit === true) {
+    const changedProtectedTestFiles = changedFiles.filter((f) =>
+      PROTECTED_TEST_GLUE_RE.test(f),
+    );
+    if (changedProtectedTestFiles.length > 0) {
+      const changedArchivedAudits = changedFiles.filter((f) =>
+        ARCHIVED_VERIFY_AUDIT_RE.test(f),
+      );
+      let hasValidPassingAudit = false;
+      for (const auditRel of changedArchivedAudits) {
+        const absAudit = path.join(options.repoRoot, auditRel);
+        if (!fs.existsSync(absAudit)) {
+          continue;
+        }
+        try {
+          const audit = loadVerifyAudit(absAudit);
+          if (arePostReconcileGatesPassing(audit.post_reconcile_gates)) {
+            hasValidPassingAudit = true;
+            break;
+          }
+        } catch {
+          // Malformed or invalid verify-audit.json cannot satisfy CI requirement
+        }
+      }
+      if (!hasValidPassingAudit) {
+        auditFindings.push({
+          code: 'missing-or-invalid-verify-audit',
+          severity: 'error',
+          files: changedProtectedTestFiles,
+          message:
+            'Changes to test/steps/** or test/fixtures/** require a valid archived verify-audit.json with all post_reconcile_gates in "pass".',
+        });
+      }
+    }
+  }
+
   if (changedSourceFiles.length === 0) {
+    const hasAuditErrors = auditFindings.some((f) => f.severity === 'error');
     return {
-      ok: true,
-      exitCode: 0,
+      ok: !hasAuditErrors,
+      exitCode: hasAuditErrors ? 1 : 0,
       baseRef,
       headRef,
       changedSourceFiles: [],
       reconciledFiles: [],
       unreconciledFiles: [],
-      findings: [],
+      findings: auditFindings,
     };
   }
 
@@ -237,15 +281,16 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
   }
 
   if (unreconciledFiles.length === 0) {
+    const hasAuditErrors = auditFindings.some((f) => f.severity === 'error');
     return {
-      ok: true,
-      exitCode: 0,
+      ok: !hasAuditErrors,
+      exitCode: hasAuditErrors ? 1 : 0,
       baseRef,
       headRef,
       changedSourceFiles,
       reconciledFiles,
       unreconciledFiles: [],
-      findings: [],
+      findings: auditFindings,
     };
   }
 
@@ -283,7 +328,7 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
     }
   }
 
-  const findings: DriftFinding[] = [];
+  const findings: DriftFinding[] = [...auditFindings];
   const accountedFiles = new Set<string>();
 
   for (const group of groups) {

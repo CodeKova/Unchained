@@ -1,10 +1,13 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { computeSha256 } from '../src/core/delta.js';
 import { detectDrift } from '../src/core/drift.js';
+
+const UNCHAINED_BIN = fileURLToPath(new URL('../bin/unchained.js', import.meta.url));
 
 const tempDirs: string[] = [];
 
@@ -275,5 +278,213 @@ targets:
     expect(driftFinding).toBeDefined();
     expect(driftFinding?.severity).toBe('error');
     expect(driftFinding?.files).toEqual(['src/legacy.ts']);
+  });
+});
+
+function makeArchivedVerifyAudit(
+  changeId: string,
+  gates: Record<string, 'pass' | 'fail' | 'pending'> = {
+    tamper_check: 'pass',
+    test: 'pass',
+  },
+): Record<string, unknown> {
+  return {
+    schema_version: '1.0',
+    change_id: changeId,
+    risk_tier: 3,
+    lock_base_commit: 'a'.repeat(40),
+    decision: 'RECONCILED',
+    ponytail_review: {
+      verdict: 'Ship',
+      must_fix_count: 0,
+      not_checked: 'load tests',
+    },
+    reconciliations: [
+      {
+        timestamp: '2026-12-21T10:00:00Z',
+        reason: 'legitimate_step_glue',
+        files: [
+          {
+            file: 'test/steps/billing.steps.ts',
+            before_sha256: '1'.repeat(64),
+            after_sha256: '2'.repeat(64),
+          },
+        ],
+      },
+    ],
+    reversions: [],
+    post_reconcile_gates: gates,
+    circuit_breaker: {
+      reconcile_count: 1,
+      reconcile_limit: 1,
+      revert_count: 0,
+      revert_limit: 1,
+      seen_fingerprints: [],
+    },
+  };
+}
+
+describe('drift --require-verify-audit CI gate', () => {
+  it('fails with missing-or-invalid-verify-audit when test/steps/** changes without archived verify-audit.json', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, 'test', 'steps', 'billing.steps.ts'),
+      'export const step = true;\n',
+      'utf8',
+    );
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'test: update step definition']);
+
+    const result = detectDrift({
+      repoRoot: repo,
+      baseRef: base,
+      headRef: 'HEAD',
+      requireVerifyAudit: true,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.exitCode).toBe(1);
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.code).toBe('missing-or-invalid-verify-audit');
+    expect(result.findings[0]?.severity).toBe('error');
+    expect(result.findings[0]?.files).toEqual(['test/steps/billing.steps.ts']);
+  });
+
+  it('fails with missing-or-invalid-verify-audit when test/fixtures/** changes with non-passing or invalid archived audit', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    fs.mkdirSync(path.join(repo, 'test', 'fixtures'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, 'test', 'fixtures', 'invoice.json'),
+      '{"total": 100}\n',
+      'utf8',
+    );
+    const archiveDir = path.join(repo, 'specs-workspace', 'changes', 'archive', '2026-12-21-fix-fixture');
+    fs.mkdirSync(archiveDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(archiveDir, 'verify-audit.json'),
+      JSON.stringify(makeArchivedVerifyAudit('fix-fixture', { tamper_check: 'pass', test: 'pending' }), null, 2),
+      'utf8',
+    );
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'test: update fixture with pending gate']);
+
+    const result = detectDrift({
+      repoRoot: repo,
+      baseRef: base,
+      headRef: 'HEAD',
+      requireVerifyAudit: true,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.exitCode).toBe(1);
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.code).toBe('missing-or-invalid-verify-audit');
+    expect(result.findings[0]?.files).toEqual(['test/fixtures/invoice.json']);
+  });
+
+  it('passes when test/steps/** changes include a valid archived verify-audit.json with all gates passing', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, 'test', 'steps', 'billing.steps.ts'),
+      'export const step = true;\n',
+      'utf8',
+    );
+    const archiveDir = path.join(repo, 'specs-workspace', 'changes', 'archive', '2026-12-21-step-update');
+    fs.mkdirSync(archiveDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(archiveDir, 'verify-audit.json'),
+      JSON.stringify(makeArchivedVerifyAudit('step-update'), null, 2),
+      'utf8',
+    );
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'test: update step with valid archived audit']);
+
+    const result = detectDrift({
+      repoRoot: repo,
+      baseRef: base,
+      headRef: 'HEAD',
+      requireVerifyAudit: true,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('preserves non-regression when requireVerifyAudit is omitted or false', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'test', 'fixtures'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'test', 'steps', 'billing.steps.ts'), 'export const s = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'test', 'fixtures', 'invoice.json'), '{"ok":true}\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'test: update glue without audit flag']);
+
+    const result = detectDrift({
+      repoRoot: repo,
+      baseRef: base,
+      headRef: 'HEAD',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('supports CLI unchained drift --require-verify-audit end-to-end', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'test', 'steps', 'cli.steps.ts'), 'export const c = 1;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'test: change step without audit']);
+
+    const failRun = spawnSync(
+      process.execPath,
+      [UNCHAINED_BIN, 'drift', '--base', base, '--head', 'HEAD', '--require-verify-audit', '--format', 'json'],
+      { cwd: repo, encoding: 'utf8' },
+    );
+    expect(failRun.status).toBe(1);
+    const failJson = JSON.parse(failRun.stdout) as {
+      ok: boolean;
+      findings: Array<{ code: string; files: string[] }>;
+    };
+    expect(failJson.ok).toBe(false);
+    expect(failJson.findings[0]?.code).toBe('missing-or-invalid-verify-audit');
+    expect(failJson.findings[0]?.files).toEqual(['test/steps/cli.steps.ts']);
+
+    const archiveDir = path.join(repo, 'specs-workspace', 'changes', 'archive', '2026-12-21-cli-step');
+    fs.mkdirSync(archiveDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(archiveDir, 'verify-audit.json'),
+      JSON.stringify(makeArchivedVerifyAudit('cli-step'), null, 2),
+      'utf8',
+    );
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'chore: add archived verify-audit.json']);
+
+    const passRun = spawnSync(
+      process.execPath,
+      [UNCHAINED_BIN, 'drift', '--base', base, '--head', 'HEAD', '--require-verify-audit', '--format', 'json'],
+      { cwd: repo, encoding: 'utf8' },
+    );
+    expect(passRun.status).toBe(0);
+    const passJson = JSON.parse(passRun.stdout) as {
+      ok: boolean;
+      findings: unknown[];
+    };
+    expect(passJson.ok).toBe(true);
+    expect(passJson.findings).toEqual([]);
   });
 });

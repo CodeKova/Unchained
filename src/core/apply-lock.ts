@@ -16,7 +16,9 @@ export type ApplyLockErrorCode =
   | 'CORRUPT_LOCKFILE'
   | 'INVALID_LOCK_SCHEMA'
   | 'LOCKFILE_MISSING'
-  | 'GIT_HEAD_UNAVAILABLE';
+  | 'GIT_HEAD_UNAVAILABLE'
+  | 'LOCK_ALREADY_ACTIVE'
+  | 'POST_RECONCILE_UNVERIFIED';
 
 export class ApplyLockError extends Error {
   public readonly code: ApplyLockErrorCode;
@@ -267,9 +269,13 @@ export function normalizeWorkspaceRelativePath(
   return toPosixPath(rel);
 }
 
-function computeFileSha256Raw(filePath: string): string {
+export function computeFileSha256(filePath: string): string {
   const bytes = fs.readFileSync(filePath);
   return crypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+function computeFileSha256Raw(filePath: string): string {
+  return computeFileSha256(filePath);
 }
 
 export function collectMatchingWorkspaceFiles(
@@ -389,7 +395,7 @@ export function resolveProposalRiskTier(
   return 3;
 }
 
-function writeApplyLockAtomic(lockPath: string, lock: ApplyLockV2File): void {
+export function writeApplyLockFileAtomic(lockPath: string, lock: ApplyLockV2File): void {
   const dir = path.dirname(lockPath);
   fs.mkdirSync(dir, { recursive: true });
   const tmpPath = `${lockPath}.tmp-${String(process.pid)}-${String(Date.now())}`;
@@ -397,9 +403,21 @@ function writeApplyLockAtomic(lockPath: string, lock: ApplyLockV2File): void {
   fs.renameSync(tmpPath, lockPath);
 }
 
+function writeApplyLockAtomic(lockPath: string, lock: ApplyLockV2File): void {
+  writeApplyLockFileAtomic(lockPath, lock);
+}
+
 export function createApplyLock(options: CreateApplyLockOptions): CreateApplyLockResult {
   const rootAbs = path.resolve(options.workspaceRoot);
   const lockPath = getApplyLockPath(rootAbs);
+
+  if (fs.existsSync(lockPath)) {
+    throw new ApplyLockError(
+      'LOCK_ALREADY_ACTIVE',
+      lockPath,
+      `Cannot create apply-lock at ${lockPath}: an active lock already exists. Reconcile or unlock it first.`,
+    );
+  }
 
   let baseCommit: string;
   if (options.baseCommit !== undefined) {
@@ -587,6 +605,18 @@ export function removeApplyLock(workspaceRoot: string): RemoveApplyLockResult {
   const lockPath = getApplyLockPath(workspaceRoot);
   if (!fs.existsSync(lockPath)) {
     return { lockPath, removed: false };
+  }
+  const active = readApplyLock(workspaceRoot);
+  if (
+    active.exists &&
+    active.lock.reconcile_count > 0 &&
+    active.lock.post_reconcile_verified !== true
+  ) {
+    throw new ApplyLockError(
+      'POST_RECONCILE_UNVERIFIED',
+      lockPath,
+      `Cannot remove apply-lock at ${lockPath}: post-reconciliation verification has not been recorded. Run "unchained lock --mark-verified --change ${active.lock.change_id ?? '<id>'} --audit <path>" first.`,
+    );
   }
   fs.rmSync(lockPath, { force: true });
   return { lockPath, removed: true };

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { ApplyLockError, readApplyLock } from './apply-lock.js';
 import { loadProjectProfile } from './config.js';
 import { DeltaValidationError, loadDeltaFile } from './delta.js';
 import type { SchemaValidationIssue } from './delta.js';
@@ -9,6 +10,13 @@ import { formatArchiveDate, syncRoadmapFile } from './roadmap.js';
 import { applyTargetSpanMerge } from './span-merge.js';
 import type { AppliedSpanEdit, SpanMergeConflict, SpanMergeSuccess } from './span-merge.js';
 import type { LintViolation } from './types.js';
+import {
+  arePostReconcileGatesPassing,
+  formatVerifyAuditSummaryMarkdown,
+  loadVerifyAudit,
+  VERIFY_AUDIT_FILENAME,
+  VerifyAuditError,
+} from './verify-audit.js';
 
 export interface ArchiveChangeOptions {
   workspaceRoot: string;
@@ -39,6 +47,7 @@ export interface ArchiveChangeResult {
   validationIssues?: SchemaValidationIssue[];
   archivedDir?: string;
   roadmapUpdated?: boolean;
+  verifyAuditSummaryMarkdown?: string;
   errorMessage?: string;
 }
 
@@ -78,6 +87,76 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
       lintViolations: [],
       errorMessage: `Archive destination already exists: ${archivedDir}`,
     };
+  }
+
+  // Fail-closed if an apply-lock is still active (or corrupt) in the workspace
+  try {
+    const lockRead = readApplyLock(options.workspaceRoot);
+    if (lockRead.exists) {
+      return {
+        ok: false,
+        exitCode: 1,
+        changeId: options.changeId,
+        dryRun,
+        targets: [],
+        conflicts: [],
+        lintViolations: [],
+        errorMessage: `Aborted archive: active apply-lock exists at ${lockRead.lockPath}. Verify and unlock before archiving.`,
+      };
+    }
+  } catch (err) {
+    if (err instanceof ApplyLockError) {
+      return {
+        ok: false,
+        exitCode: 1,
+        changeId: options.changeId,
+        dryRun,
+        targets: [],
+        conflicts: [],
+        lintViolations: [],
+        errorMessage: `Aborted archive: invalid apply-lock (${err.code}): ${err.message}`,
+      };
+    }
+    throw err;
+  }
+
+  // Optional verify-audit.json validation (retrocompatible 1.x when absent)
+  let verifyAuditSummaryMarkdown: string | undefined;
+  const verifyAuditPath = path.join(changeDir, VERIFY_AUDIT_FILENAME);
+  if (fs.existsSync(verifyAuditPath)) {
+    try {
+      const audit = loadVerifyAudit(verifyAuditPath, options.changeId);
+      if (
+        audit.reconciliations.length > 0 &&
+        !arePostReconcileGatesPassing(audit.post_reconcile_gates)
+      ) {
+        return {
+          ok: false,
+          exitCode: 1,
+          changeId: options.changeId,
+          dryRun,
+          targets: [],
+          conflicts: [],
+          lintViolations: [],
+          errorMessage: `Aborted archive: ${VERIFY_AUDIT_FILENAME} has missing, pending, or failing post_reconcile_gates.`,
+        };
+      }
+      verifyAuditSummaryMarkdown = formatVerifyAuditSummaryMarkdown(audit);
+    } catch (err) {
+      if (err instanceof VerifyAuditError) {
+        return {
+          ok: false,
+          exitCode: 2,
+          changeId: options.changeId,
+          dryRun,
+          targets: [],
+          conflicts: [],
+          lintViolations: [],
+          errorMessage: err.message,
+        };
+      }
+      throw err;
+    }
   }
 
   const deltaPath = path.join(changeDir, 'delta.yaml');
@@ -229,6 +308,7 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
       targets: targetSummaries,
       conflicts: [],
       lintViolations: allLintViolations,
+      ...(verifyAuditSummaryMarkdown !== undefined ? { verifyAuditSummaryMarkdown } : {}),
     };
   }
 
@@ -254,5 +334,6 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
     lintViolations: allLintViolations,
     archivedDir,
     roadmapUpdated: roadmapSync.updated,
+    ...(verifyAuditSummaryMarkdown !== undefined ? { verifyAuditSummaryMarkdown } : {}),
   };
 }

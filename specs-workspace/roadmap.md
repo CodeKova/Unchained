@@ -15,7 +15,6 @@
 ## Active Increment
 <!-- Horizon: now -->
 
-- `verify-governed-unblock-and-audit-trail` (Orden 2/4 | Dependencias: `tamper-base-diff-and-lock-v2` | SoT: [roadmap-sot.md#L187-L235](roadmap-sot.md#L187-L235) `L187-L235`) — incorporar `unchained lock --reconcile` (con gate `post_reconcile_verified` previo a `unlock`), `unchained tamper-revert` (restauración exacta Clase 1/Clase 3 rechazada bajo quiesce), rúbrica `ponytail-review` en `skills/spec-verify/references/ponytail-oracle-rubric.md` (nunca en `spec-apply`), `.agents/rules/tamper-triage-protocol.md` actualizado y `verify-audit.json` validado/archivado en `src/core/archive.ts` con bloque `## Verify & Lock Audit` para PR.
 
 ## Next Increment
 <!-- Horizon: next -->
@@ -37,6 +36,7 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore verify-governed-unblock-and-audit-trail`, antes de `/spec-propose`.
    - Evidencia esperada: decisión entre flag CLI (`--human-approved-by <user>`) o archivo de firma temporal en rama/PR para habilitar reconciliaciones Tier 3–4 en `test/fixtures/**` dentro de ejecuciones desatendidas.
+   - **Resolución (2026-12-21, Opción `1A`):** archivo auditable `.unchained/human-approvals/<change-id>.json` validado con Zod `.strict()` (`change_id`, `approved_by`, `approved_at`, `files` con `sha256` por archivo), referenciado por `verify-audit.json` y exigido *fail-closed* por `unchained lock --reconcile` en Tier 3–4 sobre `test/fixtures/**`.
 3. **Umbrales iniciales de techo de tokens y turnos por `Risk Tier` en `autoroadmap`:**
    - `owner`: Maintainer
    - `trigger`: Antes de congelar los defaults en `/spec-propose autoroadmap-multilayer-circuit-breaker`.
@@ -45,6 +45,7 @@
    - `owner`: Maintainer
    - `trigger`: Al cerrar `verify-governed-unblock-and-audit-trail`.
    - Evidencia esperada: simulación de PR con bypass local de lock definiendo si CI debe exigir `verify-audit.json` archivado con `post_reconcile_gates: pass` cuando un PR modifica `test/steps/**` o `test/fixtures/**` durante `apply`.
+   - **Resolución (2026-12-21, Opción `2A`):** flag opt-in estricto `unchained drift --require-verify-audit` (exit `1` con `missing-or-invalid-verify-audit` si hay cambios en `test/steps/**` o `test/fixtures/**` sin `verify-audit.json` archivado en `"pass"`), preservando retrocompatibilidad `1.x` por defecto hasta validar la simulación en CI.
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -83,4 +84,4 @@
 - [x] spec-autoroadmap-queue-orchestrator (archived 2026-12-21)
 - [x] ape-prompt-engineering-integration (archived 2026-12-21)
 - [x] tamper-base-diff-and-lock-v2 (archived 2026-12-21)
-- [x] tamper-base-diff-and-lock-v2 (archived 2026-12-21)
+- [x] verify-governed-unblock-and-audit-trail (archived 2026-12-21)

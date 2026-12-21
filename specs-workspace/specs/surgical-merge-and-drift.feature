@@ -29,6 +29,13 @@ Feature: Empalme quirúrgico por spans con detección de deriva
       When se valida el manifiesto contra el esquema estricto de delta
       Then la validación aprueba el contenido Gherkin parcial sin confundirlo con una ruta de archivo
 
+    @sc-audit-01
+    Scenario: Validación y archivado de verify-audit.json con resumen Markdown y retrocompatibilidad
+      Given un cambio activo con "verify-audit.json" válido cuyos "post_reconcile_gates" están en "pass"
+      When se ejecuta "unchained archive" sobre ese cambio sin lock activo
+      Then "verify-audit.json" se mueve intacto al directorio archivado exponiendo "verifyAuditSummaryMarkdown"
+      And un cambio 1.x sin "verify-audit.json" ni lock activo se archiva sin errores
+
   Rule: La detección de deriva controla la ventana de gracia de Carril 0
 
     @sc-drift-01
@@ -67,3 +74,10 @@ Feature: Empalme quirúrgico por spans con detección de deriva
       And valida los artefactos generados con "unchained lint --corpus"
       Then la skill genera "tasks.md" mínimo junto con ".feature" con "delta.yaml" recomendando "/spec-verify"
       And la deriva de Carril 0 permanece activa hasta archivar en "specs-workspace/changes/archive/"
+
+    @sc-drift-06
+    Scenario: Verificación opt-in de verify-audit.json archivado en unchained drift para CI
+      Given un rango Git que modifica "test/steps/auth.ts" sin "verify-audit.json" archivado en "pass"
+      When se ejecuta "unchained drift --require-verify-audit --format json"
+      Then el comando retorna código de salida uno reportando el hallazgo "missing-or-invalid-verify-audit"
+      And sin el flag "--require-verify-audit" preserva el comportamiento retrocompatible

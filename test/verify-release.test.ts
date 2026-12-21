@@ -39,15 +39,15 @@ afterEach(() => {
 
 describe('verify-release deterministic validator', () => {
   // @sc-rel-07
-  it('validates repository package.json 1.1.2 and CHANGELOG.md via API and CLI', () => {
+  it('validates repository package.json 1.2.0 and CHANGELOG.md via API and CLI', () => {
     const apiResult = verifyReleaseConsistency({
       packagePath: path.join(REPO_ROOT, 'package.json'),
       changelogPath: path.join(REPO_ROOT, 'CHANGELOG.md'),
-      tag: 'v1.1.2',
+      tag: 'v1.2.0',
     });
     expect(apiResult.ok).toBe(true);
-    expect(apiResult.version).toBe('1.1.2');
-    expect(apiResult.tag).toBe('v1.1.2');
+    expect(apiResult.version).toBe('1.2.0');
+    expect(apiResult.tag).toBe('v1.2.0');
     expect(apiResult.distTag).toBe('latest');
     expect(apiResult.prerelease).toBe(false);
     expect(apiResult.errors).toEqual([]);
@@ -59,11 +59,11 @@ describe('verify-release deterministic validator', () => {
     expect(cliNoTag.status).toBe(0);
     const parsedNoTag = JSON.parse(cliNoTag.stdout) as { ok: boolean; version: string };
     expect(parsedNoTag.ok).toBe(true);
-    expect(parsedNoTag.version).toBe('1.1.2');
+    expect(parsedNoTag.version).toBe('1.2.0');
 
     const cliWithTag = spawnSync(
       process.execPath,
-      [VERIFY_SCRIPT, '--tag', 'v1.1.2', '--format', 'json'],
+      [VERIFY_SCRIPT, '--tag', 'v1.2.0', '--format', 'json'],
       { cwd: REPO_ROOT, encoding: 'utf8' },
     );
     expect(cliWithTag.status).toBe(0);

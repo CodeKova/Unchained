@@ -5,6 +5,23 @@ All notable changes to `@codekova/unchained` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-21
+
+### Added
+
+- Added anchored 1:1 `roadmap-sot.md` structure and additive `unchained roadmap-index [--check|--reindex]` CLI command for deterministic roadmap integrity checks.
+- Added `## Parallel Execution Plan` authoring in `/spec-propose`, pure validator `src/core/parallel-plan.ts`, and `unchained check-plan` CLI command.
+- Added 14th bundled skill `skills/spec-autopilot/` with single-source `references/swarm-protocol.md` for autonomous swarm orchestration.
+- Added 15th bundled skill `skills/spec-autoroadmap/` with a 2-level topological queue, automatic roadmap bootstrapping, and fail-fast push policy (`OQ #5`).
+- Added 16th bundled skill `skills/auto-prompt-engineering/` in neutral English (`Language Check (First Step)`) plus a local APE checklist in `swarm-protocol.md` with no dependency on `~/.gemini/config/skills/`.
+
+### Changed
+
+- Updated `/spec-interview` to run 2 fixed rounds of 5 A/B/C questions and `/spec-explore` to use range-bounded reads.
+- Updated `/spec-apply` with *Orchestrated lane mode* and set `maxWorkers: 4` in `vitest.config.ts`.
+- Updated `skill-compiler.ts` and `init.ts` (`lockfileVersion: 2`) to copy `references/*.md` alongside bundled skills.
+- Refined swarm prompting and handoffs with delta-only briefs, 4–6 line micro-remediation, `helium` branch handling, *Puerta Cerrada* checks, and non-blocking *Self-Refine*.
+
 ## [1.1.2] - 2026-12-16
 
 ### Added

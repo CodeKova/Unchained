@@ -190,6 +190,42 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then la prueba "@sc-wf-14" confirma exactamente catorce directorios bajo "skills/"
       And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
 
+    @sc-ar-01
+    Scenario: Empaquetado de spec-autoroadmap como decimoquinta skill base con Language Check
+      Given la skill "spec-autoroadmap" empaquetada bajo "skills/spec-autoroadmap/"
+      When se audita su contrato operativo junto con su registro en "src/core/init.ts"
+      Then declara "Language Check (First Step)" junto con la cláusula anti-deriva de handoffs
+      And expone los seis flags de cola y control con degradación "EXECUTION_MODE: SEQUENTIAL_FALLBACK"
+      And referencia "swarm-protocol.md" como fuente única sin duplicar fases ni tamper triage
+
+    @sc-ar-02
+    Scenario: Bootstrap automático por subagente cuando falta roadmap o roadmap-sot
+      Given un repositorio donde falta "specs-workspace/roadmap.md" o "specs-workspace/roadmap-sot.md"
+      When se inspecciona la fase de pre-flight de "spec-autoroadmap"
+      Then delega el bootstrap a un subagente que ejecuta "spec-roadmap" con entrevista de dos rondas
+      And exige "roadmap-index --check" en verde antes de crear cualquier rama "feat/"
+
+    @sc-ar-03
+    Scenario: Cola topológica de dos niveles con detección de ciclos y reporte compacto
+      Given la especificación operativa de "spec-autoroadmap" y "references/pilot-contract.md"
+      When se auditan las reglas de coordinación entre "coordinator" y "s<N>-pilot"
+      Then procesa una spec a la vez en orden topológico abortando con fallo cerrado ante ciclos
+      And exige reportes ultracompactos de máximo "25" líneas por piloto liberando sus helpers al cerrar
+
+    @sc-ar-04
+    Scenario: Política determinista de git push y ramas protegidas según OQ 5
+      Given las reglas de integración en "spec-autoroadmap" y "unchained-archiver"
+      When se audita el cierre tras mergear hacia "main"
+      Then omite el envío con "PUSHED_ORIGIN_MAIN: NO (no-remote)" cuando no existe remoto "origin"
+      And aborta fail-fast con "FAILED_MERGE_OR_PUSH" sin "--force" si el envío es rechazado
+
+    @sc-ar-05
+    Scenario: Sincronización de quince skills base con paridad SHA-256 y documentación bilingüe
+      Given quince skills empaquetadas en "skills/" incluyendo "spec-autoroadmap" en "src/core/init.ts"
+      When se ejecuta "unchained sync --update-lock" junto con la auditoría documental
+      Then los archivos de "references/" mantienen paridad SHA-256 conservando "lockfileVersion" igual a 2
+      And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

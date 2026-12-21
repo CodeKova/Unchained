@@ -145,7 +145,7 @@ Run `npx unchained init` (or `npx @codekova/unchained init` without installing) 
 ├── skills/                     # Base operational/migration skills unpacked by unchained init
 └── .apply-lock.json            # Ephemeral SHA-256 oracle lock (gitignored, created by unchained lock)
 
-skills/                         # Bundled source Markdown definitions for the 14 workflow skills (12 SDD/migration + spec-laya + spec-autopilot)
+skills/                         # Bundled source Markdown definitions for the 15 workflow skills (12 SDD/migration + spec-laya + spec-autopilot + spec-autoroadmap)
 .agents/
 ├── rules/                      # Progressive-disclosure rules (<80 lines each, e.g. gherkin-semantics.md)
 ├── skills/                     # Compiled skills generated idempotently by unchained sync
@@ -187,7 +187,7 @@ Organized into three concise sections:
 During `/spec-verify`, the auditor evaluates changes against `project-guidelines.md` as an **advisory judge**, outputting `PASS` or `WARN` with a `Confidence` (`high` / `medium` / `low`). Soft guidelines **never** block CI. If a soft finding recurs across multiple PRs and can be checked mechanically, promote it into `.unchained/invariants.yaml`.
 
 ### Skill Compilation & Static Hooks (`unchained sync`)
-All 14 workflow skills (**12** SDD/migration cycle skills—`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory—plus `/spec-laya` for optional Laya calibration and `/spec-autopilot` for swarm orchestration) are authored in `skills/<name>/SKILL.md` (with optional `references/*.md` copied alongside `SKILL.md` via `assertPathInside`), registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json` (`lockfileVersion: 2`):
+All 15 workflow skills (**12** SDD/migration cycle skills—`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory—plus `/spec-laya` for optional Laya calibration, `/spec-autopilot` for single-change swarm orchestration, and `/spec-autoroadmap` for roadmap queue orchestration) are authored in `skills/<name>/SKILL.md` (with optional `references/*.md` copied alongside `SKILL.md` via `assertPathInside`), registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json` (`lockfileVersion: 2`):
 ```bash
 # Dry-run verification (CI / audit)
 npx unchained sync --dry-run --format json
@@ -195,7 +195,7 @@ npx unchained sync --dry-run --format json
 # Compile skills, regenerate static hooks, and update skills-lock.json
 npx unchained sync --update-lock
 ```
-Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`, `spec-autopilot`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
+Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`, `spec-autopilot`, `spec-autoroadmap`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
 
 Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resolution per phase via `inject_in` (any of the 8 workflow phases or `"*"`) and `max_skills_per_phase` (default `5`), queried deterministically with `unchained resolve-skills --phase <phase>`. Use `/spec-wire` to manage declarative per-phase wiring overrides in `.unchained/wires/<phase>.yaml` (consumed by `spec-explore`, `spec-propose`, `spec-apply`, and `spec-verify`).
 
@@ -584,3 +584,29 @@ All operational rules live in a single canonical reference—`skills/spec-autopi
 
 ### Sequential Degradation (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`)
 If the `swarm` tool is unavailable or `swarm add` fails, the orchestrator executes the exact same `P -> L -> A -> G -> X` phases sequentially (one lane at a time in wave order, fresh gatekeeper per round) via `define_subagent` / `invoke_subagent`, preserving all contracts in `subagent-prompts.md`, and explicitly reports `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
+
+### Roadmap Queue Orchestration (`/spec-autoroadmap`)
+
+`/spec-autoroadmap` is the 15th bundled workflow skill (`skills/spec-autoroadmap/SKILL.md`, `disable-model-invocation: true`). It processes multiple specs from `specs-workspace/roadmap.md` sequentially (one spec at a time) using a **2-level topological queue**:
+- **2-level hierarchy:** the root `coordinator` manages the queue order (with fail-closed cycle detection across `Depends on` edges) and spawns one `s<N>-pilot` worker per spec. Each pilot reuses the shared `skills/spec-autopilot/references/swarm-protocol.md` contract without duplicating its rules (`D3`).
+- **Automatic roadmap bootstrap (Phase 0):** if `specs-workspace/roadmap.md` or `specs-workspace/roadmap-sot.md` is missing before creating any `feat/<slug>` branch, the orchestrator dispatches a dedicated bootstrap subagent (`roadmap-bootstrap` / `unchained-roadmap-bootstrap`) that runs `/spec-roadmap` (2 rounds of 5 `A/B/C` questions + `roadmap-index --reindex`) and validates `unchained roadmap-index --check` before queuing specs.
+- **Companion references:** `skills/spec-autoroadmap/references/pilot-contract.md` and `skills/spec-autoroadmap/references/recovery-and-guardrails.md` (copied into `.agents/skills/spec-autoroadmap/references/` by `unchained sync --update-lock`, preserving `lockfileVersion: 2`).
+
+#### Invocation Flags
+| Flag | Default | Purpose |
+| :--- | :--- | :--- |
+| `--only-active` | `false` | Processes only specs under `## Active Increment` in `specs-workspace/roadmap.md`. |
+| `--only <list>` | — | Restricts execution to the specified comma-separated spec IDs. |
+| `--from <change-id>` | — | Starts queue execution from the given spec ID onward in topological order. |
+| `--max-specs <N>` | — | Maximum number of specs to process during a single run. |
+| `--max-retries <N>` | `3` | Maximum `gate <-> applier` rounds and `applier <-> lverif` cycles per lane. |
+| `--max-parallel <N>` | `4` | Maximum `applier-<lane>` workers running concurrently inside one wave. |
+
+#### Automatic `git push` Policy (`OQ #5`)
+- Before pushing `main`, check `git remote get-url origin`.
+- **No `origin` remote:** skip `git push`, record `PUSHED_ORIGIN_MAIN: NO (no-remote)`, and continue normally.
+- **`origin` remote present:** run `git push origin main` (never `--force`). If rejected due to branch protection, non-fast-forward, network, or authentication failure, preserve the local merge on `main` and abort fail-fast with `STATUS: FAILED_MERGE_OR_PUSH` and concrete recovery steps.
+
+#### Sequential Degradation & Compact Report
+- If `swarm` is unavailable or `swarm add` fails, `/spec-autoroadmap` executes the exact same queue and per-spec phases via `define_subagent` / `invoke_subagent` and explicitly reports `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
+- Each `s<N>-pilot` and final summary emits an ultracompact report of **`<= 25` lines** (full logs written under `.unchained/.swarm-tmp/<change-id>/`).

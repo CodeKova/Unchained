@@ -270,7 +270,7 @@ describe('core/init initializeWorkspace', () => {
     expect(fs.existsSync(path.join(rootNoSpecInit, '.unchained'))).toBe(false);
   });
 
-  it('unpacks 13 operational skills into .unchained/skills/, generates skills-registry.yaml, and installs spec-init per agent', () => {
+  it('unpacks 14 operational skills into .unchained/skills/, generates skills-registry.yaml, and installs spec-init per agent', () => {
     const root = makeTempDir();
     const res = initializeWorkspace({
       workspaceRoot: root,
@@ -282,10 +282,11 @@ describe('core/init initializeWorkspace', () => {
       .readdirSync(path.join(root, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(13);
+    expect(unpackedDirs).toHaveLength(14);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).toContain('spec-autopilot');
+    expect(unpackedDirs).toContain('spec-autoroadmap');
     expect(unpackedDirs).not.toContain('spec-migrate-speckit');
 
     const autopilotRefsDir = path.join(root, '.unchained', 'skills', 'spec-autopilot', 'references');
@@ -293,11 +294,22 @@ describe('core/init initializeWorkspace', () => {
     expect(fs.existsSync(path.join(autopilotRefsDir, 'subagent-prompts.md'))).toBe(true);
     expect(fs.existsSync(path.join(autopilotRefsDir, 'failure-modes-and-gates.md'))).toBe(true);
 
+    const autoroadmapRefsDir = path.join(
+      root,
+      '.unchained',
+      'skills',
+      'spec-autoroadmap',
+      'references',
+    );
+    expect(fs.existsSync(path.join(autoroadmapRefsDir, 'pilot-contract.md'))).toBe(true);
+    expect(fs.existsSync(path.join(autoroadmapRefsDir, 'recovery-and-guardrails.md'))).toBe(true);
+
     const registry = loadSkillsRegistry(root);
     expect(registry.exists).toBe(true);
-    expect(registry.data.skills).toHaveLength(13);
+    expect(registry.data.skills).toHaveLength(14);
     expect(registry.data.skills.some((s) => s.name === 'spec-init')).toBe(false);
     expect(registry.data.skills.some((s) => s.name === 'spec-migrate')).toBe(true);
+    expect(registry.data.skills.some((s) => s.name === 'spec-autoroadmap')).toBe(true);
     expect(registry.data.skills.some((s) => s.name === 'spec-migrate-speckit')).toBe(false);
     expect(registry.data.skills.find((s) => s.name === 'spec-apply')?.source).toBe(
       '.unchained/skills/spec-apply/SKILL.md',

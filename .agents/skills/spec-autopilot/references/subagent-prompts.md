@@ -298,7 +298,7 @@ Parámetro de entrada obligatorio en el brief: `MODE: AUTOPILOT | AUTOROADMAP`.
 3. Corré `node bin/unchained.js archive <change-id>`.
 4. Validá `node bin/unchained.js lint specs-workspace/specs --corpus`, `pnpm build`, `node bin/unchained.js sync --update-lock`, `pnpm lint`, `pnpm check:arch`, `pnpm test` y `node bin/unchained.js check-invariants`.
 5. Verificá la sincronización de `specs-workspace/roadmap.md` (mover el ítem completado a `## Completed` con fecha `- [x] <change-id> (archived YYYY-MM-DD)`) y paridad `docs/` ↔ `docs/spanish/` si aplica (sin editar `SOURCE_OF_TRUTH.md` salvo aprobación explícita).
-6. Commiteá en `feat/<change-id>`, cambiá a `main`, ejecutá `git merge --no-ff feat/<change-id>` (si hay conflicto: `git merge --abort`, volvé a `feat/<change-id>` y devolvé `STATUS: FAILED_MERGE_OR_PUSH`), re-ejecutá `pnpm build` y `node bin/unchained.js sync --update-lock` si hubo cambios en skills/CLI, ejecutá `git push origin main` (sin `--force`), eliminá la rama local mergeada (`git branch -d feat/<change-id>`) y verificá `git status --porcelain` vacío sobre `main`.
+6. Commiteá en `feat/<change-id>`, cambiá a `main`, ejecutá `git merge --no-ff feat/<change-id>` (si hay conflicto: `git merge --abort`, volvé a `feat/<change-id>` y devolvé `STATUS: FAILED_MERGE_OR_PUSH`), re-ejecutá `pnpm build` y `node bin/unchained.js sync --update-lock` si hubo cambios en skills/CLI, verificá remoto con `git remote get-url origin`: **sin remoto `origin`** omití el push y registrá `PUSHED_ORIGIN_MAIN: NO (no-remote)`; **con remoto `origin`** ejecutá `git push origin main` (sin `--force`; si falla por rechazo, rama protegida, non-fast-forward, red o autenticación, preservá el merge local en `main` y devolvé `STATUS: FAILED_MERGE_OR_PUSH` sin reescribir historia), eliminá la rama local mergeada (`git branch -d feat/<change-id>`) y verificá `git status --porcelain` vacío sobre `main`.
 </instructions>
 
 <constraints>
@@ -307,7 +307,7 @@ Parámetro de entrada obligatorio en el brief: `MODE: AUTOPILOT | AUTOROADMAP`.
 </constraints>
 
 <output_format>
-Posteá a `@<coordinador>` `[done]` con los campos exactos de la plantilla de salida. Criterios de éxito: `main` limpio, `archive` validado en corpus/invariantes/tests y `PUSHED_ORIGIN_MAIN: YES`.
+Posteá a `@<coordinador>` `[done]` con los campos exactos de la plantilla de salida. Criterios de éxito: `main` limpio, `archive` validado en corpus/invariantes/tests y `PUSHED_ORIGIN_MAIN: YES` (o `NO (no-remote)` si no existe remoto `origin`).
 </output_format>
 ```
 
@@ -317,7 +317,7 @@ STATUS: COMPLETED | FAILED_ARCHIVE_CONFLICT | FAILED_MERGE_OR_PUSH | FAILED_BLOC
 CHANGE_ID: <change-id>
 BRANCH: <main si COMPLETED, o feat/<change-id> si falló>
 MERGE_COMMIT: <hash corto en main o N/A>
-PUSHED_ORIGIN_MAIN: YES | NO
+PUSHED_ORIGIN_MAIN: YES | NO | NO (no-remote)
 FAILURE_DETAIL: <"N/A" o causa exacta>
 ```
 

@@ -76,7 +76,7 @@ skills:
     tags: ["autopilot", "swarm", "orchestration"]
     keywords: ["autopilot", "swarm", "waves", "lane", "gatekeeper"]
   - name: spec-autoroadmap
-    source: .agents/skills/spec-autoroadmap/SKILL.md
+    source: skills/spec-autoroadmap/SKILL.md
     disable_model_invocation: true
     tags: ["autoroadmap", "roadmap", "swarm", "orchestration"]
     keywords: ["autoroadmap", "roadmap", "queue", "topological", "pilot"]

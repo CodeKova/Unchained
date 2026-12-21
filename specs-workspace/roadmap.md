@@ -19,7 +19,6 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
 
-- `spec-autoroadmap-queue-orchestrator` (Orden 4 | Depende de: `roadmap-sot-and-interview-rework`, `spec-autopilot-swarm-orchestrator` | SoT: [roadmap-sot.md#L210-L250](roadmap-sot.md#L210-L250) `L210-L250`) — Orquestador de cola multi-spec `/spec-autoroadmap` en 2 niveles (`coordinator` -> `s<N>-pilot`, 1 spec a la vez en orden topológico con detección de ciclos y fail-fast global), bootstrap automático por subagente si falta `roadmap.md` o `roadmap-sot.md` y reporte ultracompacto `<= 25` líneas.
 
 ### Open Questions
 
@@ -49,6 +48,7 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore spec-autoroadmap-queue-orchestrator`, antes de `/spec-propose`.
    - Evidencia esperada: comportamiento determinista cuando el repositorio no tiene remoto configurado, `main` tiene protección de rama o el push es rechazado (flag opt-in de omisión vs fail-fast recuperable).
+   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** política *fail-fast* recuperable sin `--force` ni saltos silenciosos: si el repositorio **no tiene remoto `origin`** configurado (`git remote get-url origin` falla), `archiver` omite el `push` registrando `PUSHED_ORIGIN_MAIN: NO (no-remote)` y permite continuar la cola; si `origin` existe y `git push origin main` falla (rama protegida, rechazo, red o autenticación), detiene la cola *fail-fast* preservando el merge local en `main` sin reescribir historia ni usar `--force`, y devuelve `STATUS: FAILED_MERGE_OR_PUSH` con los pasos de recuperación.
 
 ## Future Possibilities
 
@@ -82,3 +82,4 @@
 - [x] roadmap-sot-and-interview-rework (archived 2026-12-21)
 - [x] parallel-tasks-and-lane-mode (archived 2026-12-21)
 - [x] spec-autopilot-swarm-orchestrator (archived 2026-12-21)
+- [x] spec-autoroadmap-queue-orchestrator (archived 2026-12-21)

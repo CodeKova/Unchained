@@ -285,14 +285,14 @@ describe('apply-verify-archive-skills', () => {
     }
   });
 
-  it('declares ## Language Check (First Step) as the first section with anti-drift handoff clause in all 14 source and compiled skills', () => {
+  it('declares ## Language Check (First Step) as the first section with anti-drift handoff clause in all 15 source and compiled skills', () => {
     const skillsDir = path.join(REPO_ROOT, 'skills');
     const skillNames = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    expect(skillNames).toHaveLength(14);
+    expect(skillNames).toHaveLength(15);
 
     for (const name of skillNames) {
       const pathsToCheck = [

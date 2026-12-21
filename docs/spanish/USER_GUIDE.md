@@ -145,7 +145,7 @@ Ejecuta `npx unchained init` (o `npx @codekova/unchained init` sin instalación 
 ├── skills/                     # Skills base operativas/migración desempaquetadas por unchained init
 └── .apply-lock.json            # Lock efímero SHA-256 de oráculo (en .gitignore, creado por unchained lock)
 
-skills/                         # Definiciones Markdown fuente de las 14 skills de flujo (12 de ciclo SDD/migración + spec-laya + spec-autopilot)
+skills/                         # Definiciones Markdown fuente de las 15 skills de flujo (12 de ciclo SDD/migración + spec-laya + spec-autopilot + spec-autoroadmap)
 .agents/
 ├── rules/                      # Reglas de divulgación progresiva (<80 líneas c/u, ej. gherkin-semantics.md)
 ├── skills/                     # Skills compiladas idempotentemente por unchained sync
@@ -187,7 +187,7 @@ Organizado en tres secciones concisas:
 Durante `/spec-verify`, el auditor evalúa los cambios contra `project-guidelines.md` como **juez consultivo**, emitiendo `PASS` o `WARN` con `Confidence` (`high` / `medium` / `low`). Las guías blandas **nunca** bloquean CI. Si un hallazgo blando se repite en múltiples PRs y puede verificarse mecánicamente, promuévelo a `.unchained/invariants.yaml`.
 
 ### Compilación de Skills y Hooks Estáticos (`unchained sync`)
-Las 14 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya y `/spec-autopilot` para orquestación en swarm) se redactan en `skills/<name>/SKILL.md` (con `references/*.md` opcionales copiados junto a `SKILL.md` vía `assertPathInside`), se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json` (`lockfileVersion: 2`):
+Las 15 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya, `/spec-autopilot` para orquestación en swarm de un cambio y `/spec-autoroadmap` para orquestación de cola del roadmap) se redactan en `skills/<name>/SKILL.md` (con `references/*.md` opcionales copiados junto a `SKILL.md` vía `assertPathInside`), se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json` (`lockfileVersion: 2`):
 ```bash
 # Verificación en seco (CI / auditoría)
 npx unchained sync --dry-run --format json
@@ -195,7 +195,7 @@ npx unchained sync --dry-run --format json
 # Compilar skills, regenerar hooks estáticos y actualizar skills-lock.json
 npx unchained sync --update-lock
 ```
-Las *skills* con efectos secundarios (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`, `spec-autopilot`) fijan `disable_model_invocation: true` para que los agentes no puedan dispararlas autónomamente sin intención explícita del usuario. El *frontmatter* compilado nunca contiene claves ejecutables `hooks:`.
+Las *skills* con efectos secundarios (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`, `spec-autopilot`, `spec-autoroadmap`) fijan `disable_model_invocation: true` para que los agentes no puedan dispararlas autónomamente sin intención explícita del usuario. El *frontmatter* compilado nunca contiene claves ejecutables `hooks:`.
 
 Las *skills* de dominio en `.unchained/skills-registry.yaml` pueden optar a resolución contextual por fase mediante `inject_in` (cualquiera de las 8 fases de flujo o `"*"`) y `max_skills_per_phase` (por defecto `5`), consultadas determinísticamente con `unchained resolve-skills --phase <phase>`. Usa `/spec-wire` para gestionar sobrescrituras declarativas de cableado por fase en `.unchained/wires/<phase>.yaml` (consumidas por `spec-explore`, `spec-propose`, `spec-apply` y `spec-verify`).
 
@@ -584,3 +584,29 @@ Todas las reglas operativas residen en una única referencia canónica —`skill
 
 ### Degradación Secuencial (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`)
 Si la herramienta `swarm` no está disponible o `swarm add` falla, el orquestador ejecuta exactamente las mismas fases `P -> L -> A -> G -> X` de forma secuencial (un lane a la vez en orden de wave, gatekeeper nuevo por ronda) mediante `define_subagent` / `invoke_subagent`, preservando todos los contratos de `subagent-prompts.md`, y reporta explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
+
+### Orquestación de Cola de Roadmap (`/spec-autoroadmap`)
+
+`/spec-autoroadmap` es la 15.ª *skill* empaquetada de flujo (`skills/spec-autoroadmap/SKILL.md`, `disable-model-invocation: true`). Procesa múltiples specs de `specs-workspace/roadmap.md` de forma secuencial (1 spec a la vez) mediante una **cola topológica de 2 niveles**:
+- **Jerarquía de 2 niveles:** el `coordinator` raíz gestiona el orden de la cola (con detección *fail-closed* de ciclos en dependencias `Depends on`) y lanza un worker `s<N>-pilot` por spec. Cada piloto reutiliza el contrato compartido `skills/spec-autopilot/references/swarm-protocol.md` sin duplicar sus reglas (`D3`).
+- **Bootstrap automático de roadmap (Fase 0):** si falta `specs-workspace/roadmap.md` o `specs-workspace/roadmap-sot.md` antes de crear cualquier rama `feat/<slug>`, el orquestador despacha un subagente dedicado (`roadmap-bootstrap` / `unchained-roadmap-bootstrap`) que ejecuta `/spec-roadmap` (2 rondas de 5 preguntas `A/B/C` + `roadmap-index --reindex`) y valida `unchained roadmap-index --check` antes de encolar specs.
+- **Referencias compañeras:** `skills/spec-autoroadmap/references/pilot-contract.md` y `skills/spec-autoroadmap/references/recovery-and-guardrails.md` (copiadas a `.agents/skills/spec-autoroadmap/references/` por `unchained sync --update-lock`, preservando `lockfileVersion: 2`).
+
+#### Flags de Invocación
+| Flag | Default | Propósito |
+| :--- | :--- | :--- |
+| `--only-active` | `false` | Procesa únicamente las specs bajo `## Active Increment` en `specs-workspace/roadmap.md`. |
+| `--only <list>` | — | Restringe la ejecución a los IDs de spec indicados separados por comas. |
+| `--from <change-id>` | — | Inicia la ejecución desde el ID de spec indicado en orden topológico. |
+| `--max-specs <N>` | — | Cantidad máxima de specs a procesar en una misma ejecución. |
+| `--max-retries <N>` | `3` | Cantidad máxima de rondas `gate <-> applier` y ciclos `applier <-> lverif` por lane. |
+| `--max-parallel <N>` | `4` | Cantidad máxima de workers `applier-<lane>` ejecutándose en paralelo dentro de una wave. |
+
+#### Política de `git push` Automático (`OQ #5`)
+- Antes de enviar `main`, comprobar `git remote get-url origin`.
+- **Sin remoto `origin`:** omitir `git push`, registrar `PUSHED_ORIGIN_MAIN: NO (no-remote)` y continuar normalmente.
+- **Con remoto `origin`:** ejecutar `git push origin main` (sin `--force`). Si falla por rama protegida, rechazo *non-fast-forward*, red o autenticación, preservar el merge local en `main` y abortar *fail-fast* con `STATUS: FAILED_MERGE_OR_PUSH` y pasos concretos de recuperación.
+
+#### Degradación Secuencial y Reporte Compacto
+- Si `swarm` no está disponible o `swarm add` falla, `/spec-autoroadmap` ejecuta exactamente la misma cola y fases por spec vía `define_subagent` / `invoke_subagent` y reporta explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
+- Cada `s<N>-pilot` y el resumen final emiten un reporte ultracompacto de **`<= 25` líneas** (los logs extensos se guardan bajo `.unchained/.swarm-tmp/<change-id>/`).

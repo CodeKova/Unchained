@@ -31,6 +31,17 @@ All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, 
 - `--fully-autonomous` (optional, default `false` when invoking `/spec-autopilot` directly; implicitly `true` under `/spec-autoroadmap`): forces Option A auto-answers on `spec-interview` questions without pausing on UX or configuration ambiguities.
 - `--auto-archive` (optional, default `true`): automatically spawns a final `archiver` worker (`MODE: AUTOPILOT`, or `unchained-archiver` subagent in `SEQUENTIAL_FALLBACK`) after gatekeeper approval to archive the change; pass `--no-auto-archive` (or `--auto-archive=false`) to skip auto-archiving. **Blocked if `SOURCE_OF_TRUTH_NOTES` is non-empty** until explicit human confirmation.
 
+## Default Worker Models
+| Phase / Role | Workers | Default Model |
+| :--- | :--- | :--- |
+| `explore`, `interview` | `proposer` (initial phase) | `Gemini Helium (High)` |
+| `propose` | `proposer` (switched via `swarm{action:"model"}` after interview, or dedicated subagent in `SEQUENTIAL_FALLBACK`) | `Gemini Neon (Medium)` |
+| `apply` | `applier-<lane>`, `featfix-<ronda>` | `Gemini Helium (Medium)` |
+| `verify` | `lverif-<k>`, `gate-<ronda>` | `Gemini Helium (High)` |
+| `archive` | `archiver` | `Gemini Helium (Medium)` |
+
+If a configured model is unavailable in the active runtime, fall back cleanly to `inherit` (coordinator model) and note it in the completion summary.
+
 ## Orchestrator Role & `/spec-autopilot` Specifics
 - The main agent acts exclusively as the root spec coordinator (`coordinator`): it manages orchestration state, dispatches workers per [references/swarm-protocol.md](./references/swarm-protocol.md), handles governance CLI calls, checks off `tasks.md` as single-writer, and reports concise outcomes.
 - **No silent abandonment:** always run the read-only pre-flight checks (`git status -sb`, `git branch --show-current`, `unchained status --format json`, `unchained drift --format json`, and apply-lock check) and emit `ABORTED_LANE_0`, `ABORTED_TIER_1`, or `BYPASS_OUT_OF_SDD_SCOPE` when exiting early.

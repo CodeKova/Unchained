@@ -27,7 +27,7 @@
 ## 2. Reglas Generales de Swarm y Copia Compartida
 
 1. **Inicio del coordinador raíz:** leer primero el skill builtin `swarm` antes del primer `swarm{action:"add"}`, definir `swarm{action:"title", ...}` y, si el skill `swarm_monitor` está disponible en la sesión, agregar `monitor` (**solo el agente raíz**, nunca un `s<N>-pilot`). Al finalizar todo el trabajo, el raíz postea `[done] <resumen>` sin `@` para silenciar al monitor.
-2. **Modelo y workspace:** invocar siempre a los workers **sin `model`** (heredan el del coordinador) y **sin `workspace`** (`inherit` — misma copia de trabajo; prohibido `share`/`branch` porque `.unchained/.apply-lock.json` no viaja a copias aisladas y fragmentaría el lock único).
+2. **Modelo y workspace:** usar la asignación de modelos por defecto definida en `skills/spec-autopilot/SKILL.md` (`explore`/`interview`/`verify` → `Gemini Helium (High)`, `propose` → `Gemini Neon (Medium)`, `apply`/`archive` → `Gemini Helium (Medium)`, con fallback limpio a `inherit` si el modelo no está disponible en el entorno). Invocar siempre a los workers **sin `workspace`** (`inherit` — misma copia de trabajo; prohibido `share`/`branch` porque `.unchained/.apply-lock.json` no viaja a copias aisladas y fragmentaría el lock único).
 3. **Las board tools llegan un turno tarde:** en el turno que crea el swarm, solo ejecutar `swarm add` y terminar el turno; `post_message`, `read_board` y `swarm_wait` aparecen en el turno siguiente.
 4. **El brief es público y es todo lo que recibe el worker (checklist APE local — ver `skills/auto-prompt-engineering/SKILL.md`):** redactar cada `brief` de `swarm add` y cada `Prompt` en `SEQUENTIAL_FALLBACK` aplicando el checklist APE interno (sin depender de rutas personales externas):
    - **Puerta Cerrada (Cero Contexto Implícito):** incluir explícitamente `CHANGE_ID`, rama `feat/<change-id>`, rol, sección exacta de [subagent-prompts.md](./subagent-prompts.md), lane asignado, tareas, lista de archivos exclusivos, comandos `Verify:` aplicables, destinatario (`@<peer>`) y plantilla `[done]`, porque el worker arranca sin memoria del historial del coordinador.
@@ -61,10 +61,11 @@
 ## 3. Flujo por Spec (`P -> L -> A -> G -> X`)
 
 ### Fase P — Propuesta (`proposer`)
-1. Agregar `proposer` (`s<N>-proposer` en autoroadmap) con el contrato de [subagent-prompts.md](./subagent-prompts.md#1-unchained-proposer).
-2. Evaluar su salida `[done]`:
-   - `STATUS: NEEDS_USER_ANSWERS`: en `/spec-autopilot` sin `--fully-autonomous`, consultar al usuario (ej. `ask_question`) y postear las respuestas a `@proposer`; en `--fully-autonomous` o `/spec-autoroadmap`, `proposer` ya auto-respondió con Opción A.
+1. Agregar `proposer` (`s<N>-proposer` en autoroadmap) con `model: "Gemini Helium (High)"` (sin `workspace` = `inherit`) y el contrato de [subagent-prompts.md](./subagent-prompts.md#1-unchained-proposer) para ejecutar `spec-explore` → `spec-interview`.
+2. Evaluar su salida `[done]` tras `spec-explore` → `spec-interview`:
+   - `STATUS: NEEDS_USER_ANSWERS`: en `/spec-autopilot` sin `--fully-autonomous`, consultar al usuario (ej. `ask_question`) y esperar sus respuestas; en `--fully-autonomous` o `/spec-autoroadmap`, `proposer` ya auto-respondió con Opción A.
    - `STATUS: ABORTED_LANE_0` o `STATUS: ABORTED_TIER_1`: hacer `kill` del `proposer` y terminar la spec devolviendo ese estado.
+   - Una vez cerradas las decisiones de entrevista (auto-respondidas o tras respuesta humana), cambiar el modelo de `proposer` a `Gemini Neon (Medium)` mediante `swarm{action:"model", name:"proposer", model:"Gemini Neon (Medium)"}` (en `SEQUENTIAL_FALLBACK`, invocar un subagente nuevo `unchained-proposer` con `Model: "Gemini Neon (Medium)"` pasando el resumen de explore/interview) e instruirle ejecutar `spec-propose`.
    - `STATUS: PROPOSED`: el coordinador valida **en solo lectura** la sección `## Parallel Execution Plan` de `specs-workspace/changes/<change-id>/tasks.md`:
      - Existe la tabla `## Parallel Execution Plan` y la línea `Parallelism:`.
      - Cada archivo listado en `Files:` pertenece a **un único lane** (sin solapamientos dentro ni fuera de la misma wave salvo que exista dependencia explícita).

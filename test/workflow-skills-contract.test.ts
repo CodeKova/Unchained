@@ -91,13 +91,14 @@ describe('workflow skills Laya onboarding, delta.yaml contract, and multi-langua
   });
 
   // @sc-wf-14
-  it('packages 13 skills in skills/ and keeps AGENTS.md under 150 lines', () => {
+  it('packages 14 skills in skills/ and keeps AGENTS.md under 150 lines', () => {
     const skillDirs = fs
       .readdirSync(path.join(REPO_ROOT, 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(skillDirs).toHaveLength(13);
+    expect(skillDirs).toHaveLength(14);
     expect(skillDirs).toContain('spec-laya');
+    expect(skillDirs).toContain('spec-autopilot');
 
     const agentsLines = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8').split(/\r?\n/);
     expect(agentsLines.length).toBeLessThan(150);

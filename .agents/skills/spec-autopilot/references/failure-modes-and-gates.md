@@ -44,10 +44,10 @@ Referencia operativa para `Unchained` (Windows PowerShell 5.1 + TypeScript + Nod
 
 ---
 
-## 6. Invariantes Arquitectónicas y Contrato de 13 Skills en `skills/`
+## 6. Invariantes Arquitectónicas y Contrato de 14 Skills en `skills/`
 - **`INV-ARCH-01` (`pnpm check:arch`):** `src/core/` jamás puede importar de `src/cli/` ni de `src/integrations/`, y no se permiten dependencias circulares.
 - **`inv-evals-hygiene-01`:** `evals/results/` debe permanecer en `.gitignore` y `dist-evals/` fuera de `package.json#files`.
-- **Contrato de `skills/` (`test/workflow-skills-contract.test.ts`):** el test `@sc-wf-14` valida actualmente exactamente **13** directorios en `skills/`. Al añadir nuevas skills de usuario/runtime en incrementos futuros de `roadmap.md`, actualizar ese test explícitamente en el mismo incremento; no colocar skills temporales fuera de plan dentro de `skills/`.
+- **Contrato de `skills/` (`test/workflow-skills-contract.test.ts`):** el test `@sc-wf-14` valida exactamente **14** directorios en `skills/` (incluyendo `spec-autopilot`). Al añadir nuevas skills de usuario/runtime en incrementos futuros de `roadmap.md`, actualizar ese test explícitamente en el mismo incremento; no colocar skills temporales fuera de plan dentro de `skills/`.
 
 ---
 

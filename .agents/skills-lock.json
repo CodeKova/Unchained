@@ -14,8 +14,8 @@
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-autopilot": {
-      "sha256": "4edb6b8a1550cae9474baf36afc9e833dc9f095f7df3d4b043b44a503b61e35a",
-      "source": ".agents/skills/spec-autopilot/SKILL.md"
+      "sha256": "df03efda1e0af228c3d36f3fa1b89eedece338f43f3ce27f3718926bf038d495",
+      "source": "skills/spec-autopilot/SKILL.md"
     },
     "spec-autoroadmap": {
       "sha256": "02c53af4bff78340c319e1f20f94f0fa3ef33b6c217ec0733906e6fcd14bba9e",

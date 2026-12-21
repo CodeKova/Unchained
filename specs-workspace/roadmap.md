@@ -19,7 +19,6 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
 
-- `spec-autopilot-swarm-orchestrator` (Orden 3 | Depende de: `parallel-tasks-and-lane-mode` | SoT: [roadmap-sot.md#L155-L206](roadmap-sot.md#L155-L206) `L155-L206`) — Fuente única `swarm-protocol.md` (`D3`) y orquestador `/spec-autopilot` agnóstico al stack/harness (fases `P -> L -> A -> G -> X`, quiesce obligatorio, Escape Valve acotada, Tamper Triage de 4 casos, flags y degradación `EXECUTION_MODE: SEQUENTIAL_FALLBACK`).
 - `spec-autoroadmap-queue-orchestrator` (Orden 4 | Depende de: `roadmap-sot-and-interview-rework`, `spec-autopilot-swarm-orchestrator` | SoT: [roadmap-sot.md#L210-L250](roadmap-sot.md#L210-L250) `L210-L250`) — Orquestador de cola multi-spec `/spec-autoroadmap` en 2 niveles (`coordinator` -> `s<N>-pilot`, 1 spec a la vez en orden topológico con detección de ciclos y fail-fast global), bootstrap automático por subagente si falta `roadmap.md` o `roadmap-sot.md` y reporte ultracompacto `<= 25` líneas.
 
 ### Open Questions
@@ -45,6 +44,7 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore spec-autopilot-swarm-orchestrator`, antes de `/spec-propose`.
    - Evidencia esperada: decisión sobre si `swarm-protocol.md` vive como archivo compartido referenciado o incluido en `unchained sync --update-lock` e `unchained init` preservando `lockfileVersion: 2`.
+   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** `spec-autopilot` se empaqueta como la 14.ª skill base en `skills/spec-autopilot/SKILL.md` junto a `skills/spec-autopilot/references/` (`swarm-protocol.md`, `subagent-prompts.md`, `failure-modes-and-gates.md`), registrada en `src/core/init.ts` (`BUNDLED_SKILL_METADATA`) y `.unchained/skills-registry.yaml` (`source: skills/spec-autopilot/SKILL.md`). Se preserva intacto `lockfileVersion: 2` en `.agents/skills-lock.json` (`SkillsLockSchema` sin cambios disruptivos): `unchained sync` copia `references/*.md` junto al `SKILL.md` compilado (con chequeo `assertPathInside` y soporte `--dry-run`) y fija el SHA-256 de `SKILL.md`, mientras el test de contrato `test/spec-autopilot-contract.test.ts` verifica paridad SHA-256 de `references/` entre `skills/` y `.agents/skills/`. `@sc-wf-14` en `test/workflow-skills-contract.test.ts` se actualiza explícitamente de `13` a `14` skills.
 5. **Política de `git push` automático y ramas protegidas en `/spec-autoroadmap`:**
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore spec-autoroadmap-queue-orchestrator`, antes de `/spec-propose`.
@@ -81,3 +81,4 @@
 - [x] pedagogical-docs-rewrite (archived 2026-12-16)
 - [x] roadmap-sot-and-interview-rework (archived 2026-12-21)
 - [x] parallel-tasks-and-lane-mode (archived 2026-12-21)
+- [x] spec-autopilot-swarm-orchestrator (archived 2026-12-21)

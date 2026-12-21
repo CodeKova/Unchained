@@ -1,0 +1,135 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const SOURCE_SKILL_DIR = path.join(REPO_ROOT, 'skills', 'spec-autopilot');
+const COMPILED_SKILL_DIR = path.join(REPO_ROOT, '.agents', 'skills', 'spec-autopilot');
+
+function sha256File(filePath: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function listMarkdownFiles(dirPath: string): string[] {
+  return fs
+    .readdirSync(dirPath, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+describe('spec-autopilot skill and swarm-protocol contract', () => {
+  // @sc-ap-01
+  it('defines canonical P -> L -> A -> G -> X flow, mandatory quiesce, and 5-row difference table in swarm-protocol.md', () => {
+    const protocol = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'swarm-protocol.md'),
+      'utf8',
+    );
+
+    expect(protocol).toContain('P -> L -> A -> G -> X');
+    expect(protocol).toContain('## 4. Protocolo de Quiesce');
+    expect(protocol).toContain('swarm{action:"status"}');
+    expect(protocol).toContain('waiting');
+    expect(protocol).toMatch(/Antes de ejecutar \*\*cualquier\*\*.*unlock.*lock --change/i);
+    expect(protocol).toContain('EXECUTION_MODE: SEQUENTIAL_FALLBACK');
+
+    const diffSectionMatch = protocol.match(
+      /## 5\. Diferencias Permitidas entre Modos \(Única Tabla\)([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/,
+    );
+    expect(diffSectionMatch).not.toBeNull();
+    const diffSection = diffSectionMatch?.[1] ?? '';
+
+    const dataRows = diffSection
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('|') && !/^\|(?:\s*:?-+:?\s*\|)+$/.test(line))
+      .slice(1);
+
+    expect(dataRows).toHaveLength(5);
+    expect(diffSection).toContain('Coordinador de spec');
+    expect(diffSection).toContain('`archive` + `merge` + `push`');
+    expect(diffSection).toContain('SOURCE_OF_TRUTH_NOTES');
+    expect(diffSection).toContain('NEEDS_USER_ANSWERS');
+    expect(diffSection).toContain('Formato de salida');
+  });
+
+  // @sc-ap-02
+  it('enforces bounded Escape Valve (max 1 per spec) and 4-case Tamper Triage in swarm-protocol.md', () => {
+    const protocol = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'swarm-protocol.md'),
+      'utf8',
+    );
+
+    expect(protocol).toContain('### Protocolo de Escape Valve en Wave Paralela');
+    expect(protocol).toContain('máximo 1 por spec');
+    expect(protocol).toContain('featfix-1');
+    expect(protocol).toContain('Background`/`Given');
+    expect(protocol).toContain('delta.yaml');
+    expect(protocol).toContain('node bin/unchained.js lint specs-workspace/changes/<change-id>/features');
+
+    expect(protocol).toContain('**Caso `TAMPER_CONFIRMED`**');
+    expect(protocol).toContain('**Caso `LEGITIMATE_TEST_EXTENSION` puro**');
+    expect(protocol).toContain(
+      '**Caso `LEGITIMATE_TEST_EXTENSION` mixto con fallo remediable en código de producto:**',
+    );
+    expect(protocol).toContain(
+      '**Caso `LEGITIMATE_TEST_EXTENSION` mixto con bug en un helper/step recién agregado dentro de `test/steps/**/*.ts`:**',
+    );
+  });
+
+  // @sc-ap-03
+  it('declares Language Check, disable-model-invocation, 4 flags, auto-archive guard, and protocol reference in SKILL.md', () => {
+    const sourceSkill = fs.readFileSync(path.join(SOURCE_SKILL_DIR, 'SKILL.md'), 'utf8');
+    const compiledSkill = fs.readFileSync(path.join(COMPILED_SKILL_DIR, 'SKILL.md'), 'utf8');
+
+    for (const content of [sourceSkill, compiledSkill]) {
+      expect(content).toMatch(/^## Language Check \(First Step\)/m);
+      expect(content).toMatch(/^disable-model-invocation:\s*true$/m);
+      expect(content).toContain('--max-retries');
+      expect(content).toContain('--max-parallel');
+      expect(content).toContain('--fully-autonomous');
+      expect(content).toContain('--auto-archive');
+      expect(content).toMatch(/Blocked if `SOURCE_OF_TRUTH_NOTES` is non-empty/i);
+      expect(content).toContain('./references/swarm-protocol.md');
+      expect(content).toContain('./references/subagent-prompts.md');
+      expect(content).toContain('./references/failure-modes-and-gates.md');
+      expect(content).toContain('EXECUTION_MODE: SEQUENTIAL_FALLBACK');
+    }
+  });
+
+  // @sc-ap-04
+  it('preserves lockfileVersion 2 with spec-autopilot entry and exact SHA-256 parity across references/', () => {
+    const lock = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, '.agents', 'skills-lock.json'), 'utf8'),
+    ) as {
+      lockfileVersion: number;
+      skills: Record<string, { sha256: string; source: string }>;
+    };
+
+    expect(lock.lockfileVersion).toBe(2);
+    const autopilotEntry = lock.skills['spec-autopilot'];
+    expect(autopilotEntry).toBeDefined();
+    expect(autopilotEntry?.source).toBe('skills/spec-autopilot/SKILL.md');
+    expect(autopilotEntry?.sha256).toMatch(/^[a-f0-9]{64}$/);
+
+    const sourceRefsDir = path.join(SOURCE_SKILL_DIR, 'references');
+    const compiledRefsDir = path.join(COMPILED_SKILL_DIR, 'references');
+
+    const sourceFiles = listMarkdownFiles(sourceRefsDir);
+    const compiledFiles = listMarkdownFiles(compiledRefsDir);
+
+    expect(sourceFiles).toEqual([
+      'failure-modes-and-gates.md',
+      'subagent-prompts.md',
+      'swarm-protocol.md',
+    ]);
+    expect(compiledFiles).toEqual(sourceFiles);
+
+    for (const fileName of sourceFiles) {
+      expect(sha256File(path.join(compiledRefsDir, fileName))).toBe(
+        sha256File(path.join(sourceRefsDir, fileName)),
+      );
+    }
+  });
+});

@@ -29,6 +29,14 @@ export class SkillCompileError extends Error {
   }
 }
 
+export interface CompiledReferencePlan {
+  name: string;
+  sourcePath: string;
+  outputPath: string;
+  content: string;
+  unchanged: boolean;
+}
+
 export interface CompiledSkillPlan {
   name: string;
   sourcePath: string;
@@ -38,6 +46,7 @@ export interface CompiledSkillPlan {
   sha256: string;
   content: string;
   unchanged: boolean;
+  references: CompiledReferencePlan[];
 }
 
 export interface CompileSkillsOptions {
@@ -324,6 +333,99 @@ function validateAndCompileSkillContent(
   return normalizeLf(finalBody);
 }
 
+function collectAndValidateReferences(
+  workspaceRoot: string,
+  sourcePath: string,
+  outputDir: string,
+  skillName: string,
+): CompiledReferencePlan[] {
+  const sourceRefsDir = path.resolve(path.dirname(sourcePath), 'references');
+  if (!fs.existsSync(sourceRefsDir)) {
+    return [];
+  }
+
+  const realWorkspaceRoot = fs.realpathSync(workspaceRoot);
+  let realSourceRefsDir: string;
+  try {
+    realSourceRefsDir = fs.realpathSync(sourceRefsDir);
+  } catch {
+    throw new SkillCompileError(
+      'PATH_TRAVERSAL',
+      `Path safety violation for skill "${skillName}": references directory "${sourceRefsDir}" could not be safely resolved`,
+      skillName,
+    );
+  }
+
+  assertPathInside(
+    workspaceRoot,
+    sourceRefsDir,
+    `references directory "${sourceRefsDir}"`,
+    skillName,
+  );
+  assertPathInside(
+    realWorkspaceRoot,
+    realSourceRefsDir,
+    `references directory "${sourceRefsDir}"`,
+    skillName,
+  );
+
+  if (!fs.statSync(realSourceRefsDir).isDirectory()) {
+    return [];
+  }
+
+  const entries = fs
+    .readdirSync(sourceRefsDir, { withFileTypes: true })
+    .filter((dirent) => dirent.name.endsWith('.md'))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const outputRefsDir = path.resolve(outputDir, skillName, 'references');
+  const plans: CompiledReferencePlan[] = [];
+
+  for (const dirent of entries) {
+    if (!dirent.isFile() && !dirent.isSymbolicLink()) {
+      continue;
+    }
+
+    const srcRefFile = path.resolve(sourceRefsDir, dirent.name);
+    assertPathInside(sourceRefsDir, srcRefFile, `reference "${dirent.name}"`, skillName);
+
+    let realSrcRefFile: string;
+    try {
+      realSrcRefFile = fs.realpathSync(srcRefFile);
+    } catch {
+      throw new SkillCompileError(
+        'PATH_TRAVERSAL',
+        `Path safety violation for skill "${skillName}": reference "${dirent.name}" could not be safely resolved`,
+        skillName,
+      );
+    }
+    assertPathInside(realSourceRefsDir, realSrcRefFile, `reference "${dirent.name}"`, skillName);
+
+    if (!fs.statSync(realSrcRefFile).isFile()) {
+      continue;
+    }
+
+    const dstRefFile = path.resolve(outputRefsDir, dirent.name);
+    assertPathInside(outputDir, dstRefFile, `reference output "${dstRefFile}"`, skillName);
+
+    const content = fs.readFileSync(realSrcRefFile, 'utf8');
+    const sameFile = path.resolve(srcRefFile) === path.resolve(dstRefFile);
+    const existingContent =
+      !sameFile && fs.existsSync(dstRefFile) ? fs.readFileSync(dstRefFile, 'utf8') : null;
+    const unchanged = sameFile || existingContent === content;
+
+    plans.push({
+      name: dirent.name,
+      sourcePath: srcRefFile,
+      outputPath: dstRefFile,
+      content,
+      unchanged,
+    });
+  }
+
+  return plans;
+}
+
 export function compileSkills(options: CompileSkillsOptions): CompileSkillsResult {
   const updateLock = options.updateLock ?? false;
   const dryRun = options.dryRun ?? false;
@@ -393,6 +495,12 @@ export function compileSkills(options: CompileSkillsOptions): CompileSkillsResul
     const override = loadAndValidateOverride(options.workspaceRoot, overridesDir, entry.name);
     const compiledContent = validateAndCompileSkillContent(entry, rawContent, profileVars, override);
     const sha256 = computeSha256(compiledContent);
+    const references = collectAndValidateReferences(
+      options.workspaceRoot,
+      sourcePath,
+      outputDir,
+      entry.name,
+    );
 
     if (!updateLock) {
       const locked = lockLoaded.data.skills[entry.name];
@@ -424,6 +532,7 @@ export function compileSkills(options: CompileSkillsOptions): CompileSkillsResul
       sha256,
       content: compiledContent,
       unchanged,
+      references,
     };
     if (override !== null) {
       plan.overrideRel = override.relPath;
@@ -442,13 +551,21 @@ export function compileSkills(options: CompileSkillsOptions): CompileSkillsResul
       fs.writeFileSync(plan.outputPath, plan.content, 'utf8');
       written = true;
     }
+    for (const ref of plan.references) {
+      if (!dryRun && !ref.unchanged) {
+        fs.mkdirSync(path.dirname(ref.outputPath), { recursive: true });
+        fs.writeFileSync(ref.outputPath, ref.content, 'utf8');
+        written = true;
+      }
+    }
+    const unchanged = plan.unchanged && plan.references.every((ref) => ref.unchanged);
     const summary: CompileSkillsResult['skills'][number] = {
       name: plan.name,
       source: plan.sourceRel,
       outputPath: plan.outputPath,
       sha256: plan.sha256,
       written,
-      unchanged: plan.unchanged,
+      unchanged,
     };
     if (plan.overrideRel !== undefined) {
       summary.override = plan.overrideRel;

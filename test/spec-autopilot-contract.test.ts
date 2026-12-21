@@ -172,4 +172,23 @@ describe('spec-autopilot skill and swarm-protocol contract', () => {
     expect(prompts).not.toContain('gate-<k>.md');
     expect(prompts).not.toContain('<worker>.md');
   });
+
+  // @sc-cb-d3
+  it('requires budget-check precondition before dispatching workers, invoke_subagent, or remediation in native swarm and SEQUENTIAL_FALLBACK', () => {
+    const protocol = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'swarm-protocol.md'),
+      'utf8',
+    );
+
+    expect(protocol).toContain('node bin/unchained.js swarm budget-check --change <change-id>');
+    expect(protocol).toContain('node bin/unchained.js swarm budget-reset --change <change-id>');
+    expect(protocol).toContain('invoke_subagent');
+    expect(protocol).toContain('EXECUTION_MODE: SEQUENTIAL_FALLBACK');
+    expect(protocol).toContain('verdict=FAIL_CLOSED');
+    expect(protocol).toContain('handoffs/escalation.json');
+    expect(protocol).toContain('ESCALATE_RECIDIVE');
+    expect(protocol).toContain('ESCALATE_BUDGET');
+    expect(protocol).toContain('max(state, lock)');
+    expect(protocol).toContain('seen_fingerprints');
+  });
 });

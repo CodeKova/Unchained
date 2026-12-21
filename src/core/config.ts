@@ -125,6 +125,31 @@ export interface ResolvedLayaConfig {
   features: LayaFeaturesConfig;
 }
 
+export interface SwarmCircuitBreakerTierOverride {
+  tokens_budget_max?: number;
+  turns_budget_max?: number;
+  gate_retries_max?: number;
+  lock_reconciles_max?: number;
+  cheat_reverts_max?: number;
+}
+
+export interface SwarmCircuitBreakerProfile {
+  tokens_budget_max?: number;
+  turns_budget_max?: number;
+  gate_retries_max?: number;
+  lock_reconciles_max?: number;
+  cheat_reverts_max?: number;
+  tiers?: {
+    '2'?: SwarmCircuitBreakerTierOverride;
+    '3'?: SwarmCircuitBreakerTierOverride;
+    '4'?: SwarmCircuitBreakerTierOverride;
+  };
+}
+
+export interface SwarmProfileConfig {
+  circuit_breaker?: SwarmCircuitBreakerProfile;
+}
+
 export interface ProjectProfile {
   schema_version?: string;
   project?: ProjectMetadataConfig;
@@ -132,6 +157,7 @@ export interface ProjectProfile {
   testing: TestingProfileConfig;
   governance?: GovernanceProfileConfig;
   laya?: LayaProfileConfig;
+  swarm?: SwarmProfileConfig;
 }
 
 export interface LoadedProjectProfile {
@@ -257,6 +283,80 @@ export const LayaProfileSchema = z
   })
   .strict();
 
+export const SwarmCircuitBreakerTierOverrideSchema = z
+  .object({
+    tokens_budget_max: z
+      .number()
+      .int('swarm.circuit_breaker.tokens_budget_max must be an integer')
+      .positive('swarm.circuit_breaker.tokens_budget_max must be > 0')
+      .optional(),
+    turns_budget_max: z
+      .number()
+      .int('swarm.circuit_breaker.turns_budget_max must be an integer')
+      .positive('swarm.circuit_breaker.turns_budget_max must be > 0')
+      .optional(),
+    gate_retries_max: z
+      .number()
+      .int('swarm.circuit_breaker.gate_retries_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.gate_retries_max must be >= 0')
+      .optional(),
+    lock_reconciles_max: z
+      .number()
+      .int('swarm.circuit_breaker.lock_reconciles_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.lock_reconciles_max must be >= 0')
+      .optional(),
+    cheat_reverts_max: z
+      .number()
+      .int('swarm.circuit_breaker.cheat_reverts_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.cheat_reverts_max must be >= 0')
+      .optional(),
+  })
+  .strict();
+
+export const SwarmCircuitBreakerProfileSchema = z
+  .object({
+    tokens_budget_max: z
+      .number()
+      .int('swarm.circuit_breaker.tokens_budget_max must be an integer')
+      .positive('swarm.circuit_breaker.tokens_budget_max must be > 0')
+      .optional(),
+    turns_budget_max: z
+      .number()
+      .int('swarm.circuit_breaker.turns_budget_max must be an integer')
+      .positive('swarm.circuit_breaker.turns_budget_max must be > 0')
+      .optional(),
+    gate_retries_max: z
+      .number()
+      .int('swarm.circuit_breaker.gate_retries_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.gate_retries_max must be >= 0')
+      .optional(),
+    lock_reconciles_max: z
+      .number()
+      .int('swarm.circuit_breaker.lock_reconciles_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.lock_reconciles_max must be >= 0')
+      .optional(),
+    cheat_reverts_max: z
+      .number()
+      .int('swarm.circuit_breaker.cheat_reverts_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.cheat_reverts_max must be >= 0')
+      .optional(),
+    tiers: z
+      .object({
+        '2': SwarmCircuitBreakerTierOverrideSchema.optional(),
+        '3': SwarmCircuitBreakerTierOverrideSchema.optional(),
+        '4': SwarmCircuitBreakerTierOverrideSchema.optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export const SwarmProfileSchema = z
+  .object({
+    circuit_breaker: SwarmCircuitBreakerProfileSchema.optional(),
+  })
+  .strict();
+
 export const ProjectProfileSchema = z
   .object({
     schema_version: z.string().min(1).optional(),
@@ -265,6 +365,7 @@ export const ProjectProfileSchema = z
     testing: TestingProfileSchema.optional(),
     governance: GovernanceProfileSchema.optional(),
     laya: LayaProfileSchema.optional(),
+    swarm: SwarmProfileSchema.optional(),
   })
   .strict();
 
@@ -370,6 +471,42 @@ function normalizeLaya(raw: z.infer<typeof LayaProfileSchema>): LayaProfileConfi
   return out;
 }
 
+function normalizeSwarmCircuitBreakerTierOverride(
+  raw: z.infer<typeof SwarmCircuitBreakerTierOverrideSchema>,
+): SwarmCircuitBreakerTierOverride {
+  const out: SwarmCircuitBreakerTierOverride = {};
+  if (raw.tokens_budget_max !== undefined) out.tokens_budget_max = raw.tokens_budget_max;
+  if (raw.turns_budget_max !== undefined) out.turns_budget_max = raw.turns_budget_max;
+  if (raw.gate_retries_max !== undefined) out.gate_retries_max = raw.gate_retries_max;
+  if (raw.lock_reconciles_max !== undefined) out.lock_reconciles_max = raw.lock_reconciles_max;
+  if (raw.cheat_reverts_max !== undefined) out.cheat_reverts_max = raw.cheat_reverts_max;
+  return out;
+}
+
+function normalizeSwarm(raw: z.infer<typeof SwarmProfileSchema>): SwarmProfileConfig {
+  const out: SwarmProfileConfig = {};
+  if (raw.circuit_breaker !== undefined) {
+    const cb: SwarmCircuitBreakerProfile = normalizeSwarmCircuitBreakerTierOverride(
+      raw.circuit_breaker,
+    );
+    if (raw.circuit_breaker.tiers !== undefined) {
+      const tiers: NonNullable<SwarmCircuitBreakerProfile['tiers']> = {};
+      if (raw.circuit_breaker.tiers['2'] !== undefined) {
+        tiers['2'] = normalizeSwarmCircuitBreakerTierOverride(raw.circuit_breaker.tiers['2']);
+      }
+      if (raw.circuit_breaker.tiers['3'] !== undefined) {
+        tiers['3'] = normalizeSwarmCircuitBreakerTierOverride(raw.circuit_breaker.tiers['3']);
+      }
+      if (raw.circuit_breaker.tiers['4'] !== undefined) {
+        tiers['4'] = normalizeSwarmCircuitBreakerTierOverride(raw.circuit_breaker.tiers['4']);
+      }
+      cb.tiers = tiers;
+    }
+    out.circuit_breaker = cb;
+  }
+  return out;
+}
+
 export function resolveLayaConfig(profile: ProjectProfile): ResolvedLayaConfig {
   const raw = profile.laya;
   const resolved: ResolvedLayaConfig = {
@@ -463,6 +600,7 @@ export function loadProjectProfile(workspaceRoot: string): LoadedProjectProfile 
   if (data.project !== undefined) profile.project = normalizeProjectMetadata(data.project);
   if (data.governance !== undefined) profile.governance = normalizeGovernance(data.governance);
   if (data.laya !== undefined) profile.laya = normalizeLaya(data.laya);
+  if (data.swarm !== undefined) profile.swarm = normalizeSwarm(data.swarm);
 
   return {
     profile,

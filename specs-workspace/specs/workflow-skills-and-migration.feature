@@ -272,6 +272,16 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       And preservan "lockfileVersion" igual a 2 con paridad SHA-256 en "references/"
       And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
 
+    @sc-swarm-10
+    Scenario: Paridad D3 de budget-check en swarm nativo y SEQUENTIAL_FALLBACK
+      Given el protocolo canónico en "skills/spec-autopilot/references/swarm-protocol.md"
+      And el contrato de piloto en "skills/spec-autoroadmap/references/pilot-contract.md"
+      When se ejecuta "unchained sync --update-lock" junto con la auditoría documental
+      Then ambos contratos exigen "unchained swarm budget-check" antes de cada dispatch en modo swarm
+      And ambos contratos exigen "unchained swarm budget-check" antes de cada dispatch en "SEQUENTIAL_FALLBACK"
+      And preservan "lockfileVersion" igual a 2 con paridad SHA-256 en "references/"
+      And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

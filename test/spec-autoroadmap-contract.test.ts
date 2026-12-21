@@ -209,4 +209,21 @@ describe('spec-autoroadmap skill and queue orchestrator contract', () => {
     expect(skill).not.toContain('## 4. Protocolo de Quiesce');
     expect(skill).not.toContain('**Caso `TAMPER_CONFIRMED`**');
   });
+
+  // @sc-cb-d3
+  it('enforces budget-check precondition and FAIL_CLOSED escalation in pilot-contract.md while referencing D3 single source', () => {
+    const pilot = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'pilot-contract.md'),
+      'utf8',
+    );
+
+    expect(pilot).toContain('node bin/unchained.js swarm budget-check --change <change-id>');
+    expect(pilot).toContain('invoke_subagent');
+    expect(pilot).toContain('EXECUTION_MODE: SEQUENTIAL_FALLBACK');
+    expect(pilot).toContain('verdict=FAIL_CLOSED');
+    expect(pilot).toContain('handoffs/escalation.json');
+    expect(pilot).toContain('swarm-protocol.md');
+    expect(pilot).not.toContain('## 4. Protocolo de Quiesce');
+    expect(pilot).not.toContain('**Caso `TAMPER_CONFIRMED`**');
+  });
 });

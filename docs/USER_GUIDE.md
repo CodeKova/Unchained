@@ -517,10 +517,12 @@ npx unchained steps [path] [--unused] [--format json]
 npx unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json] # Validates/reindexes roadmap.md <-> roadmap-sot.md sot:increment/sot:section line ranges (exit 0=in sync, 1=ANCHOR_MISSING|ANCHOR_DUPLICATE|ANCHOR_UNCLOSED|RANGE_STALE, 2=bad flags/unreadable files; JSON: { ok, mode, changed, findings, errorMessage? })
 npx unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json] # Validates parallel tasks.md plan (default --max-parallel 4; exit 0=ok, 1=fail-closed findings, 2=invalid flags/usage/I/O; JSON: { ok, tasksPath, maxParallel, waveCount, maxLanesInWave, findings })
 
-# Typed Swarm Blackboard (4A) & failure digest
+# Typed Swarm Blackboard (4A), failure digest & circuit breaker
 npx unchained swarm brief --role <proposer|applier|lverif|verify|archiver> --change <id> [--out <path>] [--format text|json] # Writes RoleMicroBrief (<600 est. tokens; exit 0=ok, 1=fail-closed, 2=bad flags)
 npx unchained swarm packet <path> [--in <path>] [--seal] [--format text|json] # Validates SwarmHandoffPacket (.strict()); --seal writes SHA-256 refs; emits 1-3 line board event
 npx unchained swarm digest --change <id> --input <log-path> [--tool <auto|tamper-check|check-invariants|vitest|tsc|eslint|generic>] [--verify-cmd <cmd>] [--out <path>] [--format text|json] # Redacts secrets, caps excerpt (<=25 lines x <=160 chars), stores raw log + BLAKE2b-64 fingerprint
+npx unchained swarm budget-check --change <id> [--add-tokens <n>] [--payload <path>] [--fingerprint <hex>] [--increment-gate-retry] [--no-increment-turn] [--increment-reconcile] [--increment-revert] [--format text|json] # Multi-layer circuit breaker (exit 0=ok, 1=TRIPPED_*/fail-closed, 2=bad flags)
+npx unchained swarm budget-reset --change <id> --reason <text> [--tokens-budget <n>] [--turns-budget <n>] [--format text|json] # Resets tokens/turns only; preserves seen_fingerprints & lock v2 counters (exit 0=ok, 1=corrupt state, 2=missing --reason/bad flags)
 
 # Surgical archiving & Lane 0 drift detection
 npx unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]
@@ -623,6 +625,61 @@ Swarm workers coordinate through a typed, SHA-256-verified blackboard under `.un
 - **`unchained swarm packet <path> [--in <path>] [--seal] [--format text|json]`:** Validates `SwarmHandoffPacketSchema` (`.strict()`), workspace containment, file existence, and SHA-256 digests of `artifact_refs[]` and `failure_digest_ref` fail-closed (exit `1` on mismatch/corruption). `--seal` computes and atomically writes SHA-256 hashes before verifying. Outputs a compact **1–3 line board event** (with full details on disk).
 - **`unchained swarm digest --change <id> --input <log-path> [--tool <auto|tamper-check|check-invariants|vitest|tsc|eslint|generic>] [--verify-cmd <cmd>] [--out <path>] [--format text|json]`:** Copies the raw log into `logs/` (`raw_log_sha256`), extracts failures via native JSON parsers (`tamper-check`, `check-invariants`), deterministic extractors (`vitest`, `tsc`, `eslint`), or a stack-agnostic `generic` fallback (Python/Go/Rust), redacts secrets (`Bearer`, `*_API_KEY=`, `*_TOKEN=`, `sk-*`, `PASSWORD=`, `PASSWD=`, `SECRET=`, PEM private keys), caps `minimal_excerpt` at `<=25` lines × `<=160` chars, and computes a deterministic `BLAKE2b-64` `fingerprint` (16 hex).
 - **Board event & SemVer compatibility:** Board messages stay compact (`1–3` lines pointing to validated `handoffs/` or `digests/` artifacts). `unchained next` (`HandoffSchema`) and `unchained tamper-revert` (`TamperRevertDigest`) remain unchanged. Exit codes: `0` ok, `1` validation/integrity/fail-closed error, `2` invalid flags/usage.
+
+### Multi-Layer Circuit Breaker & Budget Control
+Before dispatching workers, subagents, or remediation loops (in both native swarm mode and `EXECUTION_MODE: SEQUENTIAL_FALLBACK`), `unchained swarm budget-check` evaluates persistent safety and cost ceilings stored in `.unchained/.swarm-tmp/<change-id>/state.json` (`schema_version: "1.0"`, flat `gate_retries` / `gate_retries_limit` compatible with `readOptionalSwarmStateBudget`).
+
+#### Commands & Exit Codes
+```bash
+npx unchained swarm budget-check --change <id> [--add-tokens <n>] [--payload <path>] [--fingerprint <hex>] [--increment-gate-retry] [--no-increment-turn] [--increment-reconcile] [--increment-revert] [--format text|json]
+npx unchained swarm budget-reset --change <id> --reason <text> [--tokens-budget <n>] [--turns-budget <n>] [--format text|json]
+```
+- **`budget-check`:** adds `--add-tokens` plus `ceil(utf8Bytes / 4)` from `--payload` (must remain inside the workspace) and increments `turns_used` by `1` unless `--no-increment-turn` is passed. Exit `0` allows execution; exit `1` signals a `TRIPPED_*` escalation, path escape, missing payload file, or corrupt/invalid `state.json`; exit `2` signals invalid/missing flags (such as non-integer `--add-tokens` or a malformed 16-hex BLAKE2b-64 `--fingerprint`).
+- **`budget-reset`:** requires a non-empty `--reason` (exit `2` otherwise). Resets only `tokens_used = 0`, `turns_used = 0`, and `tripped_reason = null`, records `last_reset` (`timestamp`, `reason`, `previous_tokens_used`, `previous_turns_used`), and optionally updates `tokens_budget_max` / `turns_budget_max` (positive integers). It **never** clears or lowers `seen_fingerprints`, `reconcile_count`, `revert_count`, `gate_retries`, or `.apply-lock.json` v2. Exit `0` succeeds; exit `1` flags corrupt/invalid `state.json`; exit `2` flags missing/invalid arguments.
+
+#### `TRIPPED_*` Evaluation Order & Tier Defaults
+Evaluated deterministically *fail-closed* on every `budget-check`:
+
+| Order | Code | Trigger Condition | `verify-audit.json` Decision |
+| :---: | :--- | :--- | :--- |
+| 1 | `TRIPPED_RECIDIVE` | Normalized `--fingerprint` already exists in `seen_fingerprints`. | `ESCALATE_RECIDIVE` |
+| 2 | `TRIPPED_RECONCILE_BUDGET` | `reconcile_count > reconcile_limit` (or `>=` with `--increment-reconcile`). | `ESCALATE_BUDGET` |
+| 3 | `TRIPPED_REVERT_BUDGET` | `revert_count > revert_limit` (or `>=` with `--increment-revert`). | `ESCALATE_BUDGET` |
+| 4 | `TRIPPED_GATE_RETRIES` | `gate_retries > gate_retries_limit`. | `ESCALATE_BUDGET` |
+| 5 | `TRIPPED_TOKENS` | `tokens_used > tokens_budget_max`. | `ESCALATE_BUDGET` |
+| 6 | `TRIPPED_TURNS` | `turns_used > turns_budget_max`. | `ESCALATE_BUDGET` |
+
+Default limits by `Risk Tier`: **Tier 2** = `45000` tokens / `24` turns / `3` gate retries; **Tier 3** = `65000` tokens / `32` turns / `3` gate retries; **Tier 4** = `65000` tokens / `32` turns / `2` gate retries; global defaults `lock_reconciles_max = 1` and `cheat_reverts_max = 1`.
+
+On any `TRIPPED_*` event (exit `1`), Unchained:
+- Leaves `.unchained/.apply-lock.json` v2 **active and unmodified**.
+- Atomically persists `state.json` with `tripped_reason` and updated counters.
+- Updates or creates `specs-workspace/changes/<change-id>/verify-audit.json` using `lock.base_commit` or `HEAD`. If neither exists, it skips creating a fabricated commit hash and reports `[AUDIT_SKIPPED]` / `auditSkippedReason`.
+- Writes and seals `.unchained/.swarm-tmp/<change-id>/handoffs/escalation.json` (`verdict: "FAIL_CLOSED"`, `gate: <TripCode>`) and outputs a compact 2-line `verdict=FAIL_CLOSED` board event.
+
+#### Anti-Reset Authority (`.apply-lock.json` v2 > `state.json`)
+Deleting `.unchained/.swarm-tmp/<change-id>/state.json` cannot reset security counters. Both `budget-check` and `budget-reset` merge state against the active lock v2:
+- `reconcile_count = max(state.reconcile_count, lock.reconcile_count ?? 0)`
+- `revert_count = max(state.revert_count, lock.revert_count ?? 0)`
+- `seen_fingerprints = union(state.seen_fingerprints, lock.seen_fingerprints ?? [])` (lowercased, deterministically sorted)
+- `risk_tier = lock.risk_tier ?? resolveProposalRiskTier(...)` (fail-closed Tier `3`)
+
+#### Optional `swarm.circuit_breaker` Overrides (`.unchained/project-profile.yaml`)
+All fields are optional and additive (`.strict()` Zod schema; omitting `swarm` keeps defaults and leaves `.unchained/invariants.yaml` untouched):
+```yaml
+swarm:
+  circuit_breaker:
+    tokens_budget_max: 45000      # optional, int > 0
+    turns_budget_max: 24          # optional, int > 0
+    gate_retries_max: 3           # optional, int >= 0
+    lock_reconciles_max: 1        # optional, int >= 0
+    cheat_reverts_max: 1          # optional, int >= 0
+    tiers:                        # optional, per-tier overrides ("2" | "3" | "4")
+      "4":
+        tokens_budget_max: 65000
+        turns_budget_max: 32
+        gate_retries_max: 2
+```
 
 ### Invocation Flags
 | Flag | Default | Purpose |

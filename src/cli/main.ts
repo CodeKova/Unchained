@@ -13,6 +13,7 @@ import {
   createFailureDigest,
   detectDrift,
   DriftCheckError,
+  evaluateSwarmBudget,
   findUnusedSteps,
   formatHandoffText,
   getDefaultScriptType,
@@ -33,6 +34,7 @@ import {
   reconcileApplyLock,
   ReconcileReasonSchema,
   removeApplyLock,
+  resetSwarmBudget,
   resolveContextualSkills,
   resolveLayaConfig,
   reindexRoadmapContent,
@@ -729,7 +731,7 @@ function printHelp(): void {
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]',
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
     '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
-    '  unchained swarm <brief|packet|digest> [options] [--format text|json]',
+    '  unchained swarm <brief|packet|digest|budget-check|budget-reset> [options] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',
@@ -2445,6 +2447,16 @@ function handleSwarm(args: string[]): number {
   let tool: string | undefined;
   let verifyCmd: string | undefined;
   let seal = false;
+  let addTokensRaw: string | undefined;
+  let payloadPath: string | undefined;
+  let fingerprint: string | undefined;
+  let incrementGateRetry = false;
+  let noIncrementTurn = false;
+  let incrementReconcile = false;
+  let incrementRevert = false;
+  let reason: string | undefined;
+  let tokensBudgetRaw: string | undefined;
+  let turnsBudgetRaw: string | undefined;
   const positional: string[] = [];
 
   const emitError = (code: string, message: string, exitCode: 1 | 2): number => {
@@ -2461,11 +2473,13 @@ function handleSwarm(args: string[]): number {
   if (
     subcommand !== 'brief' &&
     subcommand !== 'packet' &&
-    subcommand !== 'digest'
+    subcommand !== 'digest' &&
+    subcommand !== 'budget-check' &&
+    subcommand !== 'budget-reset'
   ) {
     return emitError(
       'INVALID_ARGUMENT',
-      'Usage: unchained swarm <brief|packet|digest> [options] [--format text|json]',
+      'Usage: unchained swarm <brief|packet|digest|budget-check|budget-reset> [options] [--format text|json]',
       2,
     );
   }
@@ -2476,6 +2490,14 @@ function handleSwarm(args: string[]): number {
     if (arg === undefined) continue;
     if (arg === '--seal') {
       seal = true;
+    } else if (arg === '--increment-gate-retry') {
+      incrementGateRetry = true;
+    } else if (arg === '--no-increment-turn') {
+      noIncrementTurn = true;
+    } else if (arg === '--increment-reconcile') {
+      incrementReconcile = true;
+    } else if (arg === '--increment-revert') {
+      incrementRevert = true;
     } else if (arg === '--format' || arg.startsWith('--format=')) {
       const parsed = readFlagValue(rest, i, '--format');
       if (parsed.error !== undefined || parsed.value === undefined) {
@@ -2534,6 +2556,48 @@ function handleSwarm(args: string[]): number {
         return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --verify-cmd', 2);
       }
       verifyCmd = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--add-tokens' || arg.startsWith('--add-tokens=')) {
+      const parsed = readFlagValue(rest, i, '--add-tokens');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --add-tokens', 2);
+      }
+      addTokensRaw = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--payload' || arg.startsWith('--payload=')) {
+      const parsed = readFlagValue(rest, i, '--payload');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --payload', 2);
+      }
+      payloadPath = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--fingerprint' || arg.startsWith('--fingerprint=')) {
+      const parsed = readFlagValue(rest, i, '--fingerprint');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --fingerprint', 2);
+      }
+      fingerprint = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--reason' || arg.startsWith('--reason=')) {
+      const parsed = readFlagValue(rest, i, '--reason');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --reason', 2);
+      }
+      reason = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--tokens-budget' || arg.startsWith('--tokens-budget=')) {
+      const parsed = readFlagValue(rest, i, '--tokens-budget');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --tokens-budget', 2);
+      }
+      tokensBudgetRaw = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--turns-budget' || arg.startsWith('--turns-budget=')) {
+      const parsed = readFlagValue(rest, i, '--turns-budget');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --turns-budget', 2);
+      }
+      turnsBudgetRaw = parsed.value;
       i = parsed.nextIndex;
     } else if (arg.startsWith('-')) {
       return emitError('INVALID_ARGUMENT', `Unknown flag for "swarm ${subcommand}": ${arg}`, 2);
@@ -2619,6 +2683,155 @@ function handleSwarm(args: string[]): number {
         );
       } else {
         process.stdout.write(`${result.boardEvent}\n`);
+      }
+      return 0;
+    }
+
+    if (subcommand === 'budget-check') {
+      if (changeId === undefined) {
+        return emitError(
+          'INVALID_ARGUMENT',
+          'Missing required flag --change for "swarm budget-check".',
+          2,
+        );
+      }
+      let addTokens: number | undefined;
+      if (addTokensRaw !== undefined) {
+        if (!/^\d+$/.test(addTokensRaw)) {
+          return emitError(
+            'INVALID_ARGUMENT',
+            `Invalid --add-tokens "${addTokensRaw}". Expected a non-negative integer.`,
+            2,
+          );
+        }
+        addTokens = Number.parseInt(addTokensRaw, 10);
+      }
+      const result = evaluateSwarmBudget({
+        workspaceRoot,
+        changeId,
+        ...(addTokens !== undefined ? { addTokens } : {}),
+        ...(payloadPath !== undefined ? { payloadPath } : {}),
+        ...(fingerprint !== undefined ? { fingerprint } : {}),
+        incrementGateRetry,
+        incrementTurn: !noIncrementTurn,
+        incrementReconcile,
+        incrementRevert,
+      });
+      if (result.ok) {
+        if (format === 'json') {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                ok: true,
+                tripped: false,
+                statePath: result.stateRelativePath,
+                addedTokens: result.addedTokens,
+                lockActive: result.lockActive,
+                state: result.state,
+              },
+              null,
+              2,
+            )}\n`,
+          );
+        } else {
+          process.stdout.write(
+            `swarm budget-check: OK (change=${changeId}, tokens=${result.state.tokens_used}/${result.state.tokens_budget_max}, turns=${result.state.turns_used}/${result.state.turns_budget_max}, gate_retries=${result.state.gate_retries}/${result.state.gate_retries_limit}, reconcile=${result.state.reconcile_count}/${result.state.reconcile_limit}, revert=${result.state.revert_count}/${result.state.revert_limit})\n`,
+          );
+        }
+        return 0;
+      }
+      if (format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: false,
+              tripped: true,
+              verdict: 'FAIL_CLOSED',
+              tripCode: result.tripCode,
+              decision: result.decision,
+              statePath: result.stateRelativePath,
+              auditPath: result.auditRelativePath,
+              auditSkippedReason: result.auditSkippedReason,
+              escalationPath: result.escalationRelativePath,
+              lockActive: result.lockActive,
+              boardEvent: result.boardEvent,
+              state: result.state,
+              escalationPacket: result.escalationPacket,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        if (result.auditSkippedReason !== null) {
+          process.stderr.write(`[AUDIT_SKIPPED] ${result.auditSkippedReason}\n`);
+        }
+        process.stdout.write(`${result.boardEvent}\n`);
+      }
+      return 1;
+    }
+
+    if (subcommand === 'budget-reset') {
+      if (changeId === undefined) {
+        return emitError(
+          'INVALID_ARGUMENT',
+          'Missing required flag --change for "swarm budget-reset".',
+          2,
+        );
+      }
+      if (reason === undefined || reason.trim().length === 0) {
+        return emitError(
+          'INVALID_ARGUMENT',
+          'Missing required non-empty flag --reason for "swarm budget-reset".',
+          2,
+        );
+      }
+      let tokensBudgetMax: number | undefined;
+      if (tokensBudgetRaw !== undefined) {
+        if (!/^[1-9]\d*$/.test(tokensBudgetRaw)) {
+          return emitError(
+            'INVALID_ARGUMENT',
+            `Invalid --tokens-budget "${tokensBudgetRaw}". Expected a positive integer.`,
+            2,
+          );
+        }
+        tokensBudgetMax = Number.parseInt(tokensBudgetRaw, 10);
+      }
+      let turnsBudgetMax: number | undefined;
+      if (turnsBudgetRaw !== undefined) {
+        if (!/^[1-9]\d*$/.test(turnsBudgetRaw)) {
+          return emitError(
+            'INVALID_ARGUMENT',
+            `Invalid --turns-budget "${turnsBudgetRaw}". Expected a positive integer.`,
+            2,
+          );
+        }
+        turnsBudgetMax = Number.parseInt(turnsBudgetRaw, 10);
+      }
+      const result = resetSwarmBudget({
+        workspaceRoot,
+        changeId,
+        reason,
+        ...(tokensBudgetMax !== undefined ? { tokensBudgetMax } : {}),
+        ...(turnsBudgetMax !== undefined ? { turnsBudgetMax } : {}),
+      });
+      if (format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: true,
+              statePath: result.stateRelativePath,
+              lockActive: result.lockActive,
+              state: result.state,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        process.stdout.write(
+          `swarm budget-reset: OK (change=${changeId}, tokens=0/${result.state.tokens_budget_max}, turns=0/${result.state.turns_budget_max}, preserved_fingerprints=${result.state.seen_fingerprints.length})\n`,
+        );
       }
       return 0;
     }

@@ -142,6 +142,17 @@ export type VerifyAuditReversion = z.infer<typeof VerifyAuditReversionSchema>;
 export const PostReconcileGateStatusSchema = z.enum(['pass', 'fail', 'pending']);
 export type PostReconcileGateStatus = z.infer<typeof PostReconcileGateStatusSchema>;
 
+export const SWARM_TRIP_CODES = [
+  'TRIPPED_RECIDIVE',
+  'TRIPPED_RECONCILE_BUDGET',
+  'TRIPPED_REVERT_BUDGET',
+  'TRIPPED_GATE_RETRIES',
+  'TRIPPED_TOKENS',
+  'TRIPPED_TURNS',
+] as const;
+export const SwarmTripCodeSchema = z.enum(SWARM_TRIP_CODES);
+export type SwarmTripCode = z.infer<typeof SwarmTripCodeSchema>;
+
 export const VerifyAuditCircuitBreakerSchema = z
   .object({
     reconcile_count: z.number().int().nonnegative(),
@@ -149,6 +160,13 @@ export const VerifyAuditCircuitBreakerSchema = z
     revert_count: z.number().int().nonnegative(),
     revert_limit: z.number().int().positive(),
     seen_fingerprints: z.array(z.string().min(1)),
+    gate_retries: z.number().int().nonnegative().optional(),
+    gate_retries_limit: z.number().int().nonnegative().optional(),
+    tokens_used: z.number().int().nonnegative().optional(),
+    tokens_budget_max: z.number().int().positive().optional(),
+    turns_used: z.number().int().nonnegative().optional(),
+    turns_budget_max: z.number().int().positive().optional(),
+    tripped_reason: SwarmTripCodeSchema.optional(),
   })
   .strict();
 export type VerifyAuditCircuitBreaker = z.infer<typeof VerifyAuditCircuitBreakerSchema>;
@@ -423,6 +441,39 @@ export function arePostReconcileGatesPassing(
 }
 
 export function formatVerifyAuditSummaryMarkdown(audit: VerifyAuditFile): string {
+  const cbParts: string[] = [
+    `reconciles ${String(audit.circuit_breaker.reconcile_count)}/${String(audit.circuit_breaker.reconcile_limit)}`,
+    `reverts ${String(audit.circuit_breaker.revert_count)}/${String(audit.circuit_breaker.revert_limit)}`,
+    `seen fingerprints ${String(audit.circuit_breaker.seen_fingerprints.length)}`,
+  ];
+  if (
+    audit.circuit_breaker.gate_retries !== undefined &&
+    audit.circuit_breaker.gate_retries_limit !== undefined
+  ) {
+    cbParts.push(
+      `gate retries ${String(audit.circuit_breaker.gate_retries)}/${String(audit.circuit_breaker.gate_retries_limit)}`,
+    );
+  }
+  if (
+    audit.circuit_breaker.tokens_used !== undefined &&
+    audit.circuit_breaker.tokens_budget_max !== undefined
+  ) {
+    cbParts.push(
+      `tokens ${String(audit.circuit_breaker.tokens_used)}/${String(audit.circuit_breaker.tokens_budget_max)}`,
+    );
+  }
+  if (
+    audit.circuit_breaker.turns_used !== undefined &&
+    audit.circuit_breaker.turns_budget_max !== undefined
+  ) {
+    cbParts.push(
+      `turns ${String(audit.circuit_breaker.turns_used)}/${String(audit.circuit_breaker.turns_budget_max)}`,
+    );
+  }
+  if (audit.circuit_breaker.tripped_reason !== undefined) {
+    cbParts.push(`tripped: \`${audit.circuit_breaker.tripped_reason}\``);
+  }
+
   const lines: string[] = [
     '## Verify & Lock Audit',
     '',
@@ -430,7 +481,7 @@ export function formatVerifyAuditSummaryMarkdown(audit: VerifyAuditFile): string
     `- **Risk Tier:** Tier ${String(audit.risk_tier)}`,
     `- **Decision:** \`${audit.decision}\``,
     `- **Lock Base Commit:** \`${audit.lock_base_commit}\``,
-    `- **Circuit Breaker:** reconciles ${String(audit.circuit_breaker.reconcile_count)}/${String(audit.circuit_breaker.reconcile_limit)}, reverts ${String(audit.circuit_breaker.revert_count)}/${String(audit.circuit_breaker.revert_limit)}, seen fingerprints ${String(audit.circuit_breaker.seen_fingerprints.length)}`,
+    `- **Circuit Breaker:** ${cbParts.join(', ')}`,
   ];
 
   if (audit.ponytail_review !== undefined) {

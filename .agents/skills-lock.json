@@ -18,8 +18,8 @@
       "source": "skills/spec-autopilot/SKILL.md"
     },
     "spec-autoroadmap": {
-      "sha256": "02c53af4bff78340c319e1f20f94f0fa3ef33b6c217ec0733906e6fcd14bba9e",
-      "source": ".agents/skills/spec-autoroadmap/SKILL.md"
+      "sha256": "08a250ddb48578001ac45bed94bda28c5600fabf17ae1290ccd5a7f055216d04",
+      "source": "skills/spec-autoroadmap/SKILL.md"
     },
     "spec-explore": {
       "sha256": "147ba555169d6ff3ff29ddf6a2afc8602538ae8537bc98c3c35337d7f3ed1ce7",

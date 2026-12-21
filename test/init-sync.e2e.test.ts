@@ -54,7 +54,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     ]);
   });
 
-  it('bootstraps 13 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', () => {
+  it('bootstraps 14 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', () => {
     const tmpDir = makeTempDir('unchained-init-sync-e2e-');
 
     const initRes = runBin(
@@ -67,10 +67,11 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       .readdirSync(path.join(tmpDir, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(13);
+    expect(unpackedDirs).toHaveLength(14);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).toContain('spec-autopilot');
+    expect(unpackedDirs).toContain('spec-autoroadmap');
     expect(unpackedDirs).not.toContain('spec-migrate-speckit');
 
     expect(fs.existsSync(path.join(tmpDir, '.unchained', 'skills-registry.yaml'))).toBe(true);
@@ -88,10 +89,11 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       skills: Record<string, { sha256: string; source?: string }>;
     };
     expect(lockJson.lockfileVersion).toBe(2);
-    expect(Object.keys(lockJson.skills)).toHaveLength(13);
+    expect(Object.keys(lockJson.skills)).toHaveLength(14);
     expect(lockJson.skills['spec-apply']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-autopilot']?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(lockJson.skills['spec-autoroadmap']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate-speckit']).toBeUndefined();
     expect(fs.existsSync(path.join(tmpDir, '.agents', 'skills', 'spec-apply', 'SKILL.md'))).toBe(
       true,
@@ -106,6 +108,17 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     expect(fs.existsSync(path.join(compiledRefsDir, 'swarm-protocol.md'))).toBe(true);
     expect(fs.existsSync(path.join(compiledRefsDir, 'subagent-prompts.md'))).toBe(true);
     expect(fs.existsSync(path.join(compiledRefsDir, 'failure-modes-and-gates.md'))).toBe(true);
+    const compiledAutoroadmapRefsDir = path.join(
+      tmpDir,
+      '.agents',
+      'skills',
+      'spec-autoroadmap',
+      'references',
+    );
+    expect(fs.existsSync(path.join(compiledAutoroadmapRefsDir, 'pilot-contract.md'))).toBe(true);
+    expect(fs.existsSync(path.join(compiledAutoroadmapRefsDir, 'recovery-and-guardrails.md'))).toBe(
+      true,
+    );
   });
 
   it('installs spec-init only in selected agent skill directories for claude,cursor', () => {

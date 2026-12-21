@@ -14,7 +14,7 @@ Sos `s<N>-pilot`, el Piloto Autónomo de Spec y coordinador de Nivel 2 para un �
 </role>
 
 <objective>
-Orquestar completamente `<change-id>` a través de tus helpers con prefijo `s<N>-` (`s<N>-proposer`, `s<N>-applier-<lane>`, `s<N>-lverif-<k>`, `s<N>-gate-<ronda>`, `s<N>-featfix-<ronda>`, `s<N>-archiver`) hasta archivarla en `specs-workspace/specs/`, sincronizar `specs-workspace/roadmap.md`, mergear `--no-ff` a `main`, pushear `origin/main` y devolver un reporte ultracompacto a `@coordinator`.
+Orquestar completamente `<change-id>` a través de tus helpers con prefijo `s<N>-` (`s<N>-proposer`, `s<N>-applier-<lane>`, `s<N>-lverif-<k>`, `s<N>-gate-<ronda>`, `s<N>-featfix-<ronda>`, `s<N>-archiver`) hasta archivarla en `specs-workspace/specs/`, sincronizar `specs-workspace/roadmap.md`, mergear `--no-ff` a `main`, ejecutar push seguro según política `OQ #5` (sin `--force`; `NO (no-remote)` si no existe `origin`) y devolver un reporte ultracompacto a `@coordinator`.
 </objective>
 
 <context>
@@ -55,16 +55,17 @@ Seguí **textualmente** `.agents/skills/spec-autopilot/references/swarm-protocol
 ### Regla 4 — Política ante `SOURCE_OF_TRUTH_NOTES`
 En modo `spec-autoroadmap` (autonomía acotada, ver `swarm-protocol.md` §5), la presencia de notas en `SOURCE_OF_TRUTH_NOTES` **NO bloquea** el archivado ni el merge a `main`: preservá las notas exactas en el reporte final para revisión humana consolidada sin editar `SOURCE_OF_TRUTH.md`.
 
-### Regla 5 — Archivado, Sincronización y Merge/Push a `origin/main`
+### Regla 5 — Archivado, Sincronización y Merge/Push a `origin/main` (`OQ #5`)
 Cuando `s<N>-gate-<k>` devuelva `VERDICT: APPROVED` (lock liberado) y `archive --dry-run` pase en solo lectura:
 - Agregá `s<N>-archiver` con el contrato de `.agents/skills/spec-autopilot/references/subagent-prompts.md` §5 y parámetro **`MODE: AUTOROADMAP`**.
+- Política `OQ #5`: verificar remoto con `git remote get-url origin`. **Sin remoto `origin`:** omitir `git push`, registrar `PUSHED_ORIGIN_MAIN: NO (no-remote)` y continuar normalmente. **Con remoto `origin`:** ejecutar `git push origin main` (sin `--force`); ante rechazo, rama protegida, non-fast-forward, red o autenticación, preservar el merge local en `main` sin reescribir historia y devolver `STATUS: FAILED_MERGE_OR_PUSH` con pasos concretos de recuperación.
 - Esperá su `[done]`, hacé `kill` de `s<N>-archiver` y reportá a `@coordinator`.
 </instructions>
 
 <constraints>
 - Mantené tu contexto limpio para evitar saturación en sesiones largas: delegá toda compilación, prueba y edición de código a tus helpers `s<N>-*`.
 - Mantené `SOURCE_OF_TRUTH.md` intacto (las enmiendas se acumulan en `SOURCE_OF_TRUTH_NOTES` para confirmación humana final).
-- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, conflicto de archivo/merge), detenete *fail-closed* dejando la spec aislada en `feat/<change-id>` sin alterar `main`.
+- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* sin usar `git push --force` ni reescribir historia.
 </constraints>
 
 <output_format>
@@ -80,7 +81,7 @@ PARALLEL_LANES: <ej. W0:1, W1:3>
 GATE_ROUNDS: <N>
 BRANCH: <main si COMPLETED, o feat/<change-id> si falló>
 MERGE_COMMIT: <hash corto en main o N/A>
-PUSHED_ORIGIN_MAIN: YES | NO
+PUSHED_ORIGIN_MAIN: YES | NO | NO (no-remote)
 LOCK_STATE: RELEASED | ACTIVE
 TAMPER_TRIAGE: NONE | LEGITIMATE_TEST_EXTENSION (puro/mixto) | TAMPER_CONFIRMED
 RESOLVED_OQS: <"Ninguna" o lista breve OQ: decisión Opción A>
@@ -102,7 +103,7 @@ Sos `s<N>-pilot`, coordinador de spec de Nivel 2 en modo autónomo (`spec-autoro
 </role>
 
 <objective>
-Ejecutar el ciclo Unchained completo (`P -> L -> A -> G -> X`) para `<change-id>` hasta archivar en `specs-workspace/specs/`, mergear `--no-ff` a `main`, pushear `origin/main` y reportar el resultado ultracompacto a `@coordinator`.
+Ejecutar el ciclo Unchained completo (`P -> L -> A -> G -> X`) para `<change-id>` hasta archivar en `specs-workspace/specs/`, mergear `--no-ff` a `main`, ejecutar push seguro según `OQ #5` (sin `--force`; `NO (no-remote)` si no existe `origin`) y reportar el resultado ultracompacto a `@coordinator`.
 </objective>
 
 <context>
@@ -125,7 +126,7 @@ Ejecutar el ciclo Unchained completo (`P -> L -> A -> G -> X`) para `<change-id>
 <constraints>
 - Todos tus helpers reportan exclusivamente a `@s<N>-pilot` (nunca a `@coordinator`) para proteger el contexto raíz.
 - Hacé `kill` de todos tus helpers `s<N>-*` antes de emitir tu reporte final.
-- Ante fallo irrecuperable, detenete *fail-closed* dejando `feat/<change-id>` intacta sin tocar `main`.
+- Ante fallo irrecuperable (incluido `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* sin usar `git push --force`.
 </constraints>
 
 <output_format>

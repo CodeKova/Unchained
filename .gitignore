@@ -7,6 +7,7 @@ evals/results/
 coverage/
 *.tsbuildinfo
 .unchained/.apply-lock.json
+.unchained/.swarm-tmp/
 .unchained/laya.env
 .unchained/laya.pid
 .unchained/laya.log
@@ -17,3 +18,4 @@ graphify-out/
 .venv-graphify/
 .mcp.json
 .agents/rules/codemode-graphify.md
+reference/

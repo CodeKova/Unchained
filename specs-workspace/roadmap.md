@@ -2,6 +2,7 @@
 
 > **Estado:** `@codekova/unchained@1.0.0` publicado en npm (`https://www.npmjs.com/package/@codekova/unchained/v/1.0.0`); `1.0.1`, los 7 incrementos de integración opt-in de Laya (hasta `laya-fitted-heads-distribution`), `unchained-doctor` y `release-1-1-and-tag-publish` archivados e integrados en `main` con Laya habilitado en `.unchained/project-profile.yaml`; 0 cambios activos, `1.1.0` lista para publicar vía tag `v1.1.0` tras registrar Trusted Publisher en npmjs.com.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`roadmap-sot.md`](roadmap-sot.md) (arquitectura compartida `D1–D3` y `SEQUENTIAL_FALLBACK` en [`roadmap-sot.md#L24-L53`](roadmap-sot.md#L24-L53) `L24-L53`; separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -17,16 +18,38 @@
 
 ## Next Increment
 
-- *(Pendiente de priorizar tras archivar `release-1-1-and-tag-publish`)*
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
+
+- `roadmap-sot-and-interview-rework` (Orden 1 | Depende de: Ninguna | SoT: [roadmap-sot.md#L57-L98](roadmap-sot.md#L57-L98) `L57-L98`) — Rework de `/spec-roadmap` con artefacto hermano obligatorio `roadmap-sot.md`, índice `[L<inicio>-L<fin>]` respaldado por anclas y validador/reindexador determinista aditivo en `src/core/roadmap.ts`, 10 preguntas iniciales en 2 rondas fijas de 5 (`spec-interview`) y lectura acotada por rango en `/spec-explore`.
+- `parallel-tasks-and-lane-mode` (Orden 2 | Depende de: `roadmap-sot-and-interview-rework` | SoT: [roadmap-sot.md#L102-L151](roadmap-sot.md#L102-L151) `L102-L151`) — Contrato de `tasks.md` paralelizable (`## Parallel Execution Plan`, sub-bullets obligatorios y 7 reglas de particionado) en `/spec-propose`, validador determinista puro en `src/core/` (`INV-ARCH-01`) y *Orchestrated lane mode* en `/spec-apply`.
+- `spec-autopilot-swarm-orchestrator` (Orden 3 | Depende de: `parallel-tasks-and-lane-mode` | SoT: [roadmap-sot.md#L155-L206](roadmap-sot.md#L155-L206) `L155-L206`) — Fuente única `swarm-protocol.md` (`D3`) y orquestador `/spec-autopilot` agnóstico al stack/harness (fases `P -> L -> A -> G -> X`, quiesce obligatorio, Escape Valve acotada, Tamper Triage de 4 casos, flags y degradación `EXECUTION_MODE: SEQUENTIAL_FALLBACK`).
+- `spec-autoroadmap-queue-orchestrator` (Orden 4 | Depende de: `roadmap-sot-and-interview-rework`, `spec-autopilot-swarm-orchestrator` | SoT: [roadmap-sot.md#L210-L250](roadmap-sot.md#L210-L250) `L210-L250`) — Orquestador de cola multi-spec `/spec-autoroadmap` en 2 niveles (`coordinator` -> `s<N>-pilot`, 1 spec a la vez en orden topológico con detección de ciclos y fail-fast global), bootstrap automático por subagente si falta `roadmap.md` o `roadmap-sot.md` y reporte ultracompacto `<= 25` líneas.
 
 ### Open Questions
 
 > Decisiones `1A–5A` cerradas en `/spec-interview` (workflow `publish.yml` sin Environment obligatorio, solo npm publish manteniendo `contents: read`, `CHANGELOG.md` en `package.json#files` y validado en `ci.yml`/`publish.yml`, `--ignore-scripts` en CI manteniendo `prepublishOnly`, y validador *fail-closed* con `--tag next` para pre-releases).
+> Decisiones `1A–5A` cerradas en entrevista de roadmap (pilotos/rework en `Next Increment`, 10 preguntas en 2 rondas fijas de 5 `A/B/C`, anclas estables + reindexación determinista en `src/core/roadmap.ts`, artefacto hermano `specs-workspace/roadmap-sot.md` y enfoque híbrido mínimo `skills/` + validadores puros en `src/core/`).
 
 1. **Registro de Trusted Publisher en npmjs.com:**
    - `owner`: Maintainer
    - `trigger`: Antes de hacer `git push` del primer tag `v1.1.0` tras archivar `release-1-1-and-tag-publish`.
    - Evidencia esperada: `.github/workflows/publish.yml` configurado como Trusted Publisher para `@codekova/unchained` en npmjs.com.
+2. **Contrato CLI aditivo y formato exacto de anclas del indexador de `roadmap-sot.md`:**
+   - `owner`: Maintainer
+   - `trigger`: Durante `/spec-explore roadmap-sot-and-interview-rework`, antes de `/spec-propose`.
+   - Evidencia esperada: especificación del subcomando/flag 0-token compatible con SemVer `1.x`, contrato JSON/códigos de salida (`0`/`1`/`2`) y comportamiento *fail-closed* ante anclas faltantes, duplicadas o rangos desfasados en `src/core/roadmap.ts`.
+3. **Interfaz CLI y gramática determinista del validador de `## Parallel Execution Plan`:**
+   - `owner`: Maintainer
+   - `trigger`: Durante `/spec-explore parallel-tasks-and-lane-mode`, antes de `/spec-propose`.
+   - Evidencia esperada: esquema estricto de la tabla (`Wave | Lane | Tasks | Exclusive files | Depends on`), normalización de rutas Windows/POSIX, validación DAG y superficie CLI aditiva sin romper `INV-ARCH-01`.
+4. **Empaquetado y pinning SHA-256 de `swarm-protocol.md` en `skills/` y `.agents/skills-lock.json`:**
+   - `owner`: Maintainer
+   - `trigger`: Durante `/spec-explore spec-autopilot-swarm-orchestrator`, antes de `/spec-propose`.
+   - Evidencia esperada: decisión sobre si `swarm-protocol.md` vive como archivo compartido referenciado o incluido en `unchained sync --update-lock` e `unchained init` preservando `lockfileVersion: 2`.
+5. **Política de `git push` automático y ramas protegidas en `/spec-autoroadmap`:**
+   - `owner`: Maintainer
+   - `trigger`: Durante `/spec-explore spec-autoroadmap-queue-orchestrator`, antes de `/spec-propose`.
+   - Evidencia esperada: comportamiento determinista cuando el repositorio no tiene remoto configurado, `main` tiene protección de rama o el push es rechazado (flag opt-in de omisión vs fail-fast recuperable).
 
 ## Future Possibilities
 

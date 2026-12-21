@@ -13,6 +13,14 @@
       "sha256": "5a523aea5096028fe23fba874ffe893582213b7753d14bb3e18d5db7f0e9e4b3",
       "source": "skills/spec-archive/SKILL.md"
     },
+    "spec-autopilot": {
+      "sha256": "4edb6b8a1550cae9474baf36afc9e833dc9f095f7df3d4b043b44a503b61e35a",
+      "source": ".agents/skills/spec-autopilot/SKILL.md"
+    },
+    "spec-autoroadmap": {
+      "sha256": "02c53af4bff78340c319e1f20f94f0fa3ef33b6c217ec0733906e6fcd14bba9e",
+      "source": ".agents/skills/spec-autoroadmap/SKILL.md"
+    },
     "spec-explore": {
       "sha256": "60156025e9ddaadfd9557a2aadb400eae74fc319424775cdc2cac5b8b07adfe4",
       "source": "skills/spec-explore/SKILL.md"

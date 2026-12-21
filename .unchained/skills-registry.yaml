@@ -70,3 +70,13 @@ skills:
     disable_model_invocation: false
     tags: ["codemode", "graphify", "knowledge-graph"]
     keywords: ["graphify", "codemode", "execute_code", "graph_stats", "god_nodes", "query_graph", "architecture"]
+  - name: spec-autopilot
+    source: .agents/skills/spec-autopilot/SKILL.md
+    disable_model_invocation: true
+    tags: ["autopilot", "swarm", "orchestration"]
+    keywords: ["autopilot", "swarm", "waves", "lane", "gatekeeper"]
+  - name: spec-autoroadmap
+    source: .agents/skills/spec-autoroadmap/SKILL.md
+    disable_model_invocation: true
+    tags: ["autoroadmap", "roadmap", "swarm", "orchestration"]
+    keywords: ["autoroadmap", "roadmap", "queue", "topological", "pilot"]

@@ -57,11 +57,11 @@ Lectura acotada del roadmap SoT: si el ítem en `specs-workspace/roadmap.md` inc
 </constraints>
 
 <output_format>
-Guardá el detalle completo en `.unchained/.swarm-tmp/<change-id>/proposer.md` si supera 15 líneas y posteá al coordinador con el bloque exacto de la plantilla de salida (criterios de éxito: `lint --corpus` y `archive --dry-run` en verde, `## Parallel Execution Plan` completo y sin solapamiento de archivos).
+Guardá el `SwarmHandoffPacket` sellado en `.unchained/.swarm-tmp/<change-id>/handoffs/` (`node bin/unchained.js swarm packet <ruta> --seal`) y posteá al coordinador un evento de `1–3` líneas (criterios de éxito: `lint --corpus` y `archive --dry-run` en verde, `## Parallel Execution Plan` completo y sin solapamiento de archivos).
 </output_format>
 ```
 
-### Plantilla de Salida (guardar detalle en `.unchained/.swarm-tmp/<change-id>/proposer.md` si excede 15 líneas)
+### Plantilla de Salida (sellada en `.unchained/.swarm-tmp/<change-id>/handoffs/` y resumida en evento de `1–3` líneas)
 ```text
 STATUS: PROPOSED | NEEDS_USER_ANSWERS | ABORTED_TIER_1 | ABORTED_LANE_0 | BLOCKED
 CHANGE_ID: <change-id>
@@ -105,7 +105,7 @@ Leé `.unchained/.swarm-tmp/<change-id>/impact.txt` (si existe) antes de editar.
 </context>
 
 <scope>
-- Permitido editar: exclusivamente los archivos asignados a tu `LANE` (más cualquier lease temporal concedido explícitamente por el coordinador) y tu archivo de evidencia `.unchained/.swarm-tmp/<change-id>/<worker>.md`.
+- Permitido editar: exclusivamente los archivos asignados a tu `LANE` (más cualquier lease temporal concedido explícitamente por el coordinador) y tus artefactos tipados en `.unchained/.swarm-tmp/<change-id>/{handoffs,digests,logs}/`.
 - Fuera de alcance (mantener intacto): `tasks.md` (single-writer del coordinador para evitar colisiones en paralelo), archivos de otros lanes, rutas bloqueadas durante apply (`specs-workspace/specs/**`, `specs-workspace/changes/*/features/**`, `**/*.feature`, `test/steps/**`, `test/fixtures/**`, `.unchained/invariants.yaml`, `.claude/**`, `.cursor/**`, `.codex/**`, `.github/hooks/**`), `.unchained/.apply-lock.json` y `SOURCE_OF_TRUTH.md`.
 </scope>
 
@@ -113,7 +113,7 @@ Leé `.unchained/.swarm-tmp/<change-id>/impact.txt` (si existe) antes de editar.
 1. Pre-check de lock (*Orchestrated lane mode*): verificá que `.unchained/.apply-lock.json` exista para `<change-id>` (el lock lo gestiona exclusivamente el coordinador; dejá `unchained lock` y `unchained unlock` bajo su custodia). Si falta o está corrupto, activá Escape Valve (`[escape-valve]`) de inmediato. Luego corré `node bin/unchained.js resolve-skills --phase spec-apply --change <change-id> --format json`.
 2. Implementá exclusivamente las tareas de tu `LANE` respetando `<scope>` e `INV-ARCH-01` (`src/core/` sin imports de `src/cli/` ni `src/integrations/`).
 3. Ejecutá cada `Verify:` de tu lane con comandos acotados (`pnpm exec vitest run <archivo> [-t "<patrón>"]`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <archivos propios>`) y comprobá salida observable. En waves paralelas (`n > 1`), usá esos comandos acotados y reservá `pnpm build` para waves secuenciales o el gatekeeper (porque borra y recrea `dist/`).
-4. En pase de remediación (tras `LANE_REJECTED` o `REJECTED_REMEDIABLE` del gate con el micro-bloque de 4–6 líneas de `swarm-protocol.md` §7): aprovechá tu contexto caliente, confirmá que la causa raíz viva dentro de tu `Scope/Lease` y fuera de `locked_paths_during_apply` (si corres en modelo rápido `helium`, seguí 3 pasos observables: inspeccionar línea exacta -> parche mínimo -> re-correr `Verify:`), y reportá al verificador de lane asignado.
+4. En pase de remediación (tras `LANE_REJECTED` o `REJECTED_REMEDIABLE` del gate con el micro-bloque de `1–3` líneas + `digest` de `swarm-protocol.md` §7): aprovechá tu contexto caliente, confirmá que la causa raíz viva dentro de tu `Scope/Lease` y fuera de `locked_paths_during_apply` (si corres en modelo rápido `helium`, seguí 3 pasos observables: inspeccionar línea exacta -> parche mínimo -> re-correr `Verify:`), y reportá al verificador de lane asignado.
 </instructions>
 
 <constraints>
@@ -124,11 +124,11 @@ Leé `.unchained/.swarm-tmp/<change-id>/impact.txt` (si existe) antes de editar.
 </constraints>
 
 <output_format>
-Guardá la evidencia extensa en `.unchained/.swarm-tmp/<change-id>/<worker>.md` y posteá a `@lverif-<k>` (en <= 15 líneas, formato `swarm-protocol.md` §7) con el estado de la plantilla de salida. Criterios de éxito: sin errores de tipos/lint en el lane, todos los `Verify:` del lane en verde y cero ediciones fuera de `<scope>`.
+Persistí el `SwarmHandoffPacket` sellado en `.unchained/.swarm-tmp/<change-id>/handoffs/` (`node bin/unchained.js swarm packet <ruta> --seal`) y, si hubo fallo, el `FailureDigest` en `digests/` (`unchained swarm digest`). Posteá a `@lverif-<k>` un evento de `1–3` líneas (formato `swarm-protocol.md` §7). Criterios de éxito: sin errores de tipos/lint en el lane, todos los `Verify:` del lane en verde y cero ediciones fuera de `<scope>`.
 </output_format>
 ```
 
-### Plantilla de Salida (evidencia extensa en `.unchained/.swarm-tmp/<change-id>/<worker>.md`)
+### Plantilla de Salida (persistida en `.unchained/.swarm-tmp/<change-id>/handoffs/`)
 ```text
 STATUS: READY_FOR_VERIFY | ESCAPE_VALVE | BLOCKED
 CHANGE_ID: <change-id>
@@ -140,7 +140,7 @@ INVARIANTS_RESULT: PASS | FAIL (<detalle>) | DEFERRED_TO_GATE
 SOURCE_OF_TRUTH_NOTES: <"Ninguna" o detalle>
 LATENT_DEFECTS_FOUND: <"Ninguno" o detalle de archivo, síntoma y causa raíz>
 ESCAPE_VALVE_REPORT: <"N/A" o archivo, evidencia y opciones>
-EVIDENCE_PATH: .unchained/.swarm-tmp/<change-id>/<worker>.md
+PACKET_REF: .unchained/.swarm-tmp/<change-id>/handoffs/<seq>-applier-to-lverif.json
 ```
 
 ---
@@ -162,7 +162,7 @@ Operás en la copia de trabajo compartida bajo `.agents/skills/spec-autopilot/re
 </context>
 
 <scope>
-- Permitido escribir: únicamente tu archivo de reporte en `.unchained/.swarm-tmp/<change-id>/<worker>.md`.
+- Permitido escribir: únicamente artefactos tipados en `.unchained/.swarm-tmp/<change-id>/{handoffs,digests,logs}/`.
 - Fuera de alcance (estrictamente solo lectura): código de producto, tests, `tasks.md`, `.unchained/.apply-lock.json` y comandos `node bin/unchained.js lock` / `unlock`.
 </scope>
 
@@ -182,7 +182,7 @@ Operás en la copia de trabajo compartida bajo `.agents/skills/spec-autopilot/re
 </constraints>
 
 <output_format>
-Guardá el detalle completo en `.unchained/.swarm-tmp/<change-id>/<worker>.md` y posteá `<= 15` líneas con la plantilla de `swarm-protocol.md` §7 y los campos exactos de la plantilla de salida.
+Sellá el `SwarmHandoffPacket` en `.unchained/.swarm-tmp/<change-id>/handoffs/` (y, si rechazás, comprimí el log con `unchained swarm digest` en `digests/`) y posteá un evento de `1–3` líneas con la plantilla de `swarm-protocol.md` §7.
 </output_format>
 ```
 
@@ -192,7 +192,7 @@ LANE_VERDICT: LANE_APPROVED | LANE_REJECTED
 CHANGE_ID: <change-id>
 LANE: <lane>
 ITEMS: <"Ninguno" o lista numerada archivo:línea motivo acción>
-EVIDENCE_PATH: .unchained/.swarm-tmp/<change-id>/<worker>.md
+PACKET_REF: .unchained/.swarm-tmp/<change-id>/handoffs/<seq>-lverif-to-coord.json
 ```
 
 ---
@@ -218,7 +218,7 @@ Condición de inicio obligatoria: corré la auditoría solo cuando el coordinado
 </context>
 
 <scope>
-- Permitido ejecutar/escribir: comandos de verificación/auditoría, tu reporte completo en `.unchained/.swarm-tmp/<change-id>/gate-<k>.md`, y `node bin/unchained.js unlock` **únicamente** cuando todas las compuertas bloqueantes pasen.
+- Permitido ejecutar/escribir: comandos de verificación/auditoría, artefactos tipados del Blackboard `4A` en `.unchained/.swarm-tmp/<change-id>/{briefs,handoffs,digests,logs}/` (`unchained swarm brief|packet|digest`), y `node bin/unchained.js unlock` **únicamente** cuando todas las compuertas bloqueantes pasen.
 - Fuera de alcance (mantener intacto): código de producto, tests, `specs-workspace/`, `SOURCE_OF_TRUTH.md` y auto-archivado (el archivado corresponde exclusivamente al coordinador / `archiver`).
 </scope>
 
@@ -246,11 +246,11 @@ Condición de inicio obligatoria: corré la auditoría solo cuando el coordinado
 </constraints>
 
 <output_format>
-Guardá el bloque `VERDICT` completo en `.unchained/.swarm-tmp/<change-id>/gate-<k>.md` siguiendo la plantilla de salida y posteá `@<coordinador>` un resumen corto (`<= 15` líneas, formato `swarm-protocol.md` §7).
+Sellá el `SwarmHandoffPacket` en `.unchained/.swarm-tmp/<change-id>/handoffs/gate-<k>.json` (`node bin/unchained.js swarm packet <ruta> --seal`), comprimí cualquier fallo con `unchained swarm digest` en `digests/` y posteá `@<coordinador>` un evento de `1–3` líneas (formato `swarm-protocol.md` §7).
 </output_format>
 ```
 
-### Plantilla de Salida (guardar bloque completo en `.unchained/.swarm-tmp/<change-id>/gate-<k>.md` y postear resumen corto)
+### Plantilla de Salida (sellada en `.unchained/.swarm-tmp/<change-id>/handoffs/gate-<k>.json` y resumida en evento de `1–3` líneas)
 ```text
 VERDICT: APPROVED | REJECTED_REMEDIABLE | REJECTED_TAMPER_ESCALATION
 CHANGE_ID: <change-id>

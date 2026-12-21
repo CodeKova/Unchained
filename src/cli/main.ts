@@ -5,10 +5,12 @@ import {
   ApplyLockError,
   archiveChange,
   buildImpactMap,
+  buildRoleMicroBrief,
   checkInvariants,
   computeNextStepHandoff,
   ConfigError,
   createApplyLock,
+  createFailureDigest,
   detectDrift,
   DriftCheckError,
   findUnusedSteps,
@@ -41,10 +43,14 @@ import {
   SkillCompileError,
   SkillResolveError,
   SUPPORTED_AGENTS,
+  SwarmDigestToolSchema,
+  SwarmProtocolError,
+  SwarmRoleSchema,
   syncWorkspace,
   tamperRevert,
   UNCHAINED_VERSION,
   validateLayaInitFlags,
+  validateOrSealSwarmPacket,
   validateParallelPlan,
   validateRoadmapIndex,
   VerifyAuditError,
@@ -57,6 +63,8 @@ import type {
   ParsedFeatureFile,
   ReconcileReason,
   RoadmapIndexFinding,
+  SwarmDigestToolInput,
+  SwarmRole,
   ScriptType,
 } from '../core/index.js';
 import {
@@ -721,6 +729,7 @@ function printHelp(): void {
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]',
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
     '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
+    '  unchained swarm <brief|packet|digest> [options] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',
@@ -2425,6 +2434,251 @@ function handleCheckPlan(args: string[]): number {
   return result.ok ? 0 : 1;
 }
 
+function handleSwarm(args: string[]): number {
+  const subcommand = args[0];
+  let format: 'text' | 'json' = 'text';
+  let role: string | undefined;
+  let changeId: string | undefined;
+  let outPath: string | undefined;
+  let inPath: string | undefined;
+  let inputPath: string | undefined;
+  let tool: string | undefined;
+  let verifyCmd: string | undefined;
+  let seal = false;
+  const positional: string[] = [];
+
+  const emitError = (code: string, message: string, exitCode: 1 | 2): number => {
+    if (format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, exitCode, code, error: message }, null, 2)}\n`,
+      );
+    } else {
+      process.stderr.write(`[${code}] ${message}\n`);
+    }
+    return exitCode;
+  };
+
+  if (
+    subcommand !== 'brief' &&
+    subcommand !== 'packet' &&
+    subcommand !== 'digest'
+  ) {
+    return emitError(
+      'INVALID_ARGUMENT',
+      'Usage: unchained swarm <brief|packet|digest> [options] [--format text|json]',
+      2,
+    );
+  }
+
+  const rest = args.slice(1);
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    if (arg === undefined) continue;
+    if (arg === '--seal') {
+      seal = true;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readFlagValue(rest, i, '--format');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --format', 2);
+      }
+      if (parsed.value !== 'text' && parsed.value !== 'json') {
+        return emitError('INVALID_ARGUMENT', `Invalid --format "${parsed.value}". Use text or json.`, 2);
+      }
+      format = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--role' || arg.startsWith('--role=')) {
+      const parsed = readFlagValue(rest, i, '--role');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --role', 2);
+      }
+      role = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--change' || arg.startsWith('--change=')) {
+      const parsed = readFlagValue(rest, i, '--change');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --change', 2);
+      }
+      changeId = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--out' || arg.startsWith('--out=')) {
+      const parsed = readFlagValue(rest, i, '--out');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --out', 2);
+      }
+      outPath = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--in' || arg.startsWith('--in=')) {
+      const parsed = readFlagValue(rest, i, '--in');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --in', 2);
+      }
+      inPath = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--input' || arg.startsWith('--input=')) {
+      const parsed = readFlagValue(rest, i, '--input');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --input', 2);
+      }
+      inputPath = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--tool' || arg.startsWith('--tool=')) {
+      const parsed = readFlagValue(rest, i, '--tool');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --tool', 2);
+      }
+      tool = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--verify-cmd' || arg.startsWith('--verify-cmd=')) {
+      const parsed = readFlagValue(rest, i, '--verify-cmd');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return emitError('INVALID_ARGUMENT', parsed.error ?? 'Missing value for --verify-cmd', 2);
+      }
+      verifyCmd = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      return emitError('INVALID_ARGUMENT', `Unknown flag for "swarm ${subcommand}": ${arg}`, 2);
+    } else {
+      positional.push(arg);
+    }
+  }
+
+  const workspaceRoot = process.cwd();
+  try {
+    if (subcommand === 'brief') {
+      if (role === undefined) {
+        return emitError('INVALID_ARGUMENT', 'Missing required flag --role for "swarm brief".', 2);
+      }
+      if (changeId === undefined) {
+        return emitError('INVALID_ARGUMENT', 'Missing required flag --change for "swarm brief".', 2);
+      }
+      const roleParse = SwarmRoleSchema.safeParse(role);
+      if (!roleParse.success) {
+        return emitError(
+          'INVALID_ARGUMENT',
+          `Invalid --role "${role}". Expected one of: proposer, applier, lverif, verify, archiver.`,
+          2,
+        );
+      }
+      const parsedRole: SwarmRole = roleParse.data;
+      const result = buildRoleMicroBrief({
+        workspaceRoot,
+        role: parsedRole,
+        changeId,
+        ...(outPath !== undefined ? { outPath } : {}),
+      });
+      if (format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: true,
+              briefPath: result.briefRelativePath,
+              estimatedTokens: result.brief.estimated_tokens,
+              brief: result.brief,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        process.stdout.write(
+          `swarm brief: ${result.briefRelativePath} (${result.brief.estimated_tokens} tokens, tier=${result.brief.risk_tier})\n`,
+        );
+      }
+      return 0;
+    }
+
+    if (subcommand === 'packet') {
+      const targetPacket = inPath ?? positional[0];
+      if (targetPacket === undefined || targetPacket.trim().length === 0) {
+        return emitError(
+          'INVALID_ARGUMENT',
+          'Missing packet path. Usage: unchained swarm packet <path> [--in <path>] [--seal] [--format text|json]',
+          2,
+        );
+      }
+      const result = validateOrSealSwarmPacket({
+        workspaceRoot,
+        packetPath: targetPacket,
+        seal,
+      });
+      if (format === 'json') {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              ok: true,
+              packetPath: result.packetRelativePath,
+              sealed: result.sealed,
+              sealedCount: result.sealedCount,
+              verifiedRefsCount: result.verifiedRefsCount,
+              boardEvent: result.boardEvent,
+              packet: result.packet,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        process.stdout.write(`${result.boardEvent}\n`);
+      }
+      return 0;
+    }
+
+    // subcommand === 'digest'
+    if (changeId === undefined) {
+      return emitError('INVALID_ARGUMENT', 'Missing required flag --change for "swarm digest".', 2);
+    }
+    if (inputPath === undefined) {
+      return emitError('INVALID_ARGUMENT', 'Missing required flag --input for "swarm digest".', 2);
+    }
+    let resolvedTool: SwarmDigestToolInput = 'auto';
+    if (tool !== undefined && tool !== 'auto') {
+      const toolParse = SwarmDigestToolSchema.safeParse(tool);
+      if (!toolParse.success) {
+        return emitError(
+          'INVALID_ARGUMENT',
+          `Invalid --tool "${tool}". Expected one of: auto, tamper-check, check-invariants, vitest, tsc, eslint, generic.`,
+          2,
+        );
+      }
+      resolvedTool = toolParse.data;
+    }
+    const result = createFailureDigest({
+      workspaceRoot,
+      changeId,
+      inputPath,
+      tool: resolvedTool,
+      ...(verifyCmd !== undefined ? { verifyCommand: verifyCmd } : {}),
+      ...(outPath !== undefined ? { outPath } : {}),
+    });
+    if (format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            ok: true,
+            digestPath: result.digestRelativePath,
+            rawLogPath: result.rawLogRelativePath,
+            fingerprint: result.digest.fingerprint,
+            digest: result.digest,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else {
+      process.stdout.write(
+        `swarm digest: ${result.digestRelativePath} (tool=${result.digest.tool}, fp=${result.digest.fingerprint}, failures=${result.digest.failures.length}, excerpt=${result.digest.minimal_excerpt.length} lines)\n`,
+      );
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof SwarmProtocolError) {
+      return emitError(err.code, err.message, err.exitCode);
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    return emitError('IO_ERROR', message, 1);
+  }
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -2443,6 +2697,9 @@ export async function runCli(argv: string[]): Promise<number> {
   }
   if (command === 'check-plan') {
     return handleCheckPlan(argv.slice(1));
+  }
+  if (command === 'swarm') {
+    return handleSwarm(argv.slice(1));
   }
   if (command === 'laya' && argv[1] === 'calibrate') {
     const res = runLayaCalibrate(argv.slice(2), { cwd: process.cwd() });

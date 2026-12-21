@@ -21,7 +21,6 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L64-L135`), minimizando consumo de contexto.
 
-- `swarm-typed-blackboard-and-failure-digest` (Orden 3/4 | Dependencias: `tamper-base-diff-and-lock-v2`, `verify-governed-unblock-and-audit-trail` | SoT: [roadmap-sot.md#L239-L277](roadmap-sot.md#L239-L277) `L239-L277`) — reemplazar los reportes Markdown libres de `.unchained/.swarm-tmp/<change-id>/` por `src/core/swarm-protocol.ts` (`SwarmHandoffPacketSchema`, `FailureDigestSchema`, `RoleMicroBriefSchema` Zod `.strict()`), CLI `unchained swarm <brief|packet|digest>` (compresión 0-tokens agnóstica al stack, redacción de secretos, `<=25` líneas × `<=160` chars), unificación `D3` en `swarm-protocol.md` y eventos de board de 1–3 líneas.
 - `autoroadmap-multilayer-circuit-breaker` (Orden 4/4 | Dependencias: `verify-governed-unblock-and-audit-trail`, `swarm-typed-blackboard-and-failure-digest` | SoT: [roadmap-sot.md#L281-L326](roadmap-sot.md#L281-L326) `L281-L326`) — implementar `src/core/swarm-circuit-breaker.ts` (`state.json`, estimador local `ceil(utf8Bytes / 4)`, lock v2 como fuente autoritativa `max(state, lock)` + unión de `seen_fingerprints`), CLI `unchained swarm budget-check` / `budget-reset`, paridad `EXECUTION_MODE: SEQUENTIAL_FALLBACK` y escalamiento *fail-closed* con `verify-audit.json` y `handoffs/escalation.json`.
 
 ### Open Questions
@@ -85,3 +84,4 @@
 - [x] ape-prompt-engineering-integration (archived 2026-12-21)
 - [x] tamper-base-diff-and-lock-v2 (archived 2026-12-21)
 - [x] verify-governed-unblock-and-audit-trail (archived 2026-12-21)
+- [x] swarm-typed-blackboard-and-failure-digest (archived 2026-12-21)

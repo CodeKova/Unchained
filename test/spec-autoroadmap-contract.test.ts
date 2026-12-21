@@ -189,4 +189,24 @@ describe('spec-autoroadmap skill and queue orchestrator contract', () => {
       expect(guide).toContain('lockfileVersion: 2');
     }
   });
+
+  // @sc-swarm-05
+  it('references typed Blackboard 4A and 1-3 line board events while preserving D3 single source', () => {
+    const skill = fs.readFileSync(path.join(SOURCE_SKILL_DIR, 'SKILL.md'), 'utf8');
+    const pilot = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'pilot-contract.md'),
+      'utf8',
+    );
+
+    for (const content of [skill, pilot]) {
+      expect(content).toContain('Blackboard tipado `4A`');
+      expect(content).toContain('unchained swarm brief|packet|digest');
+      expect(content).toContain('1–3');
+      expect(content).not.toContain('<worker>.md');
+    }
+
+    expect(skill).toContain('../spec-autopilot/references/swarm-protocol.md');
+    expect(skill).not.toContain('## 4. Protocolo de Quiesce');
+    expect(skill).not.toContain('**Caso `TAMPER_CONFIRMED`**');
+  });
 });

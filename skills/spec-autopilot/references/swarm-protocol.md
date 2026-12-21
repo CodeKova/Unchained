@@ -37,9 +37,21 @@
      - **Modelos razonadores (ej. `neon`):** omitir *Chain-of-Thought* forzado (*"piensa paso a paso"*), priorizando objetivos claros, límites y criterios verificables.
      - **Modelos rápidos (ej. `helium`):** al asignar diagnóstico, depuración o remediación, incluir **3 pasos numerados de verificación observable** dentro de `<instructions>` para anclar cada hipótesis en salida real de herramientas antes de editar.
    - **Auditoría *Self-Refine* consultiva (no bloqueante):** antes de despachar un brief o remediación, revisar aislamiento, posición de reglas críticas, concisión, encuadre positivo y verificabilidad del criterio de cierre. *Self-Refine* es estrictamente consultivo y **nunca** bloquea Loop 1 (`pnpm test`, `tamper-check`, `check-invariants`, `guard-hook`, `unchained unlock`).
-5. **Posts cortos y evidencia en archivo:**
-   - Cada post en el board debe tener **`<= 15` líneas**.
-   - Logs, diffs y reportes extensos se guardan en `.unchained/.swarm-tmp/<change-id>/<worker>.md` (ignorado por `.unchained/.swarm-tmp/` en `.gitignore`), citando únicamente la ruta.
+5. **Blackboard tipado (`4A`) y eventos cortos en el board (`1–3` líneas):**
+   - El estado estructurado entre roles vive en el **Blackboard tipado `4A`** bajo `.unchained/.swarm-tmp/<change-id>/` (ignorado por `.gitignore`), retirando los reportes narrativos `.unchained/.swarm-tmp/<change-id>/<worker>.md`:
+     ```text
+     .unchained/.swarm-tmp/<change-id>/
+     ├── state.json            # Reservado para Incremento 4 (consumido opcionalmente si existe)
+     ├── briefs/               # RoleMicroBrief (<600 tokens estimados) vía `unchained swarm brief`
+     ├── handoffs/             # SwarmHandoffPacket validado + SHA-256 vía `unchained swarm packet`
+     ├── digests/              # FailureDigest (<=25 líneas x <=160 chars, secretos redactados) vía `unchained swarm digest`
+     └── logs/                 # Logs crudos referenciados por raw_log_ref + raw_log_sha256
+     ```
+   - Comandos CLI deterministas (compatibles con `HandoffSchema` y `TamperRevertDigest`, que permanecen intactos):
+     - `node bin/unchained.js swarm brief --role <proposer|applier|lverif|verify|archiver> --change <id> [--out <ruta>] [--format json|text]`
+     - `node bin/unchained.js swarm packet <ruta> [--seal] [--format json|text]` (acepta también `--in <ruta>`)
+     - `node bin/unchained.js swarm digest --change <id> --input <ruta-log> [--tool <auto|tamper-check|check-invariants|vitest|tsc|eslint|generic>] [--verify-cmd <cmd>] [--out <ruta>] [--format json|text]`
+   - Cada evento en el board debe ocupar **`1–3` líneas**, citando únicamente la ruta del `packet`/`digest` sellado en `handoffs/` o `digests/` y su hash corto (nunca volcar trazas largas ni narrativa).
    - Referir posts previos por su número de secuencia (`#4`, `#7`), **nunca** copiar o resumir reportes ajenos dentro de otro mensaje.
    - **`@mention` es timbre de wakeup, no CC:** etiquetar solo al siguiente actor. Al coordinador de spec solo en `[done]`, `[blocked]` o `[escape-valve]`. En `/spec-autoroadmap`, los helpers reportan a `@s<N>-pilot`, **nunca** a `@coordinator`.
 6. **Espera reactiva:** usar siempre `swarm_wait{since:N}` (prohibido hacer polling en bucle con `read_board`).
@@ -92,7 +104,7 @@ Recorrer las waves del `## Parallel Execution Plan` en orden estricto (`Wave 0`,
    - Archivo compartido no previsto: postear `@coordinator [blocked]` (o `@s<N>-pilot [blocked]`). El coordinador concede un **lease temporal** a un único lane (`@applier-b lease package.json hasta tu [done]`); los demás no lo tocan hasta que el lease termine.
    - Al terminar, postea `@lverif-<k> [done] lane <lane> | ...`.
 3. **Ejecución del verificador de lane (`lverif-<k>`):**
-   - Solo lectura de producto (solo escribe su reporte en `.unchained/.swarm-tmp/<change-id>/<worker>.md`).
+   - Solo lectura de producto (persiste evidencia tipada en `.unchained/.swarm-tmp/<change-id>/handoffs/` y, si hay fallo, su `FailureDigest` en `digests/`).
    - Revisa `git diff -- <archivos del lane>` + untracked del lane contra las tareas y `Must-Be-True` del lane.
    - Re-corre los `Verify:` acotados del lane.
    - Verifica cero `.skip`/`.only`, cero aserciones debilitadas, preservación de `INV-ARCH-01` y cero archivos sin dueño dentro de su alcance.
@@ -104,7 +116,7 @@ Recorrer las waves del `## Parallel Execution Plan` en orden estricto (`Wave 0`,
 ### Fase G — Gatekeeper Independiente (`gate-<ronda>`, `k = 1..MAX_RETRIES`)
 1. Confirmar mediante `swarm{action:"status"}` que **todos** los appliers están `waiting` (quiesce, ver §4).
 2. Agregar un **nuevo** worker `gate-<k>` (`s<N>-gate-<k>` en autoroadmap) con el contrato completo de `unchained-verifier` en [subagent-prompts.md](./subagent-prompts.md#4-unchained-verifier-gatekeeper-independiente).
-3. Evaluar el veredicto devuelto (detalle completo en `.unchained/.swarm-tmp/<change-id>/gate-<k>.md`):
+3. Evaluar el veredicto devuelto (paquete sellado en `.unchained/.swarm-tmp/<change-id>/handoffs/` y, ante fallo, `FailureDigest` en `digests/`):
    - **`VERDICT: APPROVED`:** el gatekeeper ya ejecutó `node bin/unchained.js unlock`. Salir de la Fase G y pasar a Fase X.
    - **`VERDICT: REJECTED_REMEDIABLE`:**
      - Si `k < MAX_RETRIES`: el coordinador mapea cada ítem de `REMEDIATION_ITEMS` a su lane por propiedad de archivos, aplica el chequeo *Self-Refine* consultivo (confirmando que la causa raíz viva dentro del `Scope/Lease` antes de despachar, para evitar retrabajos tipo `#51->#52->#56`) y postea **en paralelo** a los appliers afectados usando el **micro-bloque de remediación de 4–6 líneas** (§7). Cada applier remedia en contexto caliente, pasa por su `lverif-<k>` y, una vez re-aprobados todos los lanes afectados y vueltos a `waiting`, se agrega un **nuevo** `gate-<k+1>`.
@@ -180,42 +192,48 @@ Todo comportamiento **no** listado aquí debe ser idéntico entre `/spec-autopil
 
 ---
 
-## 7. Plantillas de Posts Cortos en el Board (`<= 15` líneas)
+## 7. Plantillas de Eventos Cortos en el Board (`1–3` líneas)
+
+Los eventos del board son punteros compactos al Blackboard tipado `4A` (`handoffs/`, `digests/`). Sellar todo paquete con `node bin/unchained.js swarm packet <ruta> --seal` antes de emitirlo y comprimir todo fallo con `node bin/unchained.js swarm digest --change <change-id> --input <log>`.
 
 ### Applier -> Verificador de lane
 ```text
-@lverif-<k> [done] lane <lane> | tareas: T1,T2 | Verify: PASS | archivos: <lista corta> | evidencia: .unchained/.swarm-tmp/<change-id>/<worker>.md
+@lverif-<k> [done] lane <lane> | tareas: T1,T2 | Verify: PASS | archivos: <lista corta>
+packet: .unchained/.swarm-tmp/<change-id>/handoffs/<seq>-applier-to-lverif.json
 ```
 
 ### Verificador de lane -> Coordinador o Applier
 ```text
-@coordinator LANE_APPROVED lane <lane> | tareas: T1,T2 | Verify: PASS | evidencia: .unchained/.swarm-tmp/<change-id>/<worker>.md
+@coordinator LANE_APPROVED lane <lane> | tareas: T1,T2 | Verify: PASS
+packet: .unchained/.swarm-tmp/<change-id>/handoffs/<seq>-lverif-to-coord.json
 ```
 ```text
-@applier-<lane> LANE_REJECTED lane <lane> | ítems: 1) <archivo:línea motivo>; 2) ... | evidencia: .unchained/.swarm-tmp/<change-id>/<worker>.md
+@applier-<lane> LANE_REJECTED lane <lane> | ítems: 1) <archivo:línea motivo>; 2) ...
+digest: .unchained/.swarm-tmp/<change-id>/digests/<tool>-<ts>.digest.json
 ```
 
 ### Gatekeeper -> Coordinador
-Guardar el bloque `VERDICT` completo en `.unchained/.swarm-tmp/<change-id>/gate-<k>.md` y postear:
+Sellar el `SwarmHandoffPacket` en `.unchained/.swarm-tmp/<change-id>/handoffs/gate-<k>.json` (y, si falla, su `FailureDigest` en `digests/`) y postear:
 ```text
-@coordinator [done] VERDICT: APPROVED | REJECTED_REMEDIABLE | REJECTED_TAMPER_ESCALATION | lock: RELEASED | ACTIVE | ítems: <resumen corto> | evidencia: .unchained/.swarm-tmp/<change-id>/gate-<k>.md
+@coordinator [done] VERDICT: APPROVED | REJECTED_REMEDIABLE | REJECTED_TAMPER_ESCALATION | lock: RELEASED | ACTIVE
+packet: .unchained/.swarm-tmp/<change-id>/handoffs/gate-<k>.json | digest: <ruta o none>
 ```
 
 ### Escape Valve / Bloqueo -> Coordinador
 ```text
-@coordinator [escape-valve] lane <lane> | tipo: GHERKIN_PRECOND | ARCH | motivo: <1 línea> | evidencia: .unchained/.swarm-tmp/<change-id>/<worker>.md
+@coordinator [escape-valve] lane <lane> | tipo: GHERKIN_PRECOND | ARCH | motivo: <1 línea>
+digest: .unchained/.swarm-tmp/<change-id>/digests/<tool>-<ts>.digest.json
 ```
 ```text
 @coordinator [blocked] lane <lane> | archivo compartido: <ruta> | motivo: <1 línea>
 ```
 
-### Remediación de Gate / Verificador -> Applier (micro-bloque APE 4–6 líneas)
+### Remediación de Gate / Verificador -> Applier (micro-bloque APE 1–3 líneas + digest)
 Antes de enviar, aplicar *Self-Refine* no bloqueante: confirmar que la causa raíz y el criterio `Verify:` caen dentro del `Scope/Lease` asignado.
 ```text
-@applier-<lane> [remediate] Causa #<seq>: <archivo:línea y defecto raíz exacto>
-Scope/Lease: <rutas exclusivas permitidas; sin tocar rutas bloqueadas ni lanes ajenos>
-Criterio Verify: <comando exacto acotado y resultado esperado>
-Reportar a: @lverif-<k> (tras corregir y confirmar Verify: PASS)
+@applier-<lane> [remediate] Causa #<seq>: <archivo:línea y defecto raíz exacto> | Scope: <rutas exclusivas>
+Verify: <comando acotado> | digest: .unchained/.swarm-tmp/<change-id>/digests/<tool>-<ts>.digest.json
+Reportar a: @lverif-<k> con packet sellado
 ```
 
 ---
@@ -236,11 +254,11 @@ Sos <worker-name> (<rol exacto en subagent-prompts.md>) para la spec `<change-id
 <context>
 - CHANGE_ID: <change-id> | BRANCH: feat/<change-id> | LANE: <lane o N/A>
 - Contrato obligatorio a leer primero: .agents/skills/spec-autopilot/references/subagent-prompts.md (§<N> <rol>) y .agents/skills/spec-autopilot/references/swarm-protocol.md (§2, §3).
-- Insumos exactos: <rutas de tasks.md, proposal.md, design.md, impact.txt, evidencia previa #seq o rango roadmap-sot.md#L<inicio>-L<fin> si aplica>.
+- Insumos exactos: micro-brief `unchained swarm brief --role <rol> --change <change-id>` (`.unchained/.swarm-tmp/<change-id>/briefs/<rol>.brief.json`), `tasks.md`, `proposal.md`, `design.md`, `impact.txt`, último `packet`/`digest` sellado en `handoffs/`/`digests/` o `#seq` previo.
 </context>
 
 <scope>
-- Permitido modificar: <lista exacta de archivos exclusivos del lane o "Solo reporte en .unchained/.swarm-tmp/<change-id>/<worker>.md" en roles read-only>.
+- Permitido modificar: <lista exacta de archivos exclusivos del lane o "Solo artefactos tipados en .unchained/.swarm-tmp/<change-id>/{handoffs,digests,logs}/" en roles read-only>.
 - Fuera de alcance (mantener intacto): archivos de otros lanes, `tasks.md` (single-writer del coordinador), rutas bloqueadas (`locked_paths_during_apply`) y `SOURCE_OF_TRUTH.md`.
 </scope>
 
@@ -253,11 +271,11 @@ Sos <worker-name> (<rol exacto en subagent-prompts.md>) para la spec `<change-id
 <constraints>
 - Conservá limpia la copia de trabajo compartida (usá `pnpm exec vitest run <archivo>` y `pnpm exec tsc --noEmit` en waves paralelas; evitá `pnpm build` concurrente porque borra `dist/`).
 - Ante archivo compartido no previsto o contradicción de specs, escalá al coordinador (`@<coord> [blocked]` o `@<coord> [escape-valve]`) en lugar de modificar archivos fuera de `<scope>`.
-- Basá toda afirmación en archivos y salidas reales; guardá evidencia extensa en `.unchained/.swarm-tmp/<change-id>/<worker>.md`.
+- Basá toda afirmación en archivos y salidas reales; persistí evidencia estructurada en `.unchained/.swarm-tmp/<change-id>/{handoffs,digests,logs}/` usando `unchained swarm packet --seal` y `unchained swarm digest`.
 </constraints>
 
 <output_format>
-Posteá a `@<destinatario>` un mensaje `<= 15` líneas usando la plantilla exacta de `swarm-protocol.md` §7 y `subagent-prompts.md` §<N>.
+Posteá a `@<destinatario>` un evento de `1–3` líneas usando la plantilla exacta de `swarm-protocol.md` §7 y `subagent-prompts.md` §<N>, referenciando el `packet`/`digest` sellado.
 Criterios de éxito:
 - [ ] <Criterio verificable 1 (ej. Verify: en verde)>
 - [ ] <Criterio verificable 2 (ej. cero archivos editados fuera de `<scope>`)>

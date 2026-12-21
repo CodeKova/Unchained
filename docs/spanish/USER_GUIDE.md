@@ -517,6 +517,11 @@ npx unchained steps [path] [--unused] [--format json]
 npx unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json] # Valida/reindexa rangos de líneas sot:increment/sot:section entre roadmap.md y roadmap-sot.md (exit 0=sincronizado, 1=ANCHOR_MISSING|ANCHOR_DUPLICATE|ANCHOR_UNCLOSED|RANGE_STALE, 2=flags inválidos/archivos ilegibles; JSON: { ok, mode, changed, findings, errorMessage? })
 npx unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json] # Valida el plan paralelizable de tasks.md (default --max-parallel 4; exit 0=ok, 1=hallazgos fail-closed, 2=flags/uso/E/S inválidos; JSON: { ok, tasksPath, maxParallel, waveCount, maxLanesInWave, findings })
 
+# Blackboard tipado de Swarm (4A) y digest de fallos
+npx unchained swarm brief --role <proposer|applier|lverif|verify|archiver> --change <id> [--out <path>] [--format text|json] # Genera RoleMicroBrief (<600 tokens est.; exit 0=ok, 1=fail-closed, 2=flags inválidos)
+npx unchained swarm packet <path> [--in <path>] [--seal] [--format text|json] # Valida SwarmHandoffPacket (.strict()); --seal escribe hashes SHA-256; emite evento de board de 1–3 líneas
+npx unchained swarm digest --change <id> --input <log-path> [--tool <auto|tamper-check|check-invariants|vitest|tsc|eslint|generic>] [--verify-cmd <cmd>] [--out <path>] [--format text|json] # Redacta secretos, recorta extracto (<=25 líneas x <=160 chars), guarda log crudo y fingerprint BLAKE2b-64
+
 # Archivado quirúrgico y detección de deriva Carril 0
 npx unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]
 npx unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]
@@ -602,6 +607,23 @@ Todas las reglas operativas residen en una única referencia canónica —`skill
 - **Tamper Triage de 4 casos:** distingue `TAMPER_CONFIRMED`, `LEGITIMATE_TEST_EXTENSION` puro, mixto con fallo en código de producto y mixto con defecto en un helper/step recién agregado dentro de `test/steps/**/*.ts`.
 - **Referencias compañeras:** `subagent-prompts.md` (contratos de rol) y `failure-modes-and-gates.md` (trampas conocidas y comandos PowerShell).
 
+### Blackboard Tipado (`4A`) y Eventos Compactos de Board
+Los workers del swarm se coordinan mediante un blackboard tipado y verificado por SHA-256 bajo `.unchained/.swarm-tmp/<change-id>/` en lugar de reportes narrativos `<worker>.md`:
+
+```text
+.unchained/.swarm-tmp/<change-id>/
+├── state.json            # Snapshot de estado opcional (consumido si existe)
+├── briefs/               # RoleMicroBrief JSON (<600 tokens estimados)
+├── handoffs/             # SwarmHandoffPacket JSON validado + refs SHA-256
+├── digests/              # FailureDigest JSON (<=25 líneas x <=160 chars, redactado)
+└── logs/                 # Logs crudos referenciados por raw_log_ref + raw_log_sha256
+```
+
+- **`unchained swarm brief --role <proposer|applier|lverif|verify|archiver> --change <id> [--out <path>] [--format text|json]`:** Genera un JSON `RoleMicroBriefSchema` (por defecto `.unchained/.swarm-tmp/<id>/briefs/<role>.brief.json`) con reglas activas del perfil, `resolveProtectedGlobs()`, criterios `Must-Be-True` de `tasks.md`, `risk_tier` *fail-closed* (Tier `3` si falta), presupuesto del lock y punteros SHA-256 al último packet/digest en `<600` tokens estimados (`ceil(utf8Bytes / 4)`).
+- **`unchained swarm packet <path> [--in <path>] [--seal] [--format text|json]`:** Valida `SwarmHandoffPacketSchema` (`.strict()`), contención en el workspace, existencia real y digests SHA-256 de `artifact_refs[]` y `failure_digest_ref` *fail-closed* (exit `1` ante discrepancia/corrupción). `--seal` calcula y escribe atómicamente los hashes SHA-256 antes de verificar. Emite un **evento compacto de board de 1–3 líneas** (el detalle completo queda en disco).
+- **`unchained swarm digest --change <id> --input <log-path> [--tool <auto|tamper-check|check-invariants|vitest|tsc|eslint|generic>] [--verify-cmd <cmd>] [--out <path>] [--format text|json]`:** Copia el log crudo en `logs/` (`raw_log_sha256`), extrae fallos vía parsers JSON nativos (`tamper-check`, `check-invariants`), extractores deterministas (`vitest`, `tsc`, `eslint`) o fallback `generic` agnóstico al stack (Python/Go/Rust), redacta secretos (`Bearer`, `*_API_KEY=`, `*_TOKEN=`, `sk-*`, `PASSWORD=`, `PASSWD=`, `SECRET=`, claves privadas PEM), limita `minimal_excerpt` a `<=25` líneas × `<=160` chars y genera un `fingerprint` determinista `BLAKE2b-64` (16 hex).
+- **Eventos de board y compatibilidad SemVer:** Los mensajes del board permanecen compactos (`1–3` líneas apuntando a artefactos validados en `handoffs/` o `digests/`). `unchained next` (`HandoffSchema`) y `unchained tamper-revert` (`TamperRevertDigest`) permanecen intactos. Códigos de salida: `0` ok, `1` error de validación/integridad/*fail-closed*, `2` flags/uso inválidos.
+
 ### Flags de Invocación
 | Flag | Default | Propósito |
 | :--- | :--- | :--- |
@@ -641,4 +663,4 @@ Si la herramienta `swarm` no está disponible o `swarm add` falla, el orquestado
 
 #### Degradación Secuencial y Reporte Compacto
 - Si `swarm` no está disponible o `swarm add` falla, `/spec-autoroadmap` ejecuta exactamente la misma cola y fases por spec vía `define_subagent` / `invoke_subagent` y reporta explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
-- Cada `s<N>-pilot` y el resumen final emiten un reporte ultracompacto de **`<= 25` líneas** (los logs extensos se guardan bajo `.unchained/.swarm-tmp/<change-id>/`).
+- Cada `s<N>-pilot` y el resumen final emiten un reporte ultracompacto de **`<= 25` líneas** (los packets, digests y logs crudos completos viven bajo `.unchained/.swarm-tmp/<change-id>/{handoffs,digests,logs}/`).

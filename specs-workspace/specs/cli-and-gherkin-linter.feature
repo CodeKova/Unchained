@@ -140,6 +140,37 @@ Feature: CLI base con linter Gherkin en capas
       Then el comando retorna código de salida cero
       And el JSON expone el objeto "laya" con estado habilitado, modelo junto al endpoint configurado
 
+    @sc-swarm-01
+    Scenario: Compilación de micro-brief por rol bajo techo de seiscientos tokens preservando HandoffSchema
+      Given un workspace con perfil, invariantes junto con un cambio activo con "Must-Be-True"
+      And un paquete previo sellado en ".unchained/.swarm-tmp/cambio-demo/handoffs/"
+      When se ejecuta "unchained swarm brief --role verify --change cambio-demo --format json"
+      Then el comando retorna código de salida cero
+      And el micro-brief incluye globs protegidos, "Must-Be-True", "risk_tier" con menos de seiscientos tokens
+      And el esquema público "HandoffSchema" de "unchained next" permanece intacto
+
+    @sc-swarm-02
+    Scenario: Validación cerrada y sellado SHA-256 de paquetes de handoff en unchained swarm packet
+      Given un paquete JSON en ".unchained/.swarm-tmp/cambio-demo/handoffs/02-applier-to-verify.json"
+      When se ejecuta "unchained swarm packet --seal" sobre el paquete de handoff
+      Then el sellado retorna código de salida cero verificando existencia real con SHA-256 coincidente
+      And un paquete con esquema inválido, ruta externa sin contención ni hash coincidente aborta con salida uno
+
+    @sc-swarm-03
+    Scenario: Compresión determinista de trazas extensas con redacción de secretos y fallback agnóstico
+      Given una traza de más de doscientas líneas con "Bearer secret-token" junto con "PASSWORD=clave"
+      And errores TS/JS junto con un log de fallo de un stack no-TS/JS
+      When se ejecuta "unchained swarm digest --change cambio-demo --format json"
+      Then el comando retorna código de salida cero emitiendo un "FailureDigest" de hasta veinticinco líneas
+      And cada línea del extracto tiene hasta ciento sesenta caracteres con secretos redactados
+      And conserva un fingerprint "BLAKE2b-64" determinista con "raw_log_ref" existente en disco
+
+    @sc-swarm-04
+    Scenario: Benchmark sintético determinista de ahorro de tokens frente al formato Markdown previo
+      Given una corrida sintética con un fallo de compuerta en formato Markdown frente al Blackboard tipado
+      When se compara el consumo estimado mediante "ceil(utf8Bytes / 4)" en pruebas deterministas Loop 1
+      Then el Blackboard tipado logra al menos sesenta por ciento de ahorro sin red ni LLM
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

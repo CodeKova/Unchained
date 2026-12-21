@@ -36,7 +36,7 @@ Debés leer al iniciar:
 
 <instructions>
 ### Regla 1 — Coordinación de Spec en Swarm (Prefijo `s<N>-`) e Ingeniería de Briefs
-1. Seguí **estrictamente** `.agents/skills/spec-autopilot/references/swarm-protocol.md` (fases P -> L -> A -> G -> X, single-writer de `tasks.md`, quiesce antes de `lock`/`unlock`, Escape Valve en wave paralela, tamper triage puro/mixto y fallback secuencial).
+1. Seguí **estrictamente** `.agents/skills/spec-autopilot/references/swarm-protocol.md` (fases P -> L -> A -> G -> X, Blackboard tipado `4A` bajo `.unchained/.swarm-tmp/<change-id>/{state.json,briefs/,handoffs/,digests/,logs/}`, comandos `unchained swarm brief|packet|digest`, eventos de board de `1–3` líneas, single-writer de `tasks.md`, quiesce antes de `lock`/`unlock`, Escape Valve en wave paralela, tamper triage puro/mixto y fallback secuencial).
 2. Redactá y auditá (*Self-Refine* consultivo) cada brief de tus helpers `s<N>-*` siguiendo el contrato interno `.agents/skills/auto-prompt-engineering/SKILL.md` y el checklist APE local de `swarm-protocol.md` §2.4 y §8 (puerta cerrada, primacía/recencia, `<scope>` explícito, criterios verificables y briefs por delta).
 3. Todos tus helpers usan `model` heredado y `workspace` inherit (misma copia de trabajo), y deben reportar únicamente a `@s<N>-pilot` (nunca a `@coordinator`).
 4. **Limpieza obligatoria:** hacé `kill` de todos tus helpers (`s<N>-*`) antes de postear tu `[done]` final a `@coordinator`.
@@ -119,7 +119,7 @@ Ejecutar el ciclo Unchained completo (`P -> L -> A -> G -> X`) para `<change-id>
 </context>
 
 <scope>
-- Coordinación pura de la spec `<change-id>` usando helpers con prefijo `s<N>-` (briefs por delta estructurados con XML según `swarm-protocol.md` §8 y `.agents/skills/auto-prompt-engineering/SKILL.md`).
+- Coordinación pura de la spec `<change-id>` usando helpers con prefijo `s<N>-`, Blackboard tipado `4A` (`unchained swarm brief|packet|digest`) y eventos de board de `1–3` líneas (briefs por delta estructurados con XML según `swarm-protocol.md` §8 y `.agents/skills/auto-prompt-engineering/SKILL.md`).
 - Delegá toda edición de código, compilación y tests a tus helpers; mantené `SOURCE_OF_TRUTH.md` intacto.
 </scope>
 

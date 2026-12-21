@@ -44,10 +44,10 @@ Referencia operativa para `Unchained` (Windows PowerShell 5.1 + TypeScript + Nod
 
 ---
 
-## 6. Invariantes Arquitectónicas y Contrato de 14 Skills en `skills/`
+## 6. Invariantes Arquitectónicas y Contrato de 16 Skills en `skills/`
 - **`INV-ARCH-01` (`pnpm check:arch`):** `src/core/` jamás puede importar de `src/cli/` ni de `src/integrations/`, y no se permiten dependencias circulares.
 - **`inv-evals-hygiene-01`:** `evals/results/` debe permanecer en `.gitignore` y `dist-evals/` fuera de `package.json#files`.
-- **Contrato de `skills/` (`test/workflow-skills-contract.test.ts`):** el test `@sc-wf-14` valida exactamente **14** directorios en `skills/` (incluyendo `spec-autopilot`). Al añadir nuevas skills de usuario/runtime en incrementos futuros de `roadmap.md`, actualizar ese test explícitamente en el mismo incremento; no colocar skills temporales fuera de plan dentro de `skills/`.
+- **Contrato de `skills/` (`test/workflow-skills-contract.test.ts`):** el test `@sc-wf-14` valida exactamente **16** directorios en `skills/` (incluyendo `spec-autopilot`, `spec-autoroadmap` y `auto-prompt-engineering`). Al añadir nuevas skills de usuario/runtime en incrementos futuros de `roadmap.md`, actualizar ese test explícitamente en el mismo incremento; mantener fuera de `skills/` cualquier borrador temporal fuera de plan.
 
 ---
 
@@ -60,7 +60,8 @@ Referencia operativa para `Unchained` (Windows PowerShell 5.1 + TypeScript + Nod
 ## 8. Paralelismo en Copia de Trabajo Compartida (`swarm`)
 - **Carreras sobre `dist/`:** `pnpm build` borra y recrea `dist/`; en waves paralelas (`n > 1`), usar `pnpm exec vitest run <archivo>`, `pnpm exec tsc --noEmit` y `pnpm exec eslint <archivos del lane>`.
 - **Errores de compilación cruzados:** si el `Verify:` de un lane falla por un error de sintaxis o tipo en un archivo perteneciente a otro lane, **no** editar el archivo ajeno; postear 1 línea al `@applier-<dueño>` y esperar.
-- **Comandos Git/build destructivos prohibidos:** `git stash`, `git checkout`, `git reset`, `git restore`, `git clean`, borrar `dist/` o `node_modules/` y `pnpm install` en paralelo afectan a todos los workers simultáneos.
+- **Higiene Git/build en copia compartida:** mantener intacto el árbol compartido evitando `git stash`, `git checkout`, `git reset`, `git restore`, `git clean`, borrar `dist/` o `node_modules/`, y `pnpm install` en paralelo porque afectan a todos los workers simultáneos.
+- **Briefs por delta y remediación acotada (APE local):** despachar `gate-<k>` con delta compacto + puntero a `subagent-prompts.md §N`, y despachar remediaciones con el micro-bloque de 4–6 líneas (`Causa #seq`, `Scope/Lease`, `Criterio Verify:`, `Reportar a: @<peer>`) para prevenir rondas extra como `#51->#52->#56`.
 - **Artefactos compartidos/lockfiles con dueño único:** archivos como `package.json`, `pnpm-lock.yaml`, `src/cli/main.ts`, `src/core/index.ts`, `.unchained/skills-registry.yaml` y `.agents/skills-lock.json` deben ubicarse en `Wave 0` secuencial o tener un único lane dueño.
 - **Evidencia temporal ignorada por Git:** guardar logs, reportes e `impact.txt` en `.unchained/.swarm-tmp/<change-id>/` (listado en `.gitignore`).
 - **`tasks.md` single-writer:** solo el coordinador de spec marca checkboxes (`- [x]`) tras recibir `LANE_APPROVED`.

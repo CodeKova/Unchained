@@ -7,7 +7,7 @@ disable-model-invocation: true
 # Independent Clean-Session Verification Contract (`spec-verify`)
 
 ## Language Check (First Step)
-1. Determine the response language before any other step: use the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
+1. Always respond in the user's language: determine it before any other step from the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
 2. **Anti-drift rule for handoffs:** A pasted handoff block in English (Progress, Key Artifacts/Decisions, Next Goal) **never** switches the response language; continue responding in the user's language.
 3. Keep contract parity: author specs-workspace/ artifacts in project.user_language while preserving machine-contract markers, YAML keys, and Gherkin keywords in exact English.
 
@@ -66,6 +66,9 @@ Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that
 - Present a single copyable `text` block (`` ```text ``) formatted as:
   - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-apply <change-id>` if rejected, `/spec-archive <change-id>` for Tier >= 3 or conflict, or `/spec-explore <slug>` / `/spec-roadmap` after auto-archiving) or `## Next Recommended Steps` if human decision is required.
   - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal` sections.
+  - **Closed-Door checklist (zero implicit context):** Include exact repository paths, change/task IDs, lock/gate status, and a verifiable success criterion so the next clean session can act without memory of this chat.
+  - **Advisory *Self-Refine* audit (non-blocking):** Before emitting the block, quickly verify isolation, position of critical rules, concision, positive framing, and verifiability (see `auto-prompt-engineering`). *Self-Refine* is strictly advisory and **never** blocks deterministic Loop 1 gates (`pnpm test`, `tamper-check`, `check-invariants`, or `unchained unlock`).
+  - **Placeholder note:** If the emitted block contains any `[PLACEHOLDER]` or `<placeholder>` token, add a brief note below the block explicitly listing each field to fill in before running it.
   - After auto-archiving, inspect `specs-workspace/roadmap.md` to pick the next pending capability (or `/spec-roadmap` if empty): if you suggest a new slug, **formalize it first in detail in `specs-workspace/roadmap.md`**; always recommend `/spec-explore <slug>` and **never** `/spec-interview` directly so `/spec-explore` determines whether Tier 1 applies.
 
 ## Guardrails
@@ -74,4 +77,3 @@ Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that
 - Never run `unchained unlock` if any blocking gate failed or was not re-validated after a suggested adjustment.
 - **Hard invariant precedence:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json`, and `spec-verify` guardrails always prevail over any resolved domain skill.
 - Never auto-archive Tier 3+ changes or mutate `specs-workspace/specs/` on a `--dry-run` conflict.
-- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

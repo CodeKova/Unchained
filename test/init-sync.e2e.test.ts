@@ -54,7 +54,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     ]);
   });
 
-  it('bootstraps 14 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', () => {
+  it('bootstraps 15 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', () => {
     const tmpDir = makeTempDir('unchained-init-sync-e2e-');
 
     const initRes = runBin(
@@ -67,11 +67,12 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       .readdirSync(path.join(tmpDir, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(14);
+    expect(unpackedDirs).toHaveLength(15);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).toContain('spec-autopilot');
     expect(unpackedDirs).toContain('spec-autoroadmap');
+    expect(unpackedDirs).toContain('auto-prompt-engineering');
     expect(unpackedDirs).not.toContain('spec-migrate-speckit');
 
     expect(fs.existsSync(path.join(tmpDir, '.unchained', 'skills-registry.yaml'))).toBe(true);
@@ -89,11 +90,12 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       skills: Record<string, { sha256: string; source?: string }>;
     };
     expect(lockJson.lockfileVersion).toBe(2);
-    expect(Object.keys(lockJson.skills)).toHaveLength(14);
+    expect(Object.keys(lockJson.skills)).toHaveLength(15);
     expect(lockJson.skills['spec-apply']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-autopilot']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-autoroadmap']?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(lockJson.skills['auto-prompt-engineering']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate-speckit']).toBeUndefined();
     expect(fs.existsSync(path.join(tmpDir, '.agents', 'skills', 'spec-apply', 'SKILL.md'))).toBe(
       true,

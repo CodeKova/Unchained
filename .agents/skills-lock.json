@@ -1,6 +1,10 @@
 {
   "lockfileVersion": 2,
   "skills": {
+    "auto-prompt-engineering": {
+      "sha256": "9093614e2fb66c03aedff5d0d437a185a8464c0694e02c3d093b86d1dd9176b3",
+      "source": "skills/auto-prompt-engineering/SKILL.md"
+    },
     "codemode-graphify": {
       "sha256": "f9f33f53bdb8cd97dce5bc38c8a50e56e85ed6e3a16bf0cb9ea20e7f0cb0aa7b",
       "source": ".agents/skills/codemode-graphify/SKILL.md"
@@ -14,15 +18,15 @@
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-autopilot": {
-      "sha256": "df03efda1e0af228c3d36f3fa1b89eedece338f43f3ce27f3718926bf038d495",
+      "sha256": "5b77e70c0e2b1fd0926df50ea4740cc0e3159cd377a3fba9d0a52674111910b8",
       "source": "skills/spec-autopilot/SKILL.md"
     },
     "spec-autoroadmap": {
-      "sha256": "08a250ddb48578001ac45bed94bda28c5600fabf17ae1290ccd5a7f055216d04",
+      "sha256": "3703e25e12dbde29329b40c334a16df19a5141134191774e82ef57ceec0749d3",
       "source": "skills/spec-autoroadmap/SKILL.md"
     },
     "spec-explore": {
-      "sha256": "147ba555169d6ff3ff29ddf6a2afc8602538ae8537bc98c3c35337d7f3ed1ce7",
+      "sha256": "8f542f0bac259911a3593cc43da43d285fd60260370879fc1aa70c12d39c4820",
       "source": "skills/spec-explore/SKILL.md"
     },
     "spec-hotfix": {
@@ -34,7 +38,7 @@
       "source": "skills/spec-init/SKILL.md"
     },
     "spec-interview": {
-      "sha256": "258c868bcdbf5555df91810c4186592c7d35a8f78bda27f16daa5d9d7dc9752f",
+      "sha256": "0d52c740b69a1bcd5b02186ea46aa2271471ca96cabd46b0c57687e67f0d69b1",
       "source": "skills/spec-interview/SKILL.md"
     },
     "spec-laya": {
@@ -54,11 +58,11 @@
       "source": "skills/spec-reconcile/SKILL.md"
     },
     "spec-roadmap": {
-      "sha256": "8a7060a92f3d9f8f6510590fbc5433c9e1b87cfac6bbd0731aa81bdec1d6be01",
+      "sha256": "2bee0aef8c9c6e8a4645f10c9e3f11f782baff3668d33c40dd025b614a924405",
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "adafcefd891a138cc245fb36579bc3503b6d087280c479be80ea67aa74223ede",
+      "sha256": "105c3a215061072a355d2b3f24b7457ea1b617728a012b0638dd35a789010b10",
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {

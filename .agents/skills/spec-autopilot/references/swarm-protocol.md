@@ -29,12 +29,14 @@
 1. **Inicio del coordinador raíz:** leer primero el skill builtin `swarm` antes del primer `swarm{action:"add"}`, definir `swarm{action:"title", ...}` y, si el skill `swarm_monitor` está disponible en la sesión, agregar `monitor` (**solo el agente raíz**, nunca un `s<N>-pilot`). Al finalizar todo el trabajo, el raíz postea `[done] <resumen>` sin `@` para silenciar al monitor.
 2. **Modelo y workspace:** invocar siempre a los workers **sin `model`** (heredan el del coordinador) y **sin `workspace`** (`inherit` — misma copia de trabajo; prohibido `share`/`branch` porque `.unchained/.apply-lock.json` no viaja a copias aisladas y fragmentaría el lock único).
 3. **Las board tools llegan un turno tarde:** en el turno que crea el swarm, solo ejecutar `swarm add` y terminar el turno; `post_message`, `read_board` y `swarm_wait` aparecen en el turno siguiente.
-4. **El brief es público y es todo lo que recibe el worker (estándar `/auto-prompt-engineering`):** redactar cada `brief` de `swarm add` y cada `Prompt` en `SEQUENTIAL_FALLBACK` siguiendo `auto-prompt-engineering`:
-   - **Puerta Cerrada (Cero Contexto Implícito):** incluir explícitamente `CHANGE_ID`, rama `feat/<change-id>`, rol, sección exacta de [subagent-prompts.md](./subagent-prompts.md), lane asignado, tareas, lista de archivos exclusivos, comandos `Verify:` aplicables, destinatario (`@<peer>`) y plantilla `[done]`, sin asumir memoria del historial del coordinador.
-   - **Primacía y Recencia:** ubicar `<role>` y `<objective>` al inicio, `<context>`, `<scope>` e `<instructions>` en el medio, y `<constraints>` (encuadre positivo + breve "por qué") junto con `<output_format>` (*Definition of Done* y plantilla `[done]`) al final.
-   - **Delimitación XML compacta:** usar etiquetas semánticas (`<role>`, `<objective>`, `<context>`, `<scope>`, `<instructions>`, `<constraints>`, `<output_format>`) omitiendo secciones innecesarias para maximizar densidad de señal (ver plantilla en §8).
-   - **Sin *Chain-of-Thought* forzado:** no agregar instrucciones tipo *"piensa paso a paso"* porque los workers heredan modelos de razonamiento; priorizar criterios verificables y contratos de salida.
-   - **Auditoría *Self-Refine* previa al despacho:** antes de llamar a `swarm add` o `invoke_subagent`, comprobar aislamiento, posición de reglas críticas, concisión, encuadre positivo y verificabilidad del criterio de cierre.
+4. **El brief es público y es todo lo que recibe el worker (checklist APE local — ver `skills/auto-prompt-engineering/SKILL.md`):** redactar cada `brief` de `swarm add` y cada `Prompt` en `SEQUENTIAL_FALLBACK` aplicando el checklist APE interno (sin depender de rutas personales externas):
+   - **Puerta Cerrada (Cero Contexto Implícito):** incluir explícitamente `CHANGE_ID`, rama `feat/<change-id>`, rol, sección exacta de [subagent-prompts.md](./subagent-prompts.md), lane asignado, tareas, lista de archivos exclusivos, comandos `Verify:` aplicables, destinatario (`@<peer>`) y plantilla `[done]`, porque el worker arranca sin memoria del historial del coordinador.
+   - **Primacía y Recencia:** ubicar `<role>` y `<objective>` al inicio, `<context>`, `<scope>` e `<instructions>` en el medio, y `<constraints>` (encuadre positivo + breve "por qué") junto con `<output_format>` (*Definition of Done* y plantilla `[done]`) al final, para evitar *lost in the middle*.
+   - **Briefs por delta (anti-inflación):** enviar únicamente variables de instancia (`CHANGE_ID`, `LANE`, `scope` exclusivo, `#seq` previo, `@destinatario`) más un puntero a `subagent-prompts.md §N`, evitando duplicar ~40 líneas XML estáticas en cada `gate-<k>` (el board es *broadcast* y cada línea la pagan todos los agentes).
+   - **Adaptación por tipo de modelo:**
+     - **Modelos razonadores (ej. `neon`):** omitir *Chain-of-Thought* forzado (*"piensa paso a paso"*), priorizando objetivos claros, límites y criterios verificables.
+     - **Modelos rápidos (ej. `helium`):** al asignar diagnóstico, depuración o remediación, incluir **3 pasos numerados de verificación observable** dentro de `<instructions>` para anclar cada hipótesis en salida real de herramientas antes de editar.
+   - **Auditoría *Self-Refine* consultiva (no bloqueante):** antes de despachar un brief o remediación, revisar aislamiento, posición de reglas críticas, concisión, encuadre positivo y verificabilidad del criterio de cierre. *Self-Refine* es estrictamente consultivo y **nunca** bloquea Loop 1 (`pnpm test`, `tamper-check`, `check-invariants`, `guard-hook`, `unchained unlock`).
 5. **Posts cortos y evidencia en archivo:**
    - Cada post en el board debe tener **`<= 15` líneas**.
    - Logs, diffs y reportes extensos se guardan en `.unchained/.swarm-tmp/<change-id>/<worker>.md` (ignorado por `.unchained/.swarm-tmp/` en `.gitignore`), citando únicamente la ruta.
@@ -47,11 +49,11 @@
    - `proposer` nunca aplica.
    - Cada ronda de `gate-<ronda>` es un worker **nuevo** en sesión limpia.
 8. **Single-writer de `tasks.md`:** **únicamente el coordinador de spec** marca checkboxes (`- [x]`) en `specs-workspace/changes/<change-id>/tasks.md`, y solo después de recibir `LANE_APPROVED`.
-9. **Comandos y acciones prohibidas para cualquier worker:**
-   - `git stash`, `git checkout`, `git reset`, `git restore`, `git clean`.
-   - Borrar `dist/` o `node_modules/`.
-   - Ejecutar `pnpm build` o `pnpm install` concurrentemente dentro de waves paralelas (`pnpm build` ejecuta `rmSync('dist')` y provoca carreras sobre `dist/`; reservar `pnpm build` para `Wave 0` secuencial, waves de 1 lane, `gate-<k>` bajo quiesce y `archiver`).
-   - Editar archivos fuera de la lista exclusiva asignada a su lane (salvo lease explícito del coordinador).
+9. **Higiene de copia compartida (por qué cada regla importa):**
+   - Mantener intactos el índice y árbol de otros lanes evitando `git stash`, `git checkout`, `git reset`, `git restore` y `git clean`, porque alteran archivos compartidos de todos los workers simultáneos.
+   - Conservar `dist/` y `node_modules/` para evitar fallos en otros procesos que consumen esos artefactos.
+   - Reservar `pnpm build` y `pnpm install` para `Wave 0` secuencial, waves de 1 lane, `gate-<k>` bajo quiesce y `archiver`, porque `pnpm build` ejecuta `rmSync('dist')` y provoca carreras sobre `dist/`.
+   - Editar exclusivamente los archivos asignados al propio lane (o bajo lease explícito del coordinador) para mantener la disjunción garantizada por el plan paralelo.
 10. **Fallback secuencial (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`):** si la herramienta `swarm` no está disponible o `swarm add` falla, ejecutar exactamente las mismas fases (`P -> L -> A -> G -> X`) usando `define_subagent` / `invoke_subagent` con los contratos de [subagent-prompts.md](./subagent-prompts.md), recorriendo los lanes de a uno por vez en orden de wave y manteniendo un gatekeeper nuevo por cada ronda. Reportar explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
 
 ---
@@ -104,7 +106,7 @@ Recorrer las waves del `## Parallel Execution Plan` en orden estricto (`Wave 0`,
 3. Evaluar el veredicto devuelto (detalle completo en `.unchained/.swarm-tmp/<change-id>/gate-<k>.md`):
    - **`VERDICT: APPROVED`:** el gatekeeper ya ejecutó `node bin/unchained.js unlock`. Salir de la Fase G y pasar a Fase X.
    - **`VERDICT: REJECTED_REMEDIABLE`:**
-     - Si `k < MAX_RETRIES`: el coordinador mapea cada ítem de `REMEDIATION_ITEMS` a su lane por propiedad de archivos y postea **en paralelo** a los appliers afectados (`@applier-<lane> corregí ítems 2,3 de #NN`). Cada applier remedia en contexto caliente, pasa por su `lverif-<k>` y, una vez re-aprobados todos los lanes afectados y vueltos a `waiting`, se agrega un **nuevo** `gate-<k+1>`.
+     - Si `k < MAX_RETRIES`: el coordinador mapea cada ítem de `REMEDIATION_ITEMS` a su lane por propiedad de archivos, aplica el chequeo *Self-Refine* consultivo (confirmando que la causa raíz viva dentro del `Scope/Lease` antes de despachar, para evitar retrabajos tipo `#51->#52->#56`) y postea **en paralelo** a los appliers afectados usando el **micro-bloque de remediación de 4–6 líneas** (§7). Cada applier remedia en contexto caliente, pasa por su `lverif-<k>` y, una vez re-aprobados todos los lanes afectados y vueltos a `waiting`, se agrega un **nuevo** `gate-<k+1>`.
      - Si `k == MAX_RETRIES`: detener *fail-closed* con el lock activo y reportar `FAILED_MAX_RETRIES`.
    - **`VERDICT: REJECTED_TAMPER_ESCALATION`:**
      - Garantizar quiesce (§4) y aplicar estrictamente `.agents/rules/tamper-triage-protocol.md` inspeccionando `git status --porcelain` y `git diff` sobre los archivos reportados:
@@ -206,11 +208,20 @@ Guardar el bloque `VERDICT` completo en `.unchained/.swarm-tmp/<change-id>/gate-
 @coordinator [blocked] lane <lane> | archivo compartido: <ruta> | motivo: <1 línea>
 ```
 
+### Remediación de Gate / Verificador -> Applier (micro-bloque APE 4–6 líneas)
+Antes de enviar, aplicar *Self-Refine* no bloqueante: confirmar que la causa raíz y el criterio `Verify:` caen dentro del `Scope/Lease` asignado.
+```text
+@applier-<lane> [remediate] Causa #<seq>: <archivo:línea y defecto raíz exacto>
+Scope/Lease: <rutas exclusivas permitidas; sin tocar rutas bloqueadas ni lanes ajenos>
+Criterio Verify: <comando exacto acotado y resultado esperado>
+Reportar a: @lverif-<k> (tras corregir y confirmar Verify: PASS)
+```
+
 ---
 
-## 8. Plantilla Base XML de Brief para Workers (`/auto-prompt-engineering`)
+## 8. Plantilla Base XML de Brief por Delta (checklist APE local — `skills/auto-prompt-engineering/SKILL.md`)
 
-Usar esta estructura autocontenida (omitiendo bloques opcionales vacíos) en cada `swarm add` y en cada `Prompt` de `invoke_subagent` (`SEQUENTIAL_FALLBACK`) para `proposer`, `applier-<lane>`, `lverif-<k>`, `gate-<ronda>`, `featfix-<ronda>` y `archiver`:
+Usar esta estructura autocontenida **por delta** (omitiendo bloques opcionales vacíos y apuntando a `subagent-prompts.md §<N>` en lugar de duplicar ~40 líneas estáticas) en cada `swarm add` y en cada `Prompt` de `invoke_subagent` (`SEQUENTIAL_FALLBACK`) para `proposer`, `applier-<lane>`, `lverif-<k>`, `gate-<ronda>`, `featfix-<ronda>` y `archiver`:
 
 ```xml
 <role>
@@ -235,6 +246,7 @@ Sos <worker-name> (<rol exacto en subagent-prompts.md>) para la spec `<change-id
 <instructions>
 1. <Tarea / comando Verify: exacto y acotado>
 2. <Validación observable antes de emitir `[done]`>
+<!-- Si el worker corre en modelo rápido (helium) sobre diagnóstico/remediación, incluir 3 pasos numerados de verificación observable: (1) reproducir/inspeccionar archivo exacto, (2) aplicar cambio mínimo dentro de Scope, (3) re-ejecutar Verify: acotado. En modelos razonadores (neon), omitir CoT forzado. -->
 </instructions>
 
 <constraints>

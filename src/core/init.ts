@@ -206,6 +206,11 @@ const BUNDLED_SKILL_METADATA: Readonly<Record<string, BundledSkillMetadata>> = {
     tags: ['autoroadmap', 'roadmap', 'swarm', 'orchestration'],
     keywords: ['autoroadmap', 'roadmap', 'queue', 'topological', 'pilot'],
   },
+  'auto-prompt-engineering': {
+    disable_model_invocation: false,
+    tags: ['prompt-engineering', 'handoff', 'delegation', 'self-refine'],
+    keywords: ['prompt', 'handoff', 'delegation', 'xml', 'self-refine', 'ape'],
+  },
 };
 
 const AGENT_SPEC_INIT_REL_PATH: Readonly<Record<AgentId, string>> = {

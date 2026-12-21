@@ -7,7 +7,7 @@ disable-model-invocation: false
 # Structured Interview Contract (`spec-interview`)
 
 ## Language Check (First Step)
-1. Determine the response language before any other step: use the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
+1. Always respond in the user's language: determine it before any other step from the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
 2. **Anti-drift rule for handoffs:** A pasted handoff block in English (Progress, Key Artifacts/Decisions, Next Goal) **never** switches the response language; continue responding in the user's language.
 3. Keep contract parity: author specs-workspace/ artifacts in project.user_language while preserving machine-contract markers, YAML keys, and Gherkin keywords in exact English.
 
@@ -44,7 +44,9 @@ disable-model-invocation: false
 - Once interview answers are settled, present a single copyable `text` block (`` ```text ``) containing:
   - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-propose <change-id>` or `/spec-roadmap`) or `## Next Recommended Steps`.
   - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
+  - **Closed-Door checklist (zero implicit context):** Include exact repository paths, settled A/B/C decision IDs, horizon (`now`/`next`/`future`), and a verifiable success criterion so the next clean session can act without memory of this chat.
+  - **Advisory *Self-Refine* audit (non-blocking):** Before emitting the block, quickly verify isolation, position of critical rules, concision, positive framing, and verifiability (see `auto-prompt-engineering`). *Self-Refine* is strictly advisory and **never** blocks deterministic Loop 1 gates (`pnpm test`, `tamper-check`, `check-invariants`, or `unchained unlock`).
+  - **Placeholder note:** If the emitted block contains any `[PLACEHOLDER]` or `<placeholder>` token, add a brief note below the block explicitly listing each field to fill in before running it.
 
 ## Guardrails
 - Never exceed 5 questions per round or ask facts already verifiable in the repository.
-- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

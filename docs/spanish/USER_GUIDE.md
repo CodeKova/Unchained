@@ -145,7 +145,7 @@ Ejecuta `npx unchained init` (o `npx @codekova/unchained init` sin instalación 
 ├── skills/                     # Skills base operativas/migración desempaquetadas por unchained init
 └── .apply-lock.json            # Lock efímero SHA-256 de oráculo (en .gitignore, creado por unchained lock)
 
-skills/                         # Definiciones Markdown fuente de las 15 skills de flujo (12 de ciclo SDD/migración + spec-laya + spec-autopilot + spec-autoroadmap)
+skills/                         # Definiciones Markdown fuente de las 16 skills de flujo (12 de ciclo SDD/migración + spec-laya + spec-autopilot + spec-autoroadmap + auto-prompt-engineering)
 .agents/
 ├── rules/                      # Reglas de divulgación progresiva (<80 líneas c/u, ej. gherkin-semantics.md)
 ├── skills/                     # Skills compiladas idempotentemente por unchained sync
@@ -187,7 +187,7 @@ Organizado en tres secciones concisas:
 Durante `/spec-verify`, el auditor evalúa los cambios contra `project-guidelines.md` como **juez consultivo**, emitiendo `PASS` o `WARN` con `Confidence` (`high` / `medium` / `low`). Las guías blandas **nunca** bloquean CI. Si un hallazgo blando se repite en múltiples PRs y puede verificarse mecánicamente, promuévelo a `.unchained/invariants.yaml`.
 
 ### Compilación de Skills y Hooks Estáticos (`unchained sync`)
-Las 15 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya, `/spec-autopilot` para orquestación en swarm de un cambio y `/spec-autoroadmap` para orquestación de cola del roadmap) se redactan en `skills/<name>/SKILL.md` (con `references/*.md` opcionales copiados junto a `SKILL.md` vía `assertPathInside`), se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json` (`lockfileVersion: 2`):
+Las 16 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya, `/spec-autopilot` para orquestación en swarm de un cambio, `/spec-autoroadmap` para orquestación de cola del roadmap y `/auto-prompt-engineering` para revisión consultiva de *prompts*) se redactan en `skills/<name>/SKILL.md` (con `references/*.md` opcionales copiados junto a `SKILL.md` vía `assertPathInside`), se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json` (`lockfileVersion: 2`):
 ```bash
 # Verificación en seco (CI / auditoría)
 npx unchained sync --dry-run --format json

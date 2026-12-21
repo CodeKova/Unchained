@@ -15,6 +15,7 @@
 ## Active Increment
 
 
+
 ## Next Increment
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
@@ -83,3 +84,5 @@
 - [x] parallel-tasks-and-lane-mode (archived 2026-12-21)
 - [x] spec-autopilot-swarm-orchestrator (archived 2026-12-21)
 - [x] spec-autoroadmap-queue-orchestrator (archived 2026-12-21)
+- [x] ape-prompt-engineering-integration (archived 2026-12-21)
+- [x] ape-prompt-engineering-integration (archived 2026-12-21)

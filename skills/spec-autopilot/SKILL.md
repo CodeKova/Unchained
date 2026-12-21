@@ -22,6 +22,7 @@ All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, 
 
 - Role contracts and `SystemPrompt` definitions: [references/subagent-prompts.md](./references/subagent-prompts.md)
 - Known failure modes, shell/build cautions, and gates: [references/failure-modes-and-gates.md](./references/failure-modes-and-gates.md)
+- Internal prompt-engineering checklist (portable, no external profile dependency): [../auto-prompt-engineering/SKILL.md](../auto-prompt-engineering/SKILL.md)
 
 ## Invocation Parameters
 - `<change-id>` (required; or roadmap slug/topic to promote).
@@ -40,7 +41,7 @@ All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, 
   - With `--auto-archive`: spawn `archiver` (`MODE: AUTOPILOT`) **only** when `SOURCE_OF_TRUTH_NOTES` has no pending unapproved amendments; otherwise stop before archiving and request explicit human confirmation.
 
 ## Non-Negotiable Boundaries
-- Never modify `SOURCE_OF_TRUTH.md` without explicit human confirmation.
-- Never allow an applier to verify its own lane, change a worker's role, or reuse a killed `gate-<round>` worker.
-- Never run `unchained unlock` or re-`lock` outside the approved gatekeeper / quiesce rules defined in [references/swarm-protocol.md](./references/swarm-protocol.md).
-- Never bury real out-of-scope defects behind silent workarounds; record them in `LATENT_DEFECTS_FOUND`.
+- Preserve `SOURCE_OF_TRUTH.md` unchanged until explicit human confirmation is recorded (it serves as the repository's constitutional baseline).
+- Maintain strict separation of duties across workers: keep `applier` separate from `verificador` (`lverif`/`gate`), keep each worker on its assigned role, and spawn a fresh `gate-<round>` worker per round so audits run in a clean session.
+- Run `unchained unlock` or re-`lock` solely under the approved gatekeeper / quiesce rules defined in [references/swarm-protocol.md](./references/swarm-protocol.md) to protect the apply-lock chain of custody.
+- Surface real out-of-scope defects explicitly in `LATENT_DEFECTS_FOUND` instead of masking them with silent workarounds so follow-up work remains traceable.

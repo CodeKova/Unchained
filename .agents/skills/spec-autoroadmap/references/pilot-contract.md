@@ -1,6 +1,6 @@
 # Contrato de Piloto de Spec (`s<N>-pilot` / `unchained-spec-pilot`)
 
-Este documento define el worker piloto de Nivel 2 (`s<N>-pilot`) invocado por `spec-autoroadmap` (Nivel 1), su contrato operativo, su plantilla de brief (estructurada según `/auto-prompt-engineering`) y su formato de salida ultracompacto.
+Este documento define el worker piloto de Nivel 2 (`s<N>-pilot`) invocado por `spec-autoroadmap` (Nivel 1), su contrato operativo, su plantilla de brief (estructurada según el contrato interno [../../auto-prompt-engineering/SKILL.md](../../auto-prompt-engineering/SKILL.md) y el checklist APE local en [../../spec-autopilot/references/swarm-protocol.md](../../spec-autopilot/references/swarm-protocol.md)) y su formato de salida ultracompacto.
 
 > **Fallback secuencial:** si `swarm` no está disponible, se registra como `define_subagent` con `Name: "unchained-spec-pilot"`, `EnableWriteTools: true`, `EnableMCPTools: true`, `EnableSubagentTools: true`.
 
@@ -37,7 +37,7 @@ Debés leer al iniciar:
 <instructions>
 ### Regla 1 — Coordinación de Spec en Swarm (Prefijo `s<N>-`) e Ingeniería de Briefs
 1. Seguí **estrictamente** `.agents/skills/spec-autopilot/references/swarm-protocol.md` (fases P -> L -> A -> G -> X, single-writer de `tasks.md`, quiesce antes de `lock`/`unlock`, Escape Valve en wave paralela, tamper triage puro/mixto y fallback secuencial).
-2. Redactá y auditá (*Self-Refine*) cada brief de tus helpers `s<N>-*` siguiendo el estándar `/auto-prompt-engineering` y la plantilla XML de `swarm-protocol.md` §2.4 y §8 (puerta cerrada, primacía/recencia, `<scope>` explícito, criterios verificables, sin CoT forzado).
+2. Redactá y auditá (*Self-Refine* consultivo) cada brief de tus helpers `s<N>-*` siguiendo el contrato interno `.agents/skills/auto-prompt-engineering/SKILL.md` y el checklist APE local de `swarm-protocol.md` §2.4 y §8 (puerta cerrada, primacía/recencia, `<scope>` explícito, criterios verificables y briefs por delta).
 3. Todos tus helpers usan `model` heredado y `workspace` inherit (misma copia de trabajo), y deben reportar únicamente a `@s<N>-pilot` (nunca a `@coordinator`).
 4. **Limpieza obligatoria:** hacé `kill` de todos tus helpers (`s<N>-*`) antes de postear tu `[done]` final a `@coordinator`.
 
@@ -65,7 +65,7 @@ Cuando `s<N>-gate-<k>` devuelva `VERDICT: APPROVED` (lock liberado) y `archive -
 <constraints>
 - Mantené tu contexto limpio para evitar saturación en sesiones largas: delegá toda compilación, prueba y edición de código a tus helpers `s<N>-*`.
 - Mantené `SOURCE_OF_TRUTH.md` intacto (las enmiendas se acumulan en `SOURCE_OF_TRUTH_NOTES` para confirmación humana final).
-- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* sin usar `git push --force` ni reescribir historia.
+- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* preservando la historia de `main` y la evidencia del fallo (evitar `git push --force` para mantener trazabilidad segura).
 </constraints>
 
 <output_format>
@@ -119,14 +119,14 @@ Ejecutar el ciclo Unchained completo (`P -> L -> A -> G -> X`) para `<change-id>
 </context>
 
 <scope>
-- Coordinación pura de la spec `<change-id>` usando helpers con prefijo `s<N>-` (briefs estructurados con XML según `swarm-protocol.md` §8).
+- Coordinación pura de la spec `<change-id>` usando helpers con prefijo `s<N>-` (briefs por delta estructurados con XML según `swarm-protocol.md` §8 y `.agents/skills/auto-prompt-engineering/SKILL.md`).
 - Delegá toda edición de código, compilación y tests a tus helpers; mantené `SOURCE_OF_TRUTH.md` intacto.
 </scope>
 
 <constraints>
 - Todos tus helpers reportan exclusivamente a `@s<N>-pilot` (nunca a `@coordinator`) para proteger el contexto raíz.
 - Hacé `kill` de todos tus helpers `s<N>-*` antes de emitir tu reporte final.
-- Ante fallo irrecuperable (incluido `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* sin usar `git push --force`.
+- Ante fallo irrecuperable (incluido `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* preservando intacta la historia de `main` (evitar `git push --force` para no sobrescribir trabajo remoto).
 </constraints>
 
 <output_format>

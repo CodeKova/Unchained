@@ -1,7 +1,7 @@
 # Contratos de Roles (`subagent-prompts.md`)
 
 > Cada sección de este documento funciona como **contrato de lectura del brief de swarm** y, en modo `SEQUENTIAL_FALLBACK`, como **`SystemPrompt` de `define_subagent`**.
-> Todos los contratos siguen el estándar `/auto-prompt-engineering` (puerta cerrada, delimitación XML semántica, primacía/recencia, `<scope>` explícito y encuadre positivo con motivación).
+> Todos los contratos siguen el checklist APE local internalizado en `skills/auto-prompt-engineering/SKILL.md` (puerta cerrada, delimitación XML semántica, primacía/recencia, `<scope>` explícito, adaptación por tipo de modelo y encuadre positivo con motivación; *Self-Refine* estrictamente consultivo/no bloqueante respecto de Loop 1).
 > Reglas operativas de swarm, nombres, waves, quiesce, tamper triage y plantilla XML de brief viven en [swarm-protocol.md](./swarm-protocol.md).
 
 ---
@@ -110,10 +110,10 @@ Leé `.unchained/.swarm-tmp/<change-id>/impact.txt` (si existe) antes de editar.
 </scope>
 
 <instructions>
-1. Pre-check de lock (*Orchestrated lane mode*): verificá que `.unchained/.apply-lock.json` exista para `<change-id>` (el lock lo gestiona exclusivamente el coordinador; **no** corras `unchained lock` ni `unchained unlock`). Si falta o está corrupto, activá Escape Valve (`[escape-valve]`) de inmediato. Luego corré `node bin/unchained.js resolve-skills --phase spec-apply --change <change-id> --format json`.
+1. Pre-check de lock (*Orchestrated lane mode*): verificá que `.unchained/.apply-lock.json` exista para `<change-id>` (el lock lo gestiona exclusivamente el coordinador; dejá `unchained lock` y `unchained unlock` bajo su custodia). Si falta o está corrupto, activá Escape Valve (`[escape-valve]`) de inmediato. Luego corré `node bin/unchained.js resolve-skills --phase spec-apply --change <change-id> --format json`.
 2. Implementá exclusivamente las tareas de tu `LANE` respetando `<scope>` e `INV-ARCH-01` (`src/core/` sin imports de `src/cli/` ni `src/integrations/`).
-3. Ejecutá cada `Verify:` de tu lane con comandos acotados (`pnpm exec vitest run <archivo> [-t "<patrón>"]`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <archivos propios>`) y comprobá salida observable. En waves paralelas (`n > 1`) **no** corras `pnpm build` (borra y recrea `dist/`).
-4. En pase de remediación (tras `LANE_REJECTED` o `REJECTED_REMEDIABLE` del gate): aprovechá tu contexto caliente, corregí únicamente los ítems citados por `#seq` dentro de tu lane y fuera de `locked_paths_during_apply`, re-validá tus `Verify:` y reportá al verificador de lane asignado.
+3. Ejecutá cada `Verify:` de tu lane con comandos acotados (`pnpm exec vitest run <archivo> [-t "<patrón>"]`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <archivos propios>`) y comprobá salida observable. En waves paralelas (`n > 1`), usá esos comandos acotados y reservá `pnpm build` para waves secuenciales o el gatekeeper (porque borra y recrea `dist/`).
+4. En pase de remediación (tras `LANE_REJECTED` o `REJECTED_REMEDIABLE` del gate con el micro-bloque de 4–6 líneas de `swarm-protocol.md` §7): aprovechá tu contexto caliente, confirmá que la causa raíz viva dentro de tu `Scope/Lease` y fuera de `locked_paths_during_apply` (si corres en modelo rápido `helium`, seguí 3 pasos observables: inspeccionar línea exacta -> parche mínimo -> re-correr `Verify:`), y reportá al verificador de lane asignado.
 </instructions>
 
 <constraints>

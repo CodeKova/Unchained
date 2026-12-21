@@ -59,12 +59,12 @@ describe('roadmap-sot and two-round interview skill contracts', () => {
     expect(content).toContain('RANGE_STALE');
   });
 
-  it('does not add extra skill directories beyond the existing 15', () => {
+  it('does not add extra skill directories beyond the existing 16', () => {
     const skillsDir = path.join(REPO_ROOT, 'skills');
     const entries = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory());
 
-    expect(entries).toHaveLength(15);
+    expect(entries).toHaveLength(16);
   });
 });

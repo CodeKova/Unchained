@@ -80,3 +80,8 @@ skills:
     disable_model_invocation: true
     tags: ["autoroadmap", "roadmap", "swarm", "orchestration"]
     keywords: ["autoroadmap", "roadmap", "queue", "topological", "pilot"]
+  - name: auto-prompt-engineering
+    source: skills/auto-prompt-engineering/SKILL.md
+    disable_model_invocation: false
+    tags: ["prompt-engineering", "handoff", "delegation", "self-refine"]
+    keywords: ["prompt", "handoff", "delegation", "xml", "self-refine", "ape"]

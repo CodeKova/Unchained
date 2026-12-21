@@ -145,7 +145,7 @@ Run `npx unchained init` (or `npx @codekova/unchained init` without installing) 
 ├── skills/                     # Base operational/migration skills unpacked by unchained init
 └── .apply-lock.json            # Ephemeral SHA-256 oracle lock (gitignored, created by unchained lock)
 
-skills/                         # Bundled source Markdown definitions for the 15 workflow skills (12 SDD/migration + spec-laya + spec-autopilot + spec-autoroadmap)
+skills/                         # Bundled source Markdown definitions for the 16 workflow skills (12 SDD/migration + spec-laya + spec-autopilot + spec-autoroadmap + auto-prompt-engineering)
 .agents/
 ├── rules/                      # Progressive-disclosure rules (<80 lines each, e.g. gherkin-semantics.md)
 ├── skills/                     # Compiled skills generated idempotently by unchained sync
@@ -187,7 +187,7 @@ Organized into three concise sections:
 During `/spec-verify`, the auditor evaluates changes against `project-guidelines.md` as an **advisory judge**, outputting `PASS` or `WARN` with a `Confidence` (`high` / `medium` / `low`). Soft guidelines **never** block CI. If a soft finding recurs across multiple PRs and can be checked mechanically, promote it into `.unchained/invariants.yaml`.
 
 ### Skill Compilation & Static Hooks (`unchained sync`)
-All 15 workflow skills (**12** SDD/migration cycle skills—`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory—plus `/spec-laya` for optional Laya calibration, `/spec-autopilot` for single-change swarm orchestration, and `/spec-autoroadmap` for roadmap queue orchestration) are authored in `skills/<name>/SKILL.md` (with optional `references/*.md` copied alongside `SKILL.md` via `assertPathInside`), registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json` (`lockfileVersion: 2`):
+All 16 workflow skills (**12** SDD/migration cycle skills—`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory—plus `/spec-laya` for optional Laya calibration, `/spec-autopilot` for single-change swarm orchestration, `/spec-autoroadmap` for roadmap queue orchestration, and `/auto-prompt-engineering` for advisory prompt-engineering review) are authored in `skills/<name>/SKILL.md` (with optional `references/*.md` copied alongside `SKILL.md` via `assertPathInside`), registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json` (`lockfileVersion: 2`):
 ```bash
 # Dry-run verification (CI / audit)
 npx unchained sync --dry-run --format json

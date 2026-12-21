@@ -226,6 +226,43 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then los archivos de "references/" mantienen paridad SHA-256 conservando "lockfileVersion" igual a 2
       And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
 
+    @sc-ape-01
+    Scenario: Internalización de auto-prompt-engineering como decimosexta skill base en inglés neutro
+      Given la skill "auto-prompt-engineering" empaquetada bajo "skills/auto-prompt-engineering/"
+      When se audita su contenido junto con su registro en "src/core/init.ts"
+      Then declara "Language Check (First Step)" junto con la cláusula anti-deriva de handoffs
+      And está redactada en inglés neutro con "disable_model_invocation" igual a false
+      And mantiene "Self-Refine" como guía consultiva no bloqueante respecto de Loop 1
+
+    @sc-ape-02
+    Scenario: Checklist APE local y eliminación de referencias externas en swarm-protocol
+      Given los archivos de referencia de "spec-autopilot" junto con "spec-autoroadmap"
+      When se auditan las citas a "auto-prompt-engineering" sobre briefs de swarm
+      Then no existe ninguna referencia a rutas personales externas bajo ".gemini/config/skills"
+      And "swarm-protocol.md" documenta briefs por delta, remediación acotada junto con rama observable
+      And "recovery-and-guardrails.md" exige incluir objetivo junto con alcance al revivir workers detenidos
+
+    @sc-ape-03
+    Scenario: Encuadre positivo con motivación en los orquestadores de swarm
+      Given los contratos de "spec-autopilot" junto con "spec-autoroadmap" en ".agents/skills/"
+      When se inspeccionan sus restricciones junto con sus reglas operativas
+      Then las reglas críticas se formulan en encuadre positivo explicando su motivación
+      And preservan intactas las cinco diferencias, la Escape Valve junto con el Tamper Triage
+
+    @sc-ape-04
+    Scenario: Enriquecimiento APE de handoffs LLM preservando unchained next verbatim
+      Given las skills "spec-verify", "spec-explore", "spec-interview" junto con "spec-roadmap"
+      When se auditan sus secciones de cierre junto con sus handoffs
+      Then prescriben checklist de Puerta Cerrada, "Self-Refine" junto con nota de placeholders
+      And "spec-propose" junto con "spec-apply" conservan "unchained next" sin alteraciones
+
+    @sc-ape-05
+    Scenario: Sincronización de dieciséis skills base preservando lockfileVersion 2 e INV-ARCH-01
+      Given dieciséis skills empaquetadas en "skills/" incluyendo "auto-prompt-engineering"
+      When se ejecuta "unchained sync --update-lock" junto con los tests de contrato
+      Then ".agents/skills-lock.json" conserva "lockfileVersion" igual a 2 con paridad SHA-256
+      And "src/core/" preserva "INV-ARCH-01" sin imports hacia CLI ni integraciones
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

@@ -23,9 +23,13 @@ import {
   lintFeatureFile,
   loadInvariantsManifest,
   loadProjectProfile,
+  LockGovernanceError,
+  markApplyLockPostReconcileVerified,
   parseAgentInputs,
   parseFeatureFile,
   parseScriptType,
+  reconcileApplyLock,
+  ReconcileReasonSchema,
   removeApplyLock,
   resolveContextualSkills,
   resolveLayaConfig,
@@ -38,10 +42,12 @@ import {
   SkillResolveError,
   SUPPORTED_AGENTS,
   syncWorkspace,
+  tamperRevert,
   UNCHAINED_VERSION,
   validateLayaInitFlags,
   validateParallelPlan,
   validateRoadmapIndex,
+  VerifyAuditError,
 } from '../core/index.js';
 import type {
   AgentId,
@@ -49,6 +55,7 @@ import type {
   InitLayaOptions,
   LintViolation,
   ParsedFeatureFile,
+  ReconcileReason,
   RoadmapIndexFinding,
   ScriptType,
 } from '../core/index.js';
@@ -112,6 +119,12 @@ interface ParsedFlags {
   updateLock: boolean;
   requireLock: boolean;
   strict: boolean;
+  reconcile: boolean;
+  markVerified: boolean;
+  requireVerifyAudit: boolean;
+  reason?: string;
+  audit?: string;
+  digestOut?: string;
   nonInteractive: boolean;
   force: boolean;
   withExample: boolean;
@@ -187,6 +200,12 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   let updateLock = false;
   let requireLock = false;
   let strict = false;
+  let reconcile = false;
+  let markVerified = false;
+  let requireVerifyAudit = false;
+  let reason: string | undefined;
+  let audit: string | undefined;
+  let digestOut: string | undefined;
   let nonInteractive = false;
   let force = false;
   let withExample = false;
@@ -239,6 +258,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     updateLock,
     requireLock,
     strict,
+    reconcile,
+    markVerified,
+    requireVerifyAudit,
     nonInteractive,
     force,
     withExample,
@@ -275,6 +297,33 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       requireLock = true;
     } else if (arg === '--strict') {
       strict = true;
+    } else if (arg === '--reconcile') {
+      reconcile = true;
+    } else if (arg === '--mark-verified') {
+      markVerified = true;
+    } else if (arg === '--require-verify-audit') {
+      requireVerifyAudit = true;
+    } else if (arg === '--reason' || arg.startsWith('--reason=')) {
+      const parsed = readFlagValue(args, i, '--reason');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --reason');
+      }
+      reason = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--audit' || arg.startsWith('--audit=')) {
+      const parsed = readFlagValue(args, i, '--audit');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --audit');
+      }
+      audit = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--digest-out' || arg.startsWith('--digest-out=')) {
+      const parsed = readFlagValue(args, i, '--digest-out');
+      if (parsed.error !== undefined || parsed.value === undefined) {
+        return fail(parsed.error ?? 'Missing value for --digest-out');
+      }
+      digestOut = parsed.value;
+      i = parsed.nextIndex;
     } else if (arg === '--non-interactive') {
       nonInteractive = true;
     } else if (arg === '--force') {
@@ -609,6 +658,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     updateLock,
     requireLock,
     strict,
+    reconcile,
+    markVerified,
+    requireVerifyAudit,
     nonInteractive,
     force,
     withExample,
@@ -648,6 +700,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   if (base !== undefined) result.base = base;
   if (head !== undefined) result.head = head;
   if (changeId !== undefined) result.changeId = changeId;
+  if (reason !== undefined) result.reason = reason;
+  if (audit !== undefined) result.audit = audit;
+  if (digestOut !== undefined) result.digestOut = digestOut;
   if (mode !== undefined) result.mode = mode;
   if (phase !== undefined) result.phase = phase;
   if (limit !== undefined) result.limit = limit;
@@ -663,16 +718,19 @@ function printHelp(): void {
     '  unchained lint [path] [--corpus] [--format json]',
     '  unchained steps [path] [--unused] [--format json]',
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
-    '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]',
+    '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]',
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
     '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',
+    '  unchained lock --reconcile --change <id> --reason <rebase_drift|legitimate_step_glue|legitimate_contract_test> --audit <path> [--format text|json]',
+    '  unchained lock --mark-verified --change <id> --audit <path> [--format text|json]',
     '  unchained unlock [--format text|json]',
     '  unchained guard-hook [--mode apply-lock]',
     '  unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]',
     '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
+    '  unchained tamper-revert --change <id> --digest-out <path> [--format text|json]',
     '  unchained next [--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text|json]',
     '  unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]',
     '  unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]',
@@ -1103,6 +1161,7 @@ function handleDrift(parsed: ParsedFlags): number {
     baseRef?: string;
     headRef?: string;
     sourcePrefixes?: string[];
+    requireVerifyAudit?: boolean;
   } = {
     repoRoot: info.root,
   };
@@ -1114,6 +1173,9 @@ function handleDrift(parsed: ParsedFlags): number {
   }
   if (parsed.sourcePrefixes.length > 0) {
     driftOptions.sourcePrefixes = parsed.sourcePrefixes;
+  }
+  if (parsed.requireVerifyAudit) {
+    driftOptions.requireVerifyAudit = true;
   }
 
   try {
@@ -1232,8 +1294,164 @@ function handleSync(parsed: ParsedFlags): number {
   }
 }
 
-function handleLock(parsed: ParsedFlags): number {
+function emitGovernanceError(
+  format: 'text' | 'json',
+  prefix: string,
+  code: string,
+  message: string,
+  exitCode: 1 | 2,
+  details?: string[],
+): number {
+  if (format === 'json') {
+    const payload: Record<string, unknown> = {
+      ok: false,
+      exitCode,
+      code,
+      errorMessage: message,
+    };
+    if (details !== undefined && details.length > 0) {
+      payload.details = details;
+    }
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else {
+    process.stderr.write(`${prefix} (${code}): ${message}\n`);
+    if (details !== undefined) {
+      for (const detail of details) {
+        process.stderr.write(`  - ${detail}\n`);
+      }
+    }
+  }
+  return exitCode;
+}
+
+async function handleLock(parsed: ParsedFlags): Promise<number> {
+  if (parsed.reconcile && parsed.markVerified) {
+    return emitGovernanceError(
+      parsed.format,
+      'Lock error',
+      'INVALID_USAGE',
+      '--reconcile and --mark-verified are mutually exclusive.',
+      2,
+    );
+  }
+
   const info = inspectWorkspace();
+
+  if (parsed.reconcile) {
+    if (parsed.changeId === undefined || parsed.changeId.trim().length === 0) {
+      return emitGovernanceError(
+        parsed.format,
+        'Lock error',
+        'MISSING_FLAG',
+        'Missing required flag --change <id> for "unchained lock --reconcile".',
+        2,
+      );
+    }
+    if (parsed.reason === undefined) {
+      return emitGovernanceError(
+        parsed.format,
+        'Lock error',
+        'MISSING_FLAG',
+        'Missing required flag --reason <rebase_drift|legitimate_step_glue|legitimate_contract_test> for "unchained lock --reconcile".',
+        2,
+      );
+    }
+    const reasonParsed = ReconcileReasonSchema.safeParse(parsed.reason);
+    if (!reasonParsed.success) {
+      return emitGovernanceError(
+        parsed.format,
+        'Lock error',
+        'INVALID_REASON',
+        `Invalid --reason value "${parsed.reason}". Expected "rebase_drift", "legitimate_step_glue", or "legitimate_contract_test".`,
+        2,
+      );
+    }
+    if (parsed.audit === undefined || parsed.audit.trim().length === 0) {
+      return emitGovernanceError(
+        parsed.format,
+        'Lock error',
+        'MISSING_FLAG',
+        'Missing required flag --audit <path> for "unchained lock --reconcile".',
+        2,
+      );
+    }
+    const reason: ReconcileReason = reasonParsed.data;
+    try {
+      const result = await reconcileApplyLock({
+        workspaceRoot: info.root,
+        changeId: parsed.changeId.trim(),
+        reason,
+        auditPath: parsed.audit.trim(),
+      });
+      if (parsed.format === 'json') {
+        process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+      } else {
+        process.stdout.write(
+          `Reconciled ${String(result.reconciledFiles.length)} file(s) for "${result.changeId}" (reason=${result.reason}, reconcile_count=${String(result.reconcileCount)}, post_reconcile_verified=false).\n`,
+        );
+      }
+      return 0;
+    } catch (err) {
+      if (err instanceof LockGovernanceError) {
+        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, err.exitCode, err.details);
+      }
+      if (err instanceof VerifyAuditError) {
+        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 2);
+      }
+      if (err instanceof ApplyLockError) {
+        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 1);
+      }
+      throw err;
+    }
+  }
+
+  if (parsed.markVerified) {
+    if (parsed.changeId === undefined || parsed.changeId.trim().length === 0) {
+      return emitGovernanceError(
+        parsed.format,
+        'Lock error',
+        'MISSING_FLAG',
+        'Missing required flag --change <id> for "unchained lock --mark-verified".',
+        2,
+      );
+    }
+    if (parsed.audit === undefined || parsed.audit.trim().length === 0) {
+      return emitGovernanceError(
+        parsed.format,
+        'Lock error',
+        'MISSING_FLAG',
+        'Missing required flag --audit <path> for "unchained lock --mark-verified".',
+        2,
+      );
+    }
+    try {
+      const result = await markApplyLockPostReconcileVerified({
+        workspaceRoot: info.root,
+        changeId: parsed.changeId.trim(),
+        auditPath: parsed.audit.trim(),
+      });
+      if (parsed.format === 'json') {
+        process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+      } else {
+        process.stdout.write(
+          `Marked lock post-reconcile verified for "${result.changeId}" (${String(result.checkedGates.length)} gate(s) passing).\n`,
+        );
+      }
+      return 0;
+    } catch (err) {
+      if (err instanceof LockGovernanceError) {
+        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, err.exitCode, err.details);
+      }
+      if (err instanceof VerifyAuditError) {
+        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 2);
+      }
+      if (err instanceof ApplyLockError) {
+        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 1);
+      }
+      throw err;
+    }
+  }
+
   const { profile } = loadProjectProfile(info.root);
   const invariantsPath =
     profile.governance?.invariants_path ?? path.join('.unchained', 'invariants.yaml');
@@ -1276,22 +1494,7 @@ function handleLock(parsed: ParsedFlags): number {
     return 0;
   } catch (err) {
     if (err instanceof ApplyLockError) {
-      if (parsed.format === 'json') {
-        process.stdout.write(
-          `${JSON.stringify(
-            {
-              ok: false,
-              code: err.code,
-              errorMessage: err.message,
-            },
-            null,
-            2,
-          )}\n`,
-        );
-      } else {
-        process.stderr.write(`Lock error (${err.code}): ${err.message}\n`);
-      }
-      return 1;
+      return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 1);
     }
     throw err;
   }
@@ -1299,26 +1502,86 @@ function handleLock(parsed: ParsedFlags): number {
 
 function handleUnlock(parsed: ParsedFlags): number {
   const info = inspectWorkspace();
-  const result = removeApplyLock(info.root);
-  if (parsed.format === 'json') {
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          ok: true,
-          root: info.root,
-          lockPath: result.lockPath,
-          removed: result.removed,
-        },
-        null,
-        2,
-      )}\n`,
-    );
-  } else if (result.removed) {
-    process.stdout.write(`Removed apply lock: ${result.lockPath}\n`);
-  } else {
-    process.stdout.write(`No active apply lock at ${result.lockPath}\n`);
+  try {
+    const result = removeApplyLock(info.root);
+    if (parsed.format === 'json') {
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            ok: true,
+            root: info.root,
+            lockPath: result.lockPath,
+            removed: result.removed,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else if (result.removed) {
+      process.stdout.write(`Removed apply lock: ${result.lockPath}\n`);
+    } else {
+      process.stdout.write(`No active apply lock at ${result.lockPath}\n`);
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof ApplyLockError) {
+      return emitGovernanceError(parsed.format, 'Unlock error', err.code, err.message, 1);
+    }
+    throw err;
   }
-  return 0;
+}
+
+async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
+  if (parsed.changeId === undefined || parsed.changeId.trim().length === 0) {
+    return emitGovernanceError(
+      parsed.format,
+      'Tamper revert error',
+      'MISSING_FLAG',
+      'Missing required flag --change <id> for "unchained tamper-revert".',
+      2,
+    );
+  }
+  if (parsed.digestOut === undefined || parsed.digestOut.trim().length === 0) {
+    return emitGovernanceError(
+      parsed.format,
+      'Tamper revert error',
+      'MISSING_FLAG',
+      'Missing required flag --digest-out <path> for "unchained tamper-revert".',
+      2,
+    );
+  }
+
+  const info = inspectWorkspace();
+  try {
+    const result = await tamperRevert({
+      workspaceRoot: info.root,
+      changeId: parsed.changeId.trim(),
+      digestOutPath: parsed.digestOut.trim(),
+    });
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+    } else {
+      process.stdout.write(
+        `Reverted ${String(result.revertedFiles.length)} file(s) for "${result.changeId}" (revert_count=${String(result.revertCount)}) -> digest: ${result.digestPath}\n`,
+      );
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof LockGovernanceError) {
+      return emitGovernanceError(
+        parsed.format,
+        'Tamper revert error',
+        err.code,
+        err.message,
+        err.exitCode,
+        err.details,
+      );
+    }
+    if (err instanceof ApplyLockError) {
+      return emitGovernanceError(parsed.format, 'Tamper revert error', err.code, err.message, 1);
+    }
+    throw err;
+  }
 }
 
 function handleImpact(parsed: ParsedFlags): number {
@@ -2220,7 +2483,7 @@ export async function runCli(argv: string[]): Promise<number> {
       case 'sync':
         return handleSync(parsed);
       case 'lock':
-        return handleLock(parsed);
+        return await handleLock(parsed);
       case 'unlock':
         return handleUnlock(parsed);
       case 'guard-hook': {
@@ -2234,6 +2497,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleImpact(parsed);
       case 'tamper-check':
         return await handleTamperCheck(parsed);
+      case 'tamper-revert':
+        return await handleTamperRevert(parsed);
       case 'next':
         return await handleNext(parsed);
       case 'triage':

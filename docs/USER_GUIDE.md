@@ -328,6 +328,24 @@ npx unchained impact --change <change-id>
 For mixed or non-TS/JS repositories (`--base` or `--change`), `unchained impact` excludes docs/configs/binaries, scans `@sc-...` tags across multi-language test files, and emits `degraded: true` with `IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS` (`[INFO]` in text mode) while preserving the TS/JS import graph.
 If an existing test or spec scenario contradicts the implementation or appears broken, trigger the **Escape Valve**: stop immediately and report the contradiction to the human. Never bypass the lock or weaken tests.
 
+### Governed Unblock, Reconciliation & Tamper Reversion
+- **`LOCK_ALREADY_ACTIVE`:** `unchained lock --change <id>` fails closed (exit `1`) if `.unchained/.apply-lock.json` is already active, preventing accidental resets of `reconcile_count`, `revert_count`, or `seen_fingerprints`.
+- **Governed reconciliation (`unchained lock --reconcile`):**
+  ```bash
+  npx unchained lock --reconcile --change <id> --reason <rebase_drift|legitimate_step_glue|legitimate_contract_test> --audit <path> [--format text|json]
+  ```
+  Re-seals only approved files when `reconcile_count < 1`, zero Class 0 (`inviolable_path`) or Class 1 (`hard_cheat`) violations exist, and `--audit` validates against `VerifyAuditSchema` (`schema_version: "1.0"`, requiring `ponytail_review.verdict === "Ship"` and `must_fix_count === 0` unless `--reason rebase_drift` covers pure rebase drift). For **Tier 3–4** reconciliations touching `test/fixtures/**`, a matching **`.unchained/human-approvals/<id>.json`** (`HumanApprovalSchema` v1.0) with exact SHA-256 hashes is mandatory (`HUMAN_APPROVAL_REQUIRED`). Records before/after SHA-256 hashes in `verify-audit.json` and resets `post_reconcile_verified: false`.
+- **Post-reconcile verification & `unlock` gate:**
+  ```bash
+  npx unchained lock --mark-verified --change <id> --audit <path> [--format text|json]
+  ```
+  Validates `verify-audit.json` (requiring all `post_reconcile_gates` to be `"pass"`) and a clean `tamper-check --require-lock --strict` before setting `post_reconcile_verified: true`. Calling `unchained unlock` while `reconcile_count > 0` without `post_reconcile_verified: true` fails closed with `POST_RECONCILE_UNVERIFIED` (exit `1`).
+- **Deterministic Class 1 reversion (`unchained tamper-revert`):**
+  ```bash
+  npx unchained tamper-revert --change <id> --digest-out <path> [--format text|json]
+  ```
+  Validates `revert_count < 1`, rejects Class 0 (`INVIOLABLE_PATH`), recidivism (`TRIPPED_RECIDIVE` against `seen_fingerprints`), and path traversal (`normalizeWorkspaceRelativePath`). Restores violating test/step/fixture paths to `lock.base_commit` via `git cat-file -e` + `git checkout <base_commit> -- <file>` (or deletes illicit untracked files), increments `revert_count` without re-sealing the lock, and writes a remediation digest with `target=prod_code`.
+
 ### Orchestrated Lane Mode (`/spec-apply`)
 Standalone `1.x` mode remains unchanged. When `/spec-apply` is invoked as an `applier-<lane>` under an orchestrator on a shared working copy:
 - **Do not run `unchained lock` or `unchained unlock`:** the orchestrator owns `.unchained/.apply-lock.json`; verify it exists for `<change-id>` before editing and escalate with `[escape-valve]` if missing or corrupt.
@@ -353,8 +371,8 @@ The verifier must:
    npx unchained lint specs-workspace/specs --corpus
    npx unchained drift --base main --head HEAD
    ```
-4. Perform the **non-blocking advisory audit** against `.unchained/project-guidelines.md`, reporting `PASS` or `WARN` with `Confidence` (`high` / `medium` / `low`).
-5. Release the apply lock only after approval:
+4. Perform the **non-blocking advisory audit** against `.unchained/project-guidelines.md`, reporting `PASS` or `WARN` with `Confidence` (`high` / `medium` / `low`). For Class 3A/3B triage and closing review, `spec-verify` loads `skills/spec-verify/references/ponytail-oracle-rubric.md` on demand (never loaded in `spec-apply`): priority **`Correct > Safe > Load > Tested > Fast > Lean`**, **"No case, no finding"**, 4-field findings, severities, and binary closing **`Verdict: Ship.`** / **`Verdict: fix N first.`** plus **`Not checked:`**. Laya retains zero deterministic authority over reconciliation, review verdicts, reversion, or `unlock`.
+5. If a reconciliation occurred, record passing gates in `verify-audit.json` and run `npx unchained lock --mark-verified --change <id> --audit <path>` before releasing the apply lock (otherwise `unlock` fails closed with `POST_RECONCILE_UNVERIFIED`):
    ```bash
    npx unchained unlock
    ```
@@ -376,7 +394,10 @@ How `unchained archive` protects living specs:
 3. Runs a `git merge-tree` conflict pre-check against the base ref.
 4. Applies **disjoint span-based edits** preserving all comments and untouched lines bit-for-bit; aborts fail-closed on any overlapping span.
 5. Reconciles `expected_scenario_delta` arithmetically against the resulting scenario count.
-6. Moves the change folder to `specs-workspace/changes/archive/`.
+6. Aborts fail-closed if `.unchained/.apply-lock.json` is still active; if `specs-workspace/changes/<id>/verify-audit.json` exists, validates it against `VerifyAuditSchema` v1.0, requires every `post_reconcile_gates` entry to be `"pass"` when reconciliations occurred, preserves it intact under `specs-workspace/changes/archive/YYYY-MM-DD-<id>/`, and exposes `verifyAuditSummaryMarkdown` (`## Verify & Lock Audit`). Workspaces without `verify-audit.json` or an active lock remain 1.x backward-compatible.
+7. Moves the change folder to `specs-workspace/changes/archive/`.
+
+> **Optional CI audit gate:** pass `npx unchained drift --require-verify-audit` in CI to require an archived, valid `verify-audit.json` with all `post_reconcile_gates` in `"pass"` whenever `test/steps/**` or `test/fixtures/**` change (emits `missing-or-invalid-verify-audit`, exit `1`).
 
 ### Lane 0 Hotfixes & Drift Detection (`/spec-reconcile`)
 When an urgent production fix cannot wait for `/spec-propose`:
@@ -498,7 +519,7 @@ npx unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json] 
 
 # Surgical archiving & Lane 0 drift detection
 npx unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]
-npx unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]
+npx unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]
 
 # Dual governance, skill compiler & static hook sync
 npx unchained check-invariants [--ratchet] [--format text|json]
@@ -507,10 +528,13 @@ npx unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>
 
 # 3-layer anti-reward-hacking & impact analysis
 npx unchained lock [--change <id>] [--format text|json]
+npx unchained lock --reconcile --change <id> --reason <rebase_drift|legitimate_step_glue|legitimate_contract_test> --audit <path> [--format text|json]
+npx unchained lock --mark-verified --change <id> --audit <path> [--format text|json]
 npx unchained unlock [--format text|json]
 npx unchained guard-hook [--mode apply-lock]
 npx unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]
 npx unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]
+npx unchained tamper-revert --change <id> --digest-out <path> [--format text|json]
 npx unchained next [--change <id>] [--base <ref>] [--format text|json]
 ```
 

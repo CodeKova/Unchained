@@ -321,4 +321,81 @@ describe('apply-verify-archive-skills', () => {
       }
     }
   });
+
+  it('distributes ponytail-oracle-rubric.md via compileSkills with exact SHA-256 parity and keeps it excluded from spec-apply', () => {
+    const rubricRel = path.join('skills', 'spec-verify', 'references', 'ponytail-oracle-rubric.md');
+    const rubricSrcPath = path.join(REPO_ROOT, rubricRel);
+    expect(fs.existsSync(rubricSrcPath)).toBe(true);
+    const rubricContent = fs.readFileSync(rubricSrcPath, 'utf8');
+
+    expect(rubricContent).toContain('Correct > Safe > Load > Tested > Fast > Lean');
+    expect(rubricContent).toContain('No case, no finding');
+    expect(rubricContent).toContain('What this is');
+    expect(rubricContent).toContain('Problem');
+    expect(rubricContent).toContain('Fix mínimo');
+    expect(rubricContent).toContain('If we skip it');
+    expect(rubricContent).toContain('Must fix');
+    expect(rubricContent).toContain('Should fix');
+    expect(rubricContent).toContain('Nice to have');
+    expect(rubricContent).toContain('Verdict: Ship.');
+    expect(rubricContent).toContain('Verdict: fix N first.');
+    expect(rubricContent).toContain('Not checked:');
+    expect(rubricContent).toMatch(/zero.*laya|laya.*zero/i);
+
+    const tmpRoot = createTempFixtureFromRepo();
+    const tmpRubricSrc = path.join(tmpRoot, rubricRel);
+    fs.mkdirSync(path.dirname(tmpRubricSrc), { recursive: true });
+    fs.copyFileSync(rubricSrcPath, tmpRubricSrc);
+
+    compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
+
+    const compiledRubricPath = path.join(
+      tmpRoot,
+      '.agents',
+      'skills',
+      'spec-verify',
+      'references',
+      'ponytail-oracle-rubric.md',
+    );
+    expect(fs.existsSync(compiledRubricPath)).toBe(true);
+    const compiledRubricContent = fs.readFileSync(compiledRubricPath, 'utf8');
+    expect(computeSha256(compiledRubricContent)).toBe(computeSha256(rubricContent));
+
+    const specApplySrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'skills', 'spec-apply', 'SKILL.md'),
+      'utf8',
+    );
+    const specApplyCompiled = fs.readFileSync(
+      path.join(REPO_ROOT, '.agents', 'skills', 'spec-apply', 'SKILL.md'),
+      'utf8',
+    );
+    expect(specApplySrc).not.toContain('ponytail-oracle-rubric');
+    expect(specApplyCompiled).not.toContain('ponytail-oracle-rubric');
+
+    const specVerifySrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'skills', 'spec-verify', 'SKILL.md'),
+      'utf8',
+    );
+    expect(specVerifySrc).toContain('ponytail-oracle-rubric.md');
+    expect(specVerifySrc).toContain('lock --reconcile');
+    expect(specVerifySrc).toContain('lock --mark-verified');
+    expect(specVerifySrc).toContain('tamper-revert');
+    expect(specVerifySrc).toContain('.unchained/human-approvals/<change-id>.json');
+    expect(specVerifySrc).toContain('verify-audit.json');
+    expect(specVerifySrc).toMatch(/laya has zero deterministic authority/i);
+
+    const triageProtocol = fs.readFileSync(
+      path.join(REPO_ROOT, '.agents', 'rules', 'tamper-triage-protocol.md'),
+      'utf8',
+    );
+    expect(triageProtocol).toContain('ponytail-oracle-rubric.md');
+    expect(triageProtocol).toContain('lock --reconcile');
+    expect(triageProtocol).toContain('lock --mark-verified');
+    expect(triageProtocol).toContain('tamper-revert');
+    expect(triageProtocol).toContain('.unchained/human-approvals/<change-id>.json');
+    expect(triageProtocol).toContain('verify-audit.json');
+    expect(triageProtocol).toContain('LOCK_ALREADY_ACTIVE');
+    expect(triageProtocol).toContain('POST_RECONCILE_UNVERIFIED');
+    expect(triageProtocol).toMatch(/cero autoridad determinista de laya/i);
+  });
 });

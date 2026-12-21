@@ -196,6 +196,11 @@ const BUNDLED_SKILL_METADATA: Readonly<Record<string, BundledSkillMetadata>> = {
     tags: ['laya', 'sidecar', 'calibration'],
     keywords: ['laya', 'sidecar', 'setup', 'calibrate', 'heads', 'doctor'],
   },
+  'spec-autopilot': {
+    disable_model_invocation: true,
+    tags: ['autopilot', 'swarm', 'orchestration'],
+    keywords: ['autopilot', 'swarm', 'waves', 'lane', 'gatekeeper'],
+  },
 };
 
 const AGENT_SPEC_INIT_REL_PATH: Readonly<Record<AgentId, string>> = {
@@ -817,10 +822,30 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
     }
   };
 
-  // Unpack operational skills into .unchained/skills/<name>/SKILL.md
+  // Unpack operational skills into .unchained/skills/<name>/SKILL.md (and references/*.md)
   for (const skill of discoveredSkills.operationalSkills) {
     const targetPath = path.join(root, '.unchained', 'skills', skill.name, 'SKILL.md');
     writeSkillFile(skill.name, skill.sourcePath, targetPath);
+
+    const sourceRefsDir = path.join(path.dirname(skill.sourcePath), 'references');
+    if (fs.existsSync(sourceRefsDir) && fs.statSync(sourceRefsDir).isDirectory()) {
+      const refEntries = fs
+        .readdirSync(sourceRefsDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      for (const refEntry of refEntries) {
+        const refSourcePath = path.join(sourceRefsDir, refEntry.name);
+        const refTargetPath = path.join(
+          root,
+          '.unchained',
+          'skills',
+          skill.name,
+          'references',
+          refEntry.name,
+        );
+        writeSkillFile(skill.name, refSourcePath, refTargetPath);
+      }
+    }
   }
 
   // Install spec-init directly into each selected agent's skills directory (deduplicated)

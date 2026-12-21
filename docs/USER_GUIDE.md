@@ -145,7 +145,7 @@ Run `npx unchained init` (or `npx @codekova/unchained init` without installing) 
 ├── skills/                     # Base operational/migration skills unpacked by unchained init
 └── .apply-lock.json            # Ephemeral SHA-256 oracle lock (gitignored, created by unchained lock)
 
-skills/                         # Bundled source Markdown definitions for the 13 workflow skills (12 SDD/migration + spec-laya)
+skills/                         # Bundled source Markdown definitions for the 14 workflow skills (12 SDD/migration + spec-laya + spec-autopilot)
 .agents/
 ├── rules/                      # Progressive-disclosure rules (<80 lines each, e.g. gherkin-semantics.md)
 ├── skills/                     # Compiled skills generated idempotently by unchained sync
@@ -187,7 +187,7 @@ Organized into three concise sections:
 During `/spec-verify`, the auditor evaluates changes against `project-guidelines.md` as an **advisory judge**, outputting `PASS` or `WARN` with a `Confidence` (`high` / `medium` / `low`). Soft guidelines **never** block CI. If a soft finding recurs across multiple PRs and can be checked mechanically, promote it into `.unchained/invariants.yaml`.
 
 ### Skill Compilation & Static Hooks (`unchained sync`)
-All 13 workflow skills (**12** SDD/migration cycle skills—`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory—plus `/spec-laya` for optional Laya calibration) are authored in `skills/<name>/SKILL.md`, registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json`:
+All 14 workflow skills (**12** SDD/migration cycle skills—`11` operational skills in `.unchained/skills/` plus `spec-init` installed directly into each selected agent's skill directory—plus `/spec-laya` for optional Laya calibration and `/spec-autopilot` for swarm orchestration) are authored in `skills/<name>/SKILL.md` (with optional `references/*.md` copied alongside `SKILL.md` via `assertPathInside`), registered in `.unchained/skills-registry.yaml`, and compiled to `.agents/skills/<name>/SKILL.md` with SHA-256 pinning in `.agents/skills-lock.json` (`lockfileVersion: 2`):
 ```bash
 # Dry-run verification (CI / audit)
 npx unchained sync --dry-run --format json
@@ -195,7 +195,7 @@ npx unchained sync --dry-run --format json
 # Compile skills, regenerate static hooks, and update skills-lock.json
 npx unchained sync --update-lock
 ```
-Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
+Skills with side effects (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`, `spec-autopilot`) set `disable_model_invocation: true` so agents cannot trigger them autonomously without explicit user intent. Compiled frontmatter never contains executable `hooks:` keys.
 
 Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resolution per phase via `inject_in` (any of the 8 workflow phases or `"*"`) and `max_skills_per_phase` (default `5`), queried deterministically with `unchained resolve-skills --phase <phase>`. Use `/spec-wire` to manage declarative per-phase wiring overrides in `.unchained/wires/<phase>.yaml` (consumed by `spec-explore`, `spec-propose`, `spec-apply`, and `spec-verify`).
 
@@ -555,3 +555,32 @@ Consumers of `@codekova/unchained` can run `unchained laya calibrate` directly f
 
 - Invokes `unchained laya status --format json` → `setup` → `start --daemon` → `doctor --format json` (degrades cleanly if Python `3.10–3.13` or GPU is absent).
 - Validates the corpus (`unchained lint specs-workspace/specs --corpus`), synthesizes `--review-dataset` when needed, dry-runs `unchained laya calibrate --review-dataset <path> --dry-run --format json`, executes calibration/fine-tuning, and promotes `ACCEPT` heads followed by daemon restart (`stop` + `start --daemon`).
+
+---
+
+## 2.13 Autonomous Swarm Orchestration (`/spec-autopilot`)
+
+`/spec-autopilot <change-id>` is the 14th bundled workflow skill (`skills/spec-autopilot/SKILL.md`, `disable-model-invocation: true`). It orchestrates the full single-change Unchained lifecycle using a swarm coordinator (`coordinator`) on a shared working copy (`workspace` inherit), without modifying `src/cli/`.
+
+### Single Source of Truth (`swarm-protocol.md`)
+All operational rules live in a single canonical reference—`skills/spec-autopilot/references/swarm-protocol.md`—copied alongside `SKILL.md` into `.agents/skills/spec-autopilot/references/` by `unchained sync --update-lock` (preserving `lockfileVersion: 2`). `SKILL.md` links to it without duplicating protocol rules:
+- **Sequential phase flow (`P -> L -> A -> G -> X`):** `proposer` (`spec-explore` → `spec-interview` → `spec-propose` with `## Parallel Execution Plan`) → coordinator `lock` + `impact` → parallel lane waves (`applier-<lane>` + `ceil(n/2)` `lverif-<k>`, single-writer `tasks.md`) → fresh gatekeeper per round (`gate-<k>`) → closure + `archive --dry-run`.
+- **Mandatory quiesce:** `swarm{action:"status"}` must confirm every `applier-*` is `waiting` before any `unlock` or re-`lock`.
+- **Bounded Escape Valve:** at most `1` automatic Gherkin precondition fix (`Background`/`Given`) per spec via `featfix-1` before stopping fail-closed.
+- **4-case Tamper Triage:** distinguishes `TAMPER_CONFIRMED`, pure `LEGITIMATE_TEST_EXTENSION`, mixed with a product-code bug, and mixed with a bug in a newly added helper/step under `test/steps/**/*.ts`.
+- **Companion references:** `subagent-prompts.md` (role contracts) and `failure-modes-and-gates.md` (known traps and PowerShell commands).
+
+### Invocation Flags
+| Flag | Default | Purpose |
+| :--- | :--- | :--- |
+| `--max-retries <N>` | `3` | Maximum `gate <-> applier` rounds and `applier <-> lverif` cycles per lane. |
+| `--max-parallel <N>` | `4` | Maximum `applier-<lane>` workers running concurrently inside one wave. |
+| `--fully-autonomous` | `false` | Auto-answers `spec-interview` questions with Option A instead of pausing on `NEEDS_USER_ANSWERS`. |
+| `--auto-archive` | `false` | Runs a final `archiver` worker after gatekeeper approval to archive the change. |
+
+### `--auto-archive` Guard & `SOURCE_OF_TRUTH_NOTES`
+- When `--auto-archive` is requested, execution is **blocked before archiving** if any pending amendment appears in `SOURCE_OF_TRUTH_NOTES`. The coordinator stops and requests explicit human confirmation before touching `SOURCE_OF_TRUTH.md` or archiving.
+- By default (`--auto-archive` disabled), closure outputs an executive summary and a copyable `/spec-archive <change-id>` handoff.
+
+### Sequential Degradation (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`)
+If the `swarm` tool is unavailable or `swarm add` fails, the orchestrator executes the exact same `P -> L -> A -> G -> X` phases sequentially (one lane at a time in wave order, fresh gatekeeper per round) via `define_subagent` / `invoke_subagent`, preserving all contracts in `subagent-prompts.md`, and explicitly reports `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.

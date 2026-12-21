@@ -145,7 +145,7 @@ Ejecuta `npx unchained init` (o `npx @codekova/unchained init` sin instalación 
 ├── skills/                     # Skills base operativas/migración desempaquetadas por unchained init
 └── .apply-lock.json            # Lock efímero SHA-256 de oráculo (en .gitignore, creado por unchained lock)
 
-skills/                         # Definiciones Markdown fuente de las 13 skills de flujo (12 de ciclo SDD/migración + spec-laya)
+skills/                         # Definiciones Markdown fuente de las 14 skills de flujo (12 de ciclo SDD/migración + spec-laya + spec-autopilot)
 .agents/
 ├── rules/                      # Reglas de divulgación progresiva (<80 líneas c/u, ej. gherkin-semantics.md)
 ├── skills/                     # Skills compiladas idempotentemente por unchained sync
@@ -187,7 +187,7 @@ Organizado en tres secciones concisas:
 Durante `/spec-verify`, el auditor evalúa los cambios contra `project-guidelines.md` como **juez consultivo**, emitiendo `PASS` o `WARN` con `Confidence` (`high` / `medium` / `low`). Las guías blandas **nunca** bloquean CI. Si un hallazgo blando se repite en múltiples PRs y puede verificarse mecánicamente, promuévelo a `.unchained/invariants.yaml`.
 
 ### Compilación de Skills y Hooks Estáticos (`unchained sync`)
-Las 13 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya) se redactan en `skills/<name>/SKILL.md`, se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json`:
+Las 14 *skills* de flujo (**12** *skills* de ciclo SDD/migración —`11` *skills* operativas en `.unchained/skills/` más `spec-init` instalada directamente en el directorio de *skills* de cada agente seleccionado— más `/spec-laya` para calibración opcional de Laya y `/spec-autopilot` para orquestación en swarm) se redactan en `skills/<name>/SKILL.md` (con `references/*.md` opcionales copiados junto a `SKILL.md` vía `assertPathInside`), se registran en `.unchained/skills-registry.yaml` y se compilan a `.agents/skills/<name>/SKILL.md` con fijación SHA-256 en `.agents/skills-lock.json` (`lockfileVersion: 2`):
 ```bash
 # Verificación en seco (CI / auditoría)
 npx unchained sync --dry-run --format json
@@ -195,7 +195,7 @@ npx unchained sync --dry-run --format json
 # Compilar skills, regenerar hooks estáticos y actualizar skills-lock.json
 npx unchained sync --update-lock
 ```
-Las *skills* con efectos secundarios (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`) fijan `disable_model_invocation: true` para que los agentes no puedan dispararlas autónomamente sin intención explícita del usuario. El *frontmatter* compilado nunca contiene claves ejecutables `hooks:`.
+Las *skills* con efectos secundarios (`spec-init`, `spec-roadmap`, `spec-propose`, `spec-hotfix`, `spec-reconcile`, `spec-apply`, `spec-verify`, `spec-archive`, `spec-migrate`, `spec-wire`, `spec-autopilot`) fijan `disable_model_invocation: true` para que los agentes no puedan dispararlas autónomamente sin intención explícita del usuario. El *frontmatter* compilado nunca contiene claves ejecutables `hooks:`.
 
 Las *skills* de dominio en `.unchained/skills-registry.yaml` pueden optar a resolución contextual por fase mediante `inject_in` (cualquiera de las 8 fases de flujo o `"*"`) y `max_skills_per_phase` (por defecto `5`), consultadas determinísticamente con `unchained resolve-skills --phase <phase>`. Usa `/spec-wire` para gestionar sobrescrituras declarativas de cableado por fase en `.unchained/wires/<phase>.yaml` (consumidas por `spec-explore`, `spec-propose`, `spec-apply` y `spec-verify`).
 
@@ -555,3 +555,32 @@ Los consumidores de `@codekova/unchained` pueden ejecutar `unchained laya calibr
 
 - Invoca `unchained laya status --format json` → `setup` → `start --daemon` → `doctor --format json` (degrada limpiamente si falta Python `3.10–3.13` o GPU).
 - Valida el corpus (`unchained lint specs-workspace/specs --corpus`), sintetiza `--review-dataset` cuando hace falta, valida en seco `unchained laya calibrate --review-dataset <path> --dry-run --format json`, ejecuta calibración/fine-tuning y promueve cabezales `ACCEPT` reiniciando el daemon (`stop` + `start --daemon`).
+
+---
+
+## 2.13 Orquestación Autónoma en Swarm (`/spec-autopilot`)
+
+`/spec-autopilot <change-id>` es la 14.ª *skill* empaquetada de flujo (`skills/spec-autopilot/SKILL.md`, `disable-model-invocation: true`). Orquesta el ciclo completo de un cambio en Unchained mediante un coordinador de swarm (`coordinator`) sobre una copia de trabajo compartida (`workspace` inherit), sin modificar `src/cli/`.
+
+### Fuente Única de Protocolo (`swarm-protocol.md`)
+Todas las reglas operativas residen en una única referencia canónica —`skills/spec-autopilot/references/swarm-protocol.md`—, copiada junto a `SKILL.md` en `.agents/skills/spec-autopilot/references/` por `unchained sync --update-lock` (preservando `lockfileVersion: 2`). `SKILL.md` la enlaza sin duplicar reglas de protocolo:
+- **Flujo secuencial de fases (`P -> L -> A -> G -> X`):** `proposer` (`spec-explore` → `spec-interview` → `spec-propose` con `## Parallel Execution Plan`) → `lock` + `impact` del coordinador → waves paralelas de lanes (`applier-<lane>` + `ceil(n/2)` `lverif-<k>`, `tasks.md` single-writer) → gatekeeper nuevo por ronda (`gate-<k>`) → cierre + `archive --dry-run`.
+- **Quiesce obligatorio:** `swarm{action:"status"}` debe confirmar que todos los `applier-*` están en `waiting` antes de cualquier `unlock` o re-`lock`.
+- **Escape Valve acotada:** máximo `1` auto-corrección de precondición Gherkin (`Background`/`Given`) por spec vía `featfix-1` antes de detenerse *fail-closed*.
+- **Tamper Triage de 4 casos:** distingue `TAMPER_CONFIRMED`, `LEGITIMATE_TEST_EXTENSION` puro, mixto con fallo en código de producto y mixto con defecto en un helper/step recién agregado dentro de `test/steps/**/*.ts`.
+- **Referencias compañeras:** `subagent-prompts.md` (contratos de rol) y `failure-modes-and-gates.md` (trampas conocidas y comandos PowerShell).
+
+### Flags de Invocación
+| Flag | Default | Propósito |
+| :--- | :--- | :--- |
+| `--max-retries <N>` | `3` | Cantidad máxima de rondas `gate <-> applier` y ciclos `applier <-> lverif` por lane. |
+| `--max-parallel <N>` | `4` | Cantidad máxima de workers `applier-<lane>` ejecutándose en paralelo dentro de una wave. |
+| `--fully-autonomous` | `false` | Auto-responde preguntas de `spec-interview` con Opción A sin pausar ante `NEEDS_USER_ANSWERS`. |
+| `--auto-archive` | `false` | Ejecuta un worker final `archiver` tras la aprobación del gatekeeper para archivar el cambio. |
+
+### Bloqueo de `--auto-archive` ante `SOURCE_OF_TRUTH_NOTES`
+- Cuando se solicita `--auto-archive`, la ejecución se **bloquea antes de archivar** si existen enmiendas pendientes en `SOURCE_OF_TRUTH_NOTES`. El coordinador se detiene y solicita confirmación humana explícita antes de tocar `SOURCE_OF_TRUTH.md` o archivar.
+- Por defecto (`--auto-archive` desactivado), el cierre presenta un resumen ejecutivo y un handoff copiable para `/spec-archive <change-id>`.
+
+### Degradación Secuencial (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`)
+Si la herramienta `swarm` no está disponible o `swarm add` falla, el orquestador ejecuta exactamente las mismas fases `P -> L -> A -> G -> X` de forma secuencial (un lane a la vez en orden de wave, gatekeeper nuevo por ronda) mediante `define_subagent` / `invoke_subagent`, preservando todos los contratos de `subagent-prompts.md`, y reporta explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.

@@ -486,4 +486,132 @@ project:
     compileSkills({ workspaceRoot: root, updateLock: true });
     expect(fs.readFileSync(outPath, 'utf8')).toContain('User language: [es-AR]');
   });
+
+  it('copies references/*.md alongside SKILL.md, respects --dry-run, stays idempotent, and preserves lockfileVersion 2', () => {
+    const root = createTempWorkspace();
+    const skillDir = path.join(root, 'skills-src', 'spec-autopilot');
+    const refsDir = path.join(skillDir, 'references');
+    fs.mkdirSync(refsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      '---\nname: spec-autopilot\ndescription: Autopilot orchestrator\n---\n\n# Autopilot\nSee references.\n',
+      'utf8',
+    );
+    fs.writeFileSync(path.join(refsDir, 'protocol.md'), '# Protocol\nPhase P -> L -> A -> G -> X\n', 'utf8');
+    fs.writeFileSync(path.join(refsDir, 'notes.md'), '# Notes\nExtra guidance.\n', 'utf8');
+    fs.writeFileSync(path.join(refsDir, 'ignore.txt'), 'not markdown\n', 'utf8');
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'skills-registry.yaml'),
+      `schema_version: "2.0"
+skills:
+  - name: spec-autopilot
+    source: skills-src/spec-autopilot/SKILL.md
+    disable_model_invocation: true
+`,
+      'utf8',
+    );
+
+    // --dry-run must not write SKILL.md, references/, or lockfile
+    const dryRun = compileSkills({ workspaceRoot: root, updateLock: true, dryRun: true });
+    expect(dryRun.dryRun).toBe(true);
+    expect(dryRun.lockUpdated).toBe(false);
+    expect(dryRun.skills[0]?.written).toBe(false);
+    expect(dryRun.skills[0]?.unchanged).toBe(false);
+    expect(fs.existsSync(path.join(root, '.agents', 'skills', 'spec-autopilot'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.agents', 'skills-lock.json'))).toBe(false);
+
+    // Real sync copies .md references and skips non-.md files
+    const first = compileSkills({ workspaceRoot: root, updateLock: true });
+    expect(first.lockUpdated).toBe(true);
+    expect(first.skills[0]?.written).toBe(true);
+    const outRefsDir = path.join(root, '.agents', 'skills', 'spec-autopilot', 'references');
+    expect(fs.readFileSync(path.join(outRefsDir, 'protocol.md'), 'utf8')).toBe(
+      '# Protocol\nPhase P -> L -> A -> G -> X\n',
+    );
+    expect(fs.readFileSync(path.join(outRefsDir, 'notes.md'), 'utf8')).toBe(
+      '# Notes\nExtra guidance.\n',
+    );
+    expect(fs.existsSync(path.join(outRefsDir, 'ignore.txt'))).toBe(false);
+
+    const lock = JSON.parse(
+      fs.readFileSync(path.join(root, '.agents', 'skills-lock.json'), 'utf8'),
+    ) as { lockfileVersion: number; skills: Record<string, { sha256: string; source?: string }> };
+    expect(lock.lockfileVersion).toBe(2);
+    expect(lock.skills['spec-autopilot']?.source).toBe('skills-src/spec-autopilot/SKILL.md');
+
+    // Second run is idempotent and does not rewrite files
+    const second = compileSkills({ workspaceRoot: root, updateLock: false });
+    expect(second.lockUpdated).toBe(false);
+    expect(second.skills[0]?.written).toBe(false);
+    expect(second.skills[0]?.unchanged).toBe(true);
+
+    // Updating a reference file is detected and copied without breaking lockfileVersion 2
+    fs.writeFileSync(path.join(refsDir, 'notes.md'), '# Notes\nUpdated guidance.\n', 'utf8');
+    const dryRunAfterEdit = compileSkills({ workspaceRoot: root, updateLock: false, dryRun: true });
+    expect(dryRunAfterEdit.skills[0]?.written).toBe(false);
+    expect(dryRunAfterEdit.skills[0]?.unchanged).toBe(false);
+
+    const third = compileSkills({ workspaceRoot: root, updateLock: false });
+    expect(third.skills[0]?.written).toBe(true);
+    expect(fs.readFileSync(path.join(outRefsDir, 'notes.md'), 'utf8')).toBe(
+      '# Notes\nUpdated guidance.\n',
+    );
+  });
+
+  it('aborts fail-closed with PATH_TRAVERSAL when references/ escapes via symlink or junction', () => {
+    const root = createTempWorkspace();
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-outside-ref-'));
+    tempDirs.push(outsideDir);
+    const secretFile = path.join(outsideDir, 'secret.md');
+    fs.writeFileSync(secretFile, '# Secret\nMust not be copied.\n', 'utf8');
+
+    const skillDir = path.join(root, 'skills-src', 'evil-ref');
+    const refsDir = path.join(skillDir, 'references');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Evil Ref\n', 'utf8');
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'skills-registry.yaml'),
+      `skills:
+  - name: evil-ref
+    source: skills-src/evil-ref/SKILL.md
+`,
+      'utf8',
+    );
+
+    // Case 1: references/ itself is a symlink/junction pointing outside the workspace
+    fs.symlinkSync(outsideDir, refsDir, process.platform === 'win32' ? 'junction' : 'dir');
+
+    let caughtDir: unknown;
+    try {
+      compileSkills({ workspaceRoot: root, updateLock: true, dryRun: true });
+    } catch (err) {
+      caughtDir = err;
+    }
+    expect(caughtDir).toBeInstanceOf(SkillCompileError);
+    expect((caughtDir as SkillCompileError).code).toBe('PATH_TRAVERSAL');
+    expect(fs.existsSync(path.join(root, '.agents', 'skills', 'evil-ref'))).toBe(false);
+
+    // Case 2: a .md file inside references/ is a symlink pointing outside (when supported)
+    fs.rmSync(refsDir, { recursive: true, force: true });
+    fs.mkdirSync(refsDir, { recursive: true });
+    let fileSymlinkCreated = false;
+    try {
+      fs.symlinkSync(secretFile, path.join(refsDir, 'escape.md'), 'file');
+      fileSymlinkCreated = true;
+    } catch {
+      // Unprivileged Windows environments may disallow file symlinks without Developer Mode.
+    }
+
+    if (fileSymlinkCreated) {
+      let caughtFile: unknown;
+      try {
+        compileSkills({ workspaceRoot: root, updateLock: true, dryRun: true });
+      } catch (err) {
+        caughtFile = err;
+      }
+      expect(caughtFile).toBeInstanceOf(SkillCompileError);
+      expect((caughtFile as SkillCompileError).code).toBe('PATH_TRAVERSAL');
+      expect(fs.existsSync(path.join(root, '.agents', 'skills', 'evil-ref'))).toBe(false);
+    }
+  });
 });

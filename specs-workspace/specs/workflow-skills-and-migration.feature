@@ -148,6 +148,48 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then todas las skills declaran "Language Check (First Step)" con "AGENTS.md" menor a "150" líneas
       And "README.md" junto con "docs/USER_GUIDE.md" mantienen paridad en "docs/spanish/"
 
+    @sc-ap-01
+    Scenario: Fuente única swarm-protocol con flujo, quiesce y las cinco diferencias
+      Given la skill "spec-autopilot" empaquetada bajo "skills/spec-autopilot/"
+      When se audita el archivo "references/swarm-protocol.md"
+      Then documenta las fases "P -> L -> A -> G -> X" con quiesce obligatorio antes de modificar el bloqueo
+      And define la tabla única de cinco diferencias permitidas frente a "spec-autoroadmap"
+
+    @sc-ap-02
+    Scenario: Resiliencia con Escape Valve acotada y Tamper Triage de cuatro casos
+      Given el protocolo canónico en "skills/spec-autopilot/references/swarm-protocol.md"
+      When se inspeccionan las reglas de recuperación ante fallos
+      Then la Escape Valve permite máximo una autocorrección de precondiciones Gherkin con espejo en "delta.yaml"
+      And el Tamper Triage cubre los cuatro casos desde "TAMPER_CONFIRMED" hasta extensión mixta en "test/steps/"
+
+    @sc-ap-03
+    Scenario: Contrato de spec-autopilot con flags, bloqueo de auto-archive y degradación secuencial
+      Given la skill "spec-autopilot" compilada en ".agents/skills/spec-autopilot/SKILL.md"
+      When se audita su interfaz operativa junto con su sección de idioma
+      Then declara "Language Check (First Step)" junto con los cuatro flags de orquestación
+      And bloquea "--auto-archive" ante "SOURCE_OF_TRUTH_NOTES"
+      And documenta la degradación "EXECUTION_MODE: SEQUENTIAL_FALLBACK"
+
+    @sc-ap-04
+    Scenario: Sincronización de referencias junto a SKILL.md preservando lockfileVersion 2
+      Given una skill registrada cuya carpeta fuente incluye archivos Markdown en "references/"
+      When el desarrollador ejecuta "unchained sync --update-lock"
+      Then los archivos de "references/" se copian al directorio compilado preservando paridad SHA-256
+      And ".agents/skills-lock.json" conserva "lockfileVersion" igual a 2 sin romper el esquema
+
+    @sc-ap-05
+    Scenario: Rechazo cerrado ante ruta externa dentro de references durante sync
+      Given una skill de prueba cuyo directorio "references/" contiene una referencia que escapa del workspace
+      When el desarrollador ejecuta "unchained sync --dry-run"
+      Then el compilador aborta con "PATH_TRAVERSAL" sin escribir archivos
+
+    @sc-ap-06
+    Scenario: Empaquetado de catorce skills base con registro en init y paridad documental
+      Given catorce skills empaquetadas en "skills/" incluyendo "spec-autopilot" en "src/core/init.ts"
+      When se valida el contrato de skills junto con la documentación de usuario
+      Then la prueba "@sc-wf-14" confirma exactamente catorce directorios bajo "skills/"
+      And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

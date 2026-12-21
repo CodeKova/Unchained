@@ -14,7 +14,7 @@
 
 ## Active Increment
 
-- `roadmap-sot-and-interview-rework` (Orden 1 | Depende de: Ninguna | SoT: [roadmap-sot.md#L57-L98](roadmap-sot.md#L57-L98) `L57-L98`) — Rework de `/spec-roadmap` con artefacto hermano obligatorio `roadmap-sot.md`, índice `[L<inicio>-L<fin>]` respaldado por anclas y validador/reindexador determinista aditivo en `src/core/roadmap.ts`, 10 preguntas iniciales en 2 rondas fijas de 5 (`spec-interview`) y lectura acotada por rango en `/spec-explore`. Rama: `feat/roadmap-sot-and-interview-rework`.
+- *(Ninguno — 0 cambios activos)*
 
 ## Next Increment
 
@@ -80,3 +80,4 @@
 - [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
 - [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
 - [x] pedagogical-docs-rewrite (archived 2026-12-16)
+- [x] roadmap-sot-and-interview-rework (archived 2026-12-21)

@@ -204,13 +204,16 @@ Domain skills in `.unchained/skills-registry.yaml` can opt into contextual resol
 ## 2.3 Discovery & Horizon Planning (`now` / `next` / `future`)
 
 To prevent waterfall over-specification while keeping decisions traceable:
-- **`/spec-explore`:** Strictly read-only analysis companion. Investigates existing code, living specs, and trade-offs without modifying files.
-- **`/spec-interview` (Structured Grilling):** When high-impact ambiguities exist, runs a single compact table of **at most 5 A/B/C multiple-choice questions**. Separates scope into:
+- **`/spec-explore`:** Strictly read-only analysis companion. Investigates existing code, living specs, and trade-offs without modifying files. When inspecting a roadmap increment, it reads **only the bounded `[L<start>-L<end>]` slice** of `specs-workspace/roadmap-sot.md` referenced by `roadmap.md` instead of loading the entire SoT.
+- **`/spec-interview` (Structured Grilling):** When high-impact ambiguities exist, runs **up to 2 rounds of at most 5 A/B/C multiple-choice questions** (single compact table per round; Round 1 resolves architecture, scope, and horizons, Round 2 closes residual trade-offs or stop early when none remain). Separates scope into:
   - **`now`:** Committed for the current change.
   - **`next`:** Planned soon; keep lightweight.
   - **`future`:** Possibilities only — never over-specify.
   - Deferrable unknowns are logged in **`Open Questions`** with an explicit `owner` and `trigger`.
-- **`/spec-roadmap`:** Maintains `specs-workspace/roadmap.md` across `now`, `next`, and `future` horizons.
+- **`/spec-roadmap`:** Maintains `specs-workspace/roadmap.md` (index across `now`, `next`, and `future` horizons) paired **1:1 with the sibling source-of-truth artifact `specs-workspace/roadmap-sot.md`**.
+  - Each increment and shared architecture section in `roadmap-sot.md` is wrapped in HTML anchors (`<!-- sot:increment id="<id>" -->` ... `<!-- /sot:increment -->` and `<!-- sot:section id="<id>" -->` ... `<!-- /sot:section -->`).
+  - `roadmap.md` links each entry via a line-range reference (`SoT: [roadmap-sot.md#L<start>-L<end>](roadmap-sot.md#L<start>-L<end>)`).
+  - Validate or refresh line ranges deterministically with `unchained roadmap-index --check` or `unchained roadmap-index --reindex` (findings: `ANCHOR_MISSING`, `ANCHOR_DUPLICATE`, `ANCHOR_UNCLOSED`, `RANGE_STALE`).
 
 ---
 
@@ -435,9 +438,10 @@ npx unchained next [--change <id>] [--base <ref>] [--triage] [--laya-head <name>
 npx unchained laya calibrate [--mode calibrate|finetune] [--finetune] [--dry-run] [--review-dataset <path>] [--datasets-dir <dir>] [--output-dir <dir>] [--timeout-s <n>] [--max-epochs <n>] [--endpoint <url>] [--format json|text]
 pnpm laya:calibrate [--mode calibrate|finetune] [--finetune] [--dry-run] [--review-dataset <path>] [--timeout-s <n>] [--max-epochs <n>] [--output-dir <dir>] [--format json|text]
 
-# 0-token Gherkin linting & step catalog
+# 0-token Gherkin linting, step catalog & roadmap index
 npx unchained lint [path] [--corpus] [--format json]
 npx unchained steps [path] [--unused] [--format json]
+npx unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json] # Validates/reindexes roadmap.md <-> roadmap-sot.md sot:increment/sot:section line ranges (exit 0=in sync, 1=ANCHOR_MISSING|ANCHOR_DUPLICATE|ANCHOR_UNCLOSED|RANGE_STALE, 2=bad flags/unreadable files; JSON: { ok, mode, changed, findings, errorMessage? })
 
 # Surgical archiving & Lane 0 drift detection
 npx unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]

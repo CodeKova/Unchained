@@ -161,8 +161,20 @@ export type {
   GitMergeTreeCheckOptions,
   GitMergeTreeCheckResult,
 } from './git-merge-check.js';
-export { formatArchiveDate, syncRoadmapContent, syncRoadmapFile } from './roadmap.js';
-export type { RoadmapSyncResult } from './roadmap.js';
+export {
+  formatArchiveDate,
+  parseSotAnchors,
+  reindexRoadmapContent,
+  syncRoadmapContent,
+  syncRoadmapFile,
+  validateRoadmapIndex,
+} from './roadmap.js';
+export type {
+  RoadmapIndexFinding,
+  RoadmapIndexFindingCode,
+  RoadmapSyncResult,
+  SotAnchor,
+} from './roadmap.js';
 export { archiveChange } from './archive.js';
 export type {
   ArchiveChangeOptions,

@@ -1,63 +1,62 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-> **Estado:** `@codekova/unchained@1.0.0` publicado en npm (`https://www.npmjs.com/package/@codekova/unchained/v/1.0.0`); `1.0.1`, los 7 incrementos de integración opt-in de Laya (hasta `laya-fitted-heads-distribution`), `unchained-doctor` y `release-1-1-and-tag-publish` archivados e integrados en `main` con Laya habilitado en `.unchained/project-profile.yaml`; 0 cambios activos, `1.1.0` lista para publicar vía tag `v1.1.0` tras registrar Trusted Publisher en npmjs.com.
+> **Estado:** `@codekova/unchained@1.2.0` en `main` con `0` cambios activos; el ciclo previo (`roadmap-sot`, `parallel-tasks`, `spec-autopilot`, `spec-autoroadmap`, `ape-prompt-engineering-integration`) quedó 100% archivado en `## Completed`. Nueva iniciativa activa: **Arquitectura Lean de Swarms y Auto-Destrabe Gobernado en `verify`** (2 incrementos en `now`, 2 en `next`, 7 rondas de entrevista cerradas).
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`roadmap-sot.md`](roadmap-sot.md) (arquitectura compartida `D1–D3` y `SEQUENTIAL_FALLBACK` en [`roadmap-sot.md#L24-L53`](roadmap-sot.md#L24-L53) `L24-L53`; separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`roadmap-sot.md`](roadmap-sot.md) (arquitectura compartida `D1–D3`, taxonomía de 5 clases, Blackboard 4A y `SEQUENTIAL_FALLBACK` en [`roadmap-sot.md#L64-L135`](roadmap-sot.md#L64-L135) `L64-L135`; separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
 > 2. **Degradación limpia:** si `laya` no está configurado, Python no está instalado o `laya-serve` no responde, `unchained` continúa con su flujo estándar sin errores bloqueantes.
 > 3. **Preservación de `INV-ARCH-01`:** `src/core/` permanece determinista y sin red ni dependencias de `src/cli/` o `src/integrations/laya/`.
-> 4. **Cero impacto en Bucle 1 y Anti-Tamper:** ningún resultado probabilístico puede aprobar/bloquear compuertas deterministas (`tamper-check`, `check-invariants`, `lint --corpus`, `archive`, `guard-hook`), ejecutar `unchained unlock` ni sobrescribir reglas objetivas de triaje.
+> 4. **Cero impacto en Bucle 1 y Anti-Tamper:** ningún resultado probabilístico puede aprobar/bloquear compuertas deterministas (`tamper-check`, `check-invariants`, `lint --corpus`, `archive`, `guard-hook`), ejecutar `unchained unlock`, autorizar `lock --reconcile`, reemplazar `ponytail-review`, alterar `classification` ni desbloquear `budget-check`.
 > 5. **Instalador 100% offline (`unchained init`):** nunca descarga paquetes de PyPI ni pesos de Hugging Face durante `init`; la provisión se realiza solo mediante scripts/subcomandos explícitos (`sh`/`ps`).
 > 6. **Abstención y calibración obligatoria:** umbral `min_confidence` explícito, emisión de `ABSTAIN` debajo del umbral y uso de *fitted heads* calibrados.
 
 ## Active Increment
+<!-- Horizon: now -->
 
-
+- `tamper-base-diff-and-lock-v2` (Orden 1/4 | Dependencias: ninguna | SoT: [roadmap-sot.md#L139-L183](roadmap-sot.md#L139-L183) `L139-L183`) — evolucionar `.unchained/.apply-lock.json` a v2 Zod `.strict()` (`base_commit`, `risk_tier`, contadores, `seen_fingerprints`, `post_reconcile_verified`, auto-migración v1→v2 con `HEAD` solo si Git válido + `migrated_from_v1: true` + `degradation notice`), fijar Clase 0 inmutable + `inviolable_paths` aditivo y hacer que `tamper-check --require-lock --strict` aplique `--base <base_commit>` automáticamente con clasificación determinista y `fingerprint` `BLAKE2b-64` aditivo.
+- `verify-governed-unblock-and-audit-trail` (Orden 2/4 | Dependencias: `tamper-base-diff-and-lock-v2` | SoT: [roadmap-sot.md#L187-L235](roadmap-sot.md#L187-L235) `L187-L235`) — incorporar `unchained lock --reconcile` (con gate `post_reconcile_verified` previo a `unlock`), `unchained tamper-revert` (restauración exacta Clase 1/Clase 3 rechazada bajo quiesce), rúbrica `ponytail-review` en `skills/spec-verify/references/ponytail-oracle-rubric.md` (nunca en `spec-apply`), `.agents/rules/tamper-triage-protocol.md` actualizado y `verify-audit.json` validado/archivado en `src/core/archive.ts` con bloque `## Verify & Lock Audit` para PR.
 
 ## Next Increment
+<!-- Horizon: next -->
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L64-L135`), minimizando consumo de contexto.
 
+- `swarm-typed-blackboard-and-failure-digest` (Orden 3/4 | Dependencias: `tamper-base-diff-and-lock-v2`, `verify-governed-unblock-and-audit-trail` | SoT: [roadmap-sot.md#L239-L277](roadmap-sot.md#L239-L277) `L239-L277`) — reemplazar los reportes Markdown libres de `.unchained/.swarm-tmp/<change-id>/` por `src/core/swarm-protocol.ts` (`SwarmHandoffPacketSchema`, `FailureDigestSchema`, `RoleMicroBriefSchema` Zod `.strict()`), CLI `unchained swarm <brief|packet|digest>` (compresión 0-tokens agnóstica al stack, redacción de secretos, `<=25` líneas × `<=160` chars), unificación `D3` en `swarm-protocol.md` y eventos de board de 1–3 líneas.
+- `autoroadmap-multilayer-circuit-breaker` (Orden 4/4 | Dependencias: `verify-governed-unblock-and-audit-trail`, `swarm-typed-blackboard-and-failure-digest` | SoT: [roadmap-sot.md#L281-L326](roadmap-sot.md#L281-L326) `L281-L326`) — implementar `src/core/swarm-circuit-breaker.ts` (`state.json`, estimador local `ceil(utf8Bytes / 4)`, lock v2 como fuente autoritativa `max(state, lock)` + unión de `seen_fingerprints`), CLI `unchained swarm budget-check` / `budget-reset`, paridad `EXECUTION_MODE: SEQUENTIAL_FALLBACK` y escalamiento *fail-closed* con `verify-audit.json` y `handoffs/escalation.json`.
 
 ### Open Questions
 
-> Decisiones `1A–5A` cerradas en `/spec-interview` (workflow `publish.yml` sin Environment obligatorio, solo npm publish manteniendo `contents: read`, `CHANGELOG.md` en `package.json#files` y validado en `ci.yml`/`publish.yml`, `--ignore-scripts` en CI manteniendo `prepublishOnly`, y validador *fail-closed* con `--tag next` para pre-releases).
-> Decisiones `1A–5A` cerradas en entrevista de roadmap (pilotos/rework en `Next Increment`, 10 preguntas en 2 rondas fijas de 5 `A/B/C`, anclas estables + reindexación determinista en `src/core/roadmap.ts`, artefacto hermano `specs-workspace/roadmap-sot.md` y enfoque híbrido mínimo `skills/` + validadores puros en `src/core/`).
+> **Notas históricas cerradas:** Las `Open Questions` previas #2–#5 (indexador `roadmap-index`, validador `check-plan`, empaquetado de `spec-autopilot` y política de `git push` en `spec-autoroadmap`) quedaron resueltas y archivadas en `## Completed`. La iniciativa actual cerró **7 rondas** de entrevista: Fase 1 (`1A–5A`), Ronda 2 (`1A 2A 3C 4A 5A`) y 5 rondas adicionales (todas `1A 2A 3A 4A 5A`).
 
 1. **Registro de Trusted Publisher en npmjs.com:**
    - `owner`: Maintainer
-   - `trigger`: Antes de hacer `git push` del primer tag `v1.1.0` tras archivar `release-1-1-and-tag-publish`.
+   - `trigger`: Antes de hacer `git push` del primer tag de release con Trusted Publisher tras `release-1-1-and-tag-publish`.
    - Evidencia esperada: `.github/workflows/publish.yml` configurado como Trusted Publisher para `@codekova/unchained` en npmjs.com.
-2. **Contrato CLI aditivo y formato exacto de anclas del indexador de `roadmap-sot.md`:**
+2. **Mecanismo de confirmación humana asíncrona para Tier 3–4 en `test/fixtures/**`:**
    - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore roadmap-sot-and-interview-rework`, antes de `/spec-propose`.
-   - Evidencia esperada: especificación del subcomando/flag 0-token compatible con SemVer `1.x`, contrato JSON/códigos de salida (`0`/`1`/`2`) y comportamiento *fail-closed* ante anclas faltantes, duplicadas o rangos desfasados en `src/core/roadmap.ts`.
-   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** subcomando aditivo `unchained roadmap-index [--check|--reindex] [--roadmap <ruta>] [--sot <ruta>] [--format json]`; `--check` por defecto; exit `0` (sincronizado), `1` (hallazgos *fail-closed*: ancla faltante, duplicada o sin cierre, o rango desfasado; `--reindex` no escribe nada), `2` (uso o E/S inválidos). Anclas: `<!-- sot:increment id="<change-id>" -->` ... `<!-- /sot:increment -->` y `<!-- sot:section id="shared-architecture" -->` ... `<!-- /sot:section -->`; rango = línea 1-based de apertura a línea de cierre inclusive, indexado como `SoT: [roadmap-sot.md#L<ini>-L<fin>](roadmap-sot.md#L<ini>-L<fin>)`.
-3. **Interfaz CLI y gramática determinista del validador de `## Parallel Execution Plan`:**
+   - `trigger`: Durante `/spec-explore verify-governed-unblock-and-audit-trail`, antes de `/spec-propose`.
+   - Evidencia esperada: decisión entre flag CLI (`--human-approved-by <user>`) o archivo de firma temporal en rama/PR para habilitar reconciliaciones Tier 3–4 en `test/fixtures/**` dentro de ejecuciones desatendidas.
+3. **Umbrales iniciales de techo de tokens y turnos por `Risk Tier` en `autoroadmap`:**
    - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore parallel-tasks-and-lane-mode`, antes de `/spec-propose`.
-   - Evidencia esperada: esquema estricto de la tabla (`Wave | Lane | Tasks | Exclusive files | Depends on`), normalización de rutas Windows/POSIX, validación DAG y superficie CLI aditiva sin romper `INV-ARCH-01`.
-   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** subcomando aditivo `unchained check-plan [tasks-path] [--max-parallel <n>] [--format json]` (`--max-parallel` default `4`); exit `0` (válido), `1` (hallazgos *fail-closed*: `PLAN_MISSING`, `PLAN_TABLE_INVALID`, `PARALLELISM_MISSING`, `LANE_LIMIT_EXCEEDED`, `FILE_OVERLAP`, `TASK_MISSING_FIELD`, `DEPENDENCY_ORPHAN`, `DEPENDENCY_CYCLE`, `VERIFY_MISSING`, `MUST_BE_TRUE_MISSING`), `2` (uso o E/S inválidos). Gramática estricta: tabla Markdown `Wave | Lane | Tasks | Exclusive files | Depends on`, línea `Parallelism: <n> lanes — <razón>`, sub-bullets `Lane:`, `Files:`, `Depends on:`, `Verify:` por tarea, sección `## Must-Be-True`, y normalización de rutas Windows/POSIX (`\` -> `/`, sin `./` inicial, case-insensitive en `win32` o según opción pura `caseInsensitive`).
-4. **Empaquetado y pinning SHA-256 de `swarm-protocol.md` en `skills/` y `.agents/skills-lock.json`:**
+   - `trigger`: Antes de congelar los defaults en `/spec-propose autoroadmap-multilayer-circuit-breaker`.
+   - Evidencia esperada: telemetría de 5–8 corridas reales de `autoroadmap` con el Blackboard `4A` activo validando si `45.000` tokens / `24` turnos (Tier 2) y `65.000` tokens / `32` turnos (Tier 3–4) cubren specs reales sin falsos cortes.
+4. **Integración de `verify-audit.json` en `unchained drift` y CI:**
    - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore spec-autopilot-swarm-orchestrator`, antes de `/spec-propose`.
-   - Evidencia esperada: decisión sobre si `swarm-protocol.md` vive como archivo compartido referenciado o incluido en `unchained sync --update-lock` e `unchained init` preservando `lockfileVersion: 2`.
-   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** `spec-autopilot` se empaqueta como la 14.ª skill base en `skills/spec-autopilot/SKILL.md` junto a `skills/spec-autopilot/references/` (`swarm-protocol.md`, `subagent-prompts.md`, `failure-modes-and-gates.md`), registrada en `src/core/init.ts` (`BUNDLED_SKILL_METADATA`) y `.unchained/skills-registry.yaml` (`source: skills/spec-autopilot/SKILL.md`). Se preserva intacto `lockfileVersion: 2` en `.agents/skills-lock.json` (`SkillsLockSchema` sin cambios disruptivos): `unchained sync` copia `references/*.md` junto al `SKILL.md` compilado (con chequeo `assertPathInside` y soporte `--dry-run`) y fija el SHA-256 de `SKILL.md`, mientras el test de contrato `test/spec-autopilot-contract.test.ts` verifica paridad SHA-256 de `references/` entre `skills/` y `.agents/skills/`. `@sc-wf-14` en `test/workflow-skills-contract.test.ts` se actualiza explícitamente de `13` a `14` skills.
-5. **Política de `git push` automático y ramas protegidas en `/spec-autoroadmap`:**
-   - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore spec-autoroadmap-queue-orchestrator`, antes de `/spec-propose`.
-   - Evidencia esperada: comportamiento determinista cuando el repositorio no tiene remoto configurado, `main` tiene protección de rama o el push es rechazado (flag opt-in de omisión vs fail-fast recuperable).
-   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** política *fail-fast* recuperable sin `--force` ni saltos silenciosos: si el repositorio **no tiene remoto `origin`** configurado (`git remote get-url origin` falla), `archiver` omite el `push` registrando `PUSHED_ORIGIN_MAIN: NO (no-remote)` y permite continuar la cola; si `origin` existe y `git push origin main` falla (rama protegida, rechazo, red o autenticación), detiene la cola *fail-fast* preservando el merge local en `main` sin reescribir historia ni usar `--force`, y devuelve `STATUS: FAILED_MERGE_OR_PUSH` con los pasos de recuperación.
+   - `trigger`: Al cerrar `verify-governed-unblock-and-audit-trail`.
+   - Evidencia esperada: simulación de PR con bypass local de lock definiendo si CI debe exigir `verify-audit.json` archivado con `post_reconcile_gates: pass` cuando un PR modifica `test/steps/**` o `test/fixtures/**` durante `apply`.
 
 ## Future Possibilities
+<!-- Horizon: future -->
 
 - **Publicación de *fitted heads* bilingües comunitarios:** empaquetar o distribuir cabezales calibrados (`es`/`en`) reutilizables para rúbricas de `unchained` una vez validados en uso real.
 - **Exposición dedicada vía `laya-mcp-server`:** habilitar integración MCP directa para agentes si en el Incremento 1 se adopta exclusivamente HTTP localhost vía CLI.
 - **Paridad E2E en harnesses adicionales:** llevar Claude Code, Cursor, Codex y GitHub Copilot de *best-effort* a verificación E2E Tier-1.
 - **Exposición pública y benchmarking desatendido de `live-llm-eval-runner`:** definir proveedor por defecto, presupuesto por ejecución y eventual comando `unchained eval` cuando el equipo requiera benchmarking continuo entre releases.
 - **Parsers AST nativos para lenguajes no-TS/JS:** ampliar `tamper-check` e `impact` con análisis AST para Python, Go u otros ecosistemas en `1.1+`.
+- **Telemetría de eficiencia de swarms y poda Lean de prompts:** agregar a las métricas históricas de `specs-workspace/changes/archive/` tokens por spec, tasa de reconciliaciones vs reversiones y falsos positivos de `ponytail-review` para recalibrar umbrales.
+- **Verificación cruzada multi-modelo en Tier 4:** permitir configurar en `.unchained/project-profile.yaml` un modelo distinto para la sesión limpia de `spec-verify` frente a `spec-apply`, mitigando sesgos residuales de auto-preferencia.
 
 ## Completed
 
@@ -78,11 +77,9 @@
 - [x] release-1-1-and-tag-publish (archived 2026-12-15)
 - [x] onboarding-laya-and-delta-hardening (archived 2026-12-15)
 - [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
-- [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
 - [x] pedagogical-docs-rewrite (archived 2026-12-16)
 - [x] roadmap-sot-and-interview-rework (archived 2026-12-21)
 - [x] parallel-tasks-and-lane-mode (archived 2026-12-21)
 - [x] spec-autopilot-swarm-orchestrator (archived 2026-12-21)
 - [x] spec-autoroadmap-queue-orchestrator (archived 2026-12-21)
-- [x] ape-prompt-engineering-integration (archived 2026-12-21)
 - [x] ape-prompt-engineering-integration (archived 2026-12-21)

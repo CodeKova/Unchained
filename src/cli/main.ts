@@ -39,6 +39,7 @@ import {
   syncWorkspace,
   UNCHAINED_VERSION,
   validateLayaInitFlags,
+  validateParallelPlan,
   validateRoadmapIndex,
 } from '../core/index.js';
 import type {
@@ -663,6 +664,7 @@ function printHelp(): void {
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]',
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
+    '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',
@@ -1983,6 +1985,158 @@ function handleRoadmapIndex(args: readonly string[]): number {
   return ok ? 0 : 1;
 }
 
+function resolveDefaultTasksPath(cwd: string): { path?: string; error?: string } {
+  const changesDir = path.resolve(cwd, 'specs-workspace', 'changes');
+  if (!fs.existsSync(changesDir) || !fs.statSync(changesDir).isDirectory()) {
+    return {
+      error: 'No tasks.md path provided and specs-workspace/changes/ does not exist.',
+    };
+  }
+  const matches: string[] = [];
+  for (const entry of fs.readdirSync(changesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'archive') continue;
+    const candidate = path.join(changesDir, entry.name, 'tasks.md');
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      matches.push(path.relative(cwd, candidate).replace(/\\/g, '/'));
+    }
+  }
+  matches.sort((a, b) => a.localeCompare(b));
+  if (matches.length === 0) {
+    return {
+      error: 'No active tasks.md found under specs-workspace/changes/. Provide an explicit path.',
+    };
+  }
+  if (matches.length > 1) {
+    return {
+      error: `Multiple active changes found (${matches.join(', ')}). Provide an explicit tasks.md path.`,
+    };
+  }
+  const firstMatch = matches[0];
+  if (firstMatch === undefined) {
+    return {
+      error: 'No active tasks.md found under specs-workspace/changes/. Provide an explicit path.',
+    };
+  }
+  return { path: firstMatch };
+}
+
+function handleCheckPlan(args: string[]): number {
+  let maxParallel = 4;
+  let json = false;
+  const positional: string[] = [];
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length && usageError === undefined; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readFlagValue(args, i, '--format');
+      if (parsed.value === 'json') json = true;
+      else if (parsed.value !== 'text') {
+        usageError = `Invalid --format value: ${parsed.value ?? '(missing)'}`;
+      }
+      i = parsed.nextIndex;
+    } else if (arg === '--max-parallel' || arg.startsWith('--max-parallel=')) {
+      const parsed = readFlagValue(args, i, '--max-parallel');
+      if (parsed.value === undefined) {
+        usageError = parsed.error ?? 'Missing value for --max-parallel';
+      } else if (!/^[1-9]\d*$/.test(parsed.value.trim())) {
+        usageError = `Invalid --max-parallel value: ${parsed.value} (must be a positive integer >= 1)`;
+      } else {
+        maxParallel = Number.parseInt(parsed.value.trim(), 10);
+      }
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      usageError = `Unknown argument for check-plan: ${arg}`;
+    } else {
+      positional.push(arg);
+    }
+  }
+
+  if (usageError === undefined && positional.length > 1) {
+    usageError = `check-plan accepts at most one tasks-path argument; got ${positional.length}.`;
+  }
+
+  const tasksPathArg = positional[0];
+  const fail = (message: string, tasksPathValue: string): number => {
+    if (json) {
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            ok: false,
+            tasksPath: tasksPathValue,
+            maxParallel,
+            waveCount: 0,
+            maxLanesInWave: 0,
+            findings: [],
+            errorMessage: message,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else {
+      process.stderr.write(`${message}\n`);
+    }
+    return 2;
+  };
+
+  if (usageError !== undefined) {
+    return fail(usageError, tasksPathArg ?? '');
+  }
+
+  let resolvedDisplayPath = tasksPathArg ?? '';
+  if (tasksPathArg === undefined) {
+    const def = resolveDefaultTasksPath(process.cwd());
+    if (def.error !== undefined || def.path === undefined) {
+      return fail(def.error ?? 'Unable to resolve default tasks.md path.', '');
+    }
+    resolvedDisplayPath = def.path;
+  }
+
+  const absTasksPath = path.resolve(process.cwd(), resolvedDisplayPath);
+  let content: string;
+  try {
+    const stat = fs.statSync(absTasksPath);
+    if (!stat.isFile()) {
+      return fail(`tasks-path is not a file: ${resolvedDisplayPath}`, resolvedDisplayPath);
+    }
+    content = fs.readFileSync(absTasksPath, 'utf8');
+  } catch (err) {
+    return fail(
+      `Cannot read tasks file "${resolvedDisplayPath}": ${err instanceof Error ? err.message : String(err)}`,
+      resolvedDisplayPath,
+    );
+  }
+
+  const result = validateParallelPlan(content, { maxParallel });
+  if (json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          ok: result.ok,
+          tasksPath: resolvedDisplayPath,
+          maxParallel: result.maxParallel,
+          waveCount: result.waveCount,
+          maxLanesInWave: result.maxLanesInWave,
+          findings: result.findings,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else if (result.ok) {
+    process.stdout.write(
+      `check-plan: ok (${result.waveCount} wave(s), max ${result.maxLanesInWave} lane(s)/wave).\n`,
+    );
+  } else {
+    for (const f of result.findings) {
+      process.stderr.write(`[${f.code}] ${f.message}\n`);
+    }
+  }
+
+  return result.ok ? 0 : 1;
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -1998,6 +2152,9 @@ export async function runCli(argv: string[]): Promise<number> {
   }
   if (command === 'roadmap-index') {
     return handleRoadmapIndex(argv.slice(1));
+  }
+  if (command === 'check-plan') {
+    return handleCheckPlan(argv.slice(1));
   }
   if (command === 'laya' && argv[1] === 'calibrate') {
     const res = runLayaCalibrate(argv.slice(2), { cwd: process.cwd() });
@@ -2029,6 +2186,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleArchive(parsed);
       case 'roadmap-index':
         return handleRoadmapIndex(argv.slice(1));
+      case 'check-plan':
+        return handleCheckPlan(argv.slice(1));
       case 'drift':
         return handleDrift(parsed);
       case 'check-invariants':

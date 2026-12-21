@@ -14,13 +14,11 @@
 
 ## Active Increment
 
-- *(Ninguno — 0 cambios activos)*
 
 ## Next Increment
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
 
-- `parallel-tasks-and-lane-mode` (Orden 2 | Depende de: `roadmap-sot-and-interview-rework` | SoT: [roadmap-sot.md#L102-L151](roadmap-sot.md#L102-L151) `L102-L151`) — Contrato de `tasks.md` paralelizable (`## Parallel Execution Plan`, sub-bullets obligatorios y 7 reglas de particionado) en `/spec-propose`, validador determinista puro en `src/core/` (`INV-ARCH-01`) y *Orchestrated lane mode* en `/spec-apply`.
 - `spec-autopilot-swarm-orchestrator` (Orden 3 | Depende de: `parallel-tasks-and-lane-mode` | SoT: [roadmap-sot.md#L155-L206](roadmap-sot.md#L155-L206) `L155-L206`) — Fuente única `swarm-protocol.md` (`D3`) y orquestador `/spec-autopilot` agnóstico al stack/harness (fases `P -> L -> A -> G -> X`, quiesce obligatorio, Escape Valve acotada, Tamper Triage de 4 casos, flags y degradación `EXECUTION_MODE: SEQUENTIAL_FALLBACK`).
 - `spec-autoroadmap-queue-orchestrator` (Orden 4 | Depende de: `roadmap-sot-and-interview-rework`, `spec-autopilot-swarm-orchestrator` | SoT: [roadmap-sot.md#L210-L250](roadmap-sot.md#L210-L250) `L210-L250`) — Orquestador de cola multi-spec `/spec-autoroadmap` en 2 niveles (`coordinator` -> `s<N>-pilot`, 1 spec a la vez en orden topológico con detección de ciclos y fail-fast global), bootstrap automático por subagente si falta `roadmap.md` o `roadmap-sot.md` y reporte ultracompacto `<= 25` líneas.
 
@@ -42,6 +40,7 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore parallel-tasks-and-lane-mode`, antes de `/spec-propose`.
    - Evidencia esperada: esquema estricto de la tabla (`Wave | Lane | Tasks | Exclusive files | Depends on`), normalización de rutas Windows/POSIX, validación DAG y superficie CLI aditiva sin romper `INV-ARCH-01`.
+   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** subcomando aditivo `unchained check-plan [tasks-path] [--max-parallel <n>] [--format json]` (`--max-parallel` default `4`); exit `0` (válido), `1` (hallazgos *fail-closed*: `PLAN_MISSING`, `PLAN_TABLE_INVALID`, `PARALLELISM_MISSING`, `LANE_LIMIT_EXCEEDED`, `FILE_OVERLAP`, `TASK_MISSING_FIELD`, `DEPENDENCY_ORPHAN`, `DEPENDENCY_CYCLE`, `VERIFY_MISSING`, `MUST_BE_TRUE_MISSING`), `2` (uso o E/S inválidos). Gramática estricta: tabla Markdown `Wave | Lane | Tasks | Exclusive files | Depends on`, línea `Parallelism: <n> lanes — <razón>`, sub-bullets `Lane:`, `Files:`, `Depends on:`, `Verify:` por tarea, sección `## Must-Be-True`, y normalización de rutas Windows/POSIX (`\` -> `/`, sin `./` inicial, case-insensitive en `win32` o según opción pura `caseInsensitive`).
 4. **Empaquetado y pinning SHA-256 de `swarm-protocol.md` en `skills/` y `.agents/skills-lock.json`:**
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore spec-autopilot-swarm-orchestrator`, antes de `/spec-propose`.
@@ -81,3 +80,4 @@
 - [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
 - [x] pedagogical-docs-rewrite (archived 2026-12-16)
 - [x] roadmap-sot-and-interview-rework (archived 2026-12-21)
+- [x] parallel-tasks-and-lane-mode (archived 2026-12-21)

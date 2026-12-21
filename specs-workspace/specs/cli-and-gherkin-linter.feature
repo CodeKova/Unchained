@@ -239,3 +239,45 @@ Feature: CLI base con linter Gherkin en capas
       Then "spec-interview" exige dos rondas fijas de cinco preguntas "A/B/C" antes de consolidar un roadmap
       And "spec-roadmap" mantiene "roadmap-sot.md" y ejecuta "roadmap-index --reindex"
       And "spec-explore" lee únicamente el rango indexado de "roadmap-sot.md" más "shared-architecture"
+
+    @sc-ptlm-01
+    Scenario: Validación en verde de un plan paralelo bien particionado
+      Given un archivo "tasks.md" con tabla "Parallel Execution Plan" completa y archivos disjuntos por wave
+      When el desarrollador ejecuta "unchained check-plan tasks.md --format json"
+      Then el comando retorna código de salida cero
+      And el reporte JSON marca "ok" en verdadero sin hallazgos
+
+    @sc-ptlm-02
+    Scenario: Detección de solapamiento de archivos entre rutas Windows y POSIX en la misma wave
+      Given un archivo "tasks.md" donde dos lanes de la misma wave declaran "src\\core\\plan.ts" y "src/core/plan.ts"
+      When el desarrollador ejecuta "unchained check-plan tasks.md --format json"
+      Then la ejecución termina con código de salida 1
+      And el reporte JSON contiene un hallazgo "FILE_OVERLAP"
+
+    @sc-ptlm-03
+    Scenario: Rechazo cerrado ante ciclos o referencias huérfanas en el grafo de dependencias
+      Given un archivo "tasks.md" con un ciclo en "Depends on" y una referencia a un lane inexistente
+      When el desarrollador ejecuta "unchained check-plan tasks.md --format json"
+      Then la ejecución termina con código de salida 1
+      And el reporte JSON contiene los hallazgos "DEPENDENCY_CYCLE" y "DEPENDENCY_ORPHAN"
+
+    @sc-ptlm-04
+    Scenario: Rechazo cerrado ante falta de Verify o exceso de lanes por wave
+      Given un archivo "tasks.md" con una tarea sin "Verify:" y una wave que supera el límite "max-parallel"
+      When el desarrollador ejecuta "unchained check-plan tasks.md --max-parallel 2 --format json"
+      Then la ejecución termina con código de salida 1
+      And el reporte JSON contiene los hallazgos "VERIFY_MISSING" y "LANE_LIMIT_EXCEEDED"
+
+    @sc-ptlm-05
+    Scenario: Rechazo cerrado de check-plan ante flags o argumentos inválidos
+      Given un repositorio con un archivo "tasks.md" válido
+      When el desarrollador ejecuta "unchained check-plan --max-parallel 0"
+      Then la ejecución termina con código de salida 2
+      And el fallo de uso se reporta antes de leer archivos del repositorio
+
+    @sc-ptlm-06
+    Scenario: Contratos de spec-propose y spec-apply para particionado paralelo y modo lane
+      Given las skills "spec-propose" y "spec-apply" compiladas con "unchained sync --update-lock"
+      When se audita el contrato de ambas skills
+      Then "spec-propose" exige tabla "Parallel Execution Plan", sub-bullets y siete reglas de particionado
+      And "spec-apply" define "Orchestrated lane mode" preservando el modo standalone existente

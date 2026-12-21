@@ -50,6 +50,18 @@ Upon any of these conditions:
 - `spec-apply` (together with `spec-propose`) is one of the only two skills that invoke `unchained next`.
 - Upon completing the tasks in `tasks.md` (keeping `.unchained/.apply-lock.json` active), run `unchained next` and present its output verbatim inside a **single copyable `text` block** (`` ```text ``) starting on line 1 with the command without quotes or backticks (for example `/spec-verify <change-id>`), ready to paste after `/clear` into the clean `spec-verify` session.
 
+## 6. Orchestrated Lane Mode (`applier-<lane>`)
+When invoked by an orchestrator/coordinator as the exclusive owner of a single `LANE` within a wave, apply the following rules **instead of** the standalone `lock`/`tasks.md`/`next` lifecycle steps above. Standalone `1.x` invocations remain completely unchanged.
+
+1. **Lock ownership (read-only check):** The orchestrator exclusively owns `.unchained/.apply-lock.json`. Verify the lock exists for `<change-id>` before editing (if missing or corrupted, trigger the Escape Valve immediately with `[escape-valve]`). **Never** run `unchained lock` or `unchained unlock`.
+2. **Contextual skill resolution:** Run `unchained resolve-skills --phase spec-apply --change <change-id> --format json` after verifying the active lock.
+3. **Single-writer `tasks.md`:** Do **not** edit or check off `tasks.md`; the orchestrator is the sole writer for `tasks.md`.
+4. **Strict `Exclusive files` scope:** Modify only the files listed under your lane's `Exclusive files` (plus any explicit temporary lease granted by the orchestrator). Do not touch files belonging to other lanes or any path in `locked_paths_during_apply`.
+5. **Bounded `Verify:` execution:** Run only your lane's scoped `Verify:` commands (targeted test files, typecheck, and lint on your own files). In parallel waves (`n > 1`), do **not** run destructive full build commands (such as `pnpm build` wiping shared output directories like `dist/`) or `pnpm install`.
+6. **Shared-workspace safety:** Never run `git stash`, `git checkout`, `git reset`, `git restore`, or `git clean`. If another lane's file fails compilation, leave it untouched and notify the owning lane; if an unplanned shared file is needed, stop and request a temporary lease (`[blocked]`).
+7. **Escape Valve intact:** Keep Section 4 (*Fail-Closed*) fully in force — on any test/spec contradiction, missing/corrupt lock, or need to edit a locked path, stop immediately and emit `[escape-valve]` without unlocking, weakening assertions, or adding `.skip`/`.only`.
+8. **Lane completion:** Report lane status and evidence to the assigned lane verifier/orchestrator rather than calling `unchained next` (reserved for standalone mode).
+
 ## Guardrails
 - Never run `unchained unlock` inside `spec-apply`.
 - Never weaken assertions, add `.skip`/`.only`, or touch `.feature`, `test/steps/**`, or `test/fixtures/**`.

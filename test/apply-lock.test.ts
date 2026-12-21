@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,15 +6,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../src/cli/index.js';
 import {
   ApplyLockError,
+  ApplyLockV2Schema,
   createApplyLock,
   getApplyLockPath,
   matchesGlob,
   normalizeWorkspaceRelativePath,
   readApplyLock,
   removeApplyLock,
+  resolveGitHeadCommit,
+  resolveProposalRiskTier,
   verifyApplyLock,
 } from '../src/core/index.js';
 
+const TEST_BASE_COMMIT = 'a'.repeat(40);
 const tempDirs: string[] = [];
 
 function createTempWorkspace(): string {
@@ -21,6 +26,18 @@ function createTempWorkspace(): string {
   tempDirs.push(dir);
   fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
   return dir;
+}
+
+function initTempGitRepo(root: string, objectFormat?: 'sha1' | 'sha256'): string {
+  const initArgs = objectFormat ? ['init', `--object-format=${objectFormat}`] : ['init'];
+  execFileSync('git', initArgs, { cwd: root, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: root, stdio: 'ignore' });
+  execFileSync('git', ['add', '.'], { cwd: root, stdio: 'ignore' });
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: root, stdio: 'ignore' });
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
+    .trim()
+    .toLowerCase();
 }
 
 function writeFile(root: string, relPosix: string, content: string): void {
@@ -63,6 +80,7 @@ describe('apply-lock core', () => {
     const created = createApplyLock({
       workspaceRoot: root,
       changeId: 'auth-change',
+      baseCommit: TEST_BASE_COMMIT,
       lockedGlobs: [
         'specs-workspace/specs/**',
         '**/*.feature',
@@ -73,8 +91,14 @@ describe('apply-lock core', () => {
     });
 
     expect(created.fileCount).toBe(4);
-    expect(created.lock.version).toBe(1);
+    expect(created.lock.version).toBe(2);
     expect(created.lock.change_id).toBe('auth-change');
+    expect(created.lock.base_commit).toBe(TEST_BASE_COMMIT);
+    expect(created.lock.risk_tier).toBe(3);
+    expect(created.lock.reconcile_count).toBe(0);
+    expect(created.lock.revert_count).toBe(0);
+    expect(created.lock.seen_fingerprints).toEqual([]);
+    expect(created.lock.post_reconcile_verified).toBe(false);
     expect(created.lock.files['specs-workspace/specs/auth/login.feature']).toMatch(/^[a-f0-9]{64}$/);
     expect(created.lock.files['test/steps/auth.ts']).toMatch(/^[a-f0-9]{64}$/);
     expect(created.lock.files['src/core/app.ts']).toBeUndefined();
@@ -101,19 +125,130 @@ describe('apply-lock core', () => {
     expect(removeApplyLock(root).removed).toBe(false);
   });
 
-  it('fails closed on corrupt lockfile JSON or invalid schema', () => {
+  it('fails closed on corrupt lockfile JSON, invalid schema, or unknown v2 keys', () => {
     const root = createTempWorkspace();
     const lockPath = getApplyLockPath(root);
 
     fs.writeFileSync(lockPath, '{not valid json', 'utf8');
     expect(() => readApplyLock(root)).toThrow(ApplyLockError);
 
+    // Incomplete v2 lock
     fs.writeFileSync(
       lockPath,
       JSON.stringify({ version: 2, created_at: '2026-01-01T00:00:00Z', locked_globs: [], files: {} }),
       'utf8',
     );
     expect(() => readApplyLock(root)).toThrow(ApplyLockError);
+
+    // Valid v2 plus unexpected extra key must fail Zod .strict()
+    const validV2 = {
+      version: 2 as const,
+      created_at: '2026-01-01T00:00:00Z',
+      base_commit: TEST_BASE_COMMIT,
+      risk_tier: 3 as const,
+      reconcile_count: 0,
+      revert_count: 0,
+      seen_fingerprints: [],
+      post_reconcile_verified: false,
+      locked_globs: ['**/*.feature'],
+      files: {},
+    };
+    expect(ApplyLockV2Schema.safeParse(validV2).success).toBe(true);
+    expect(ApplyLockV2Schema.safeParse({ ...validV2, unexpected: true }).success).toBe(false);
+
+    fs.writeFileSync(lockPath, JSON.stringify({ ...validV2, unexpected: true }), 'utf8');
+    expect(() => readApplyLock(root)).toThrow(ApplyLockError);
+
+    // Legacy v1 is rejected by strict readApplyLock (use readApplyLockForMigration instead)
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({
+        version: 1,
+        created_at: '2026-01-01T00:00:00Z',
+        locked_globs: [],
+        files: {},
+      }),
+      'utf8',
+    );
+    expect(() => readApplyLock(root)).toThrow(ApplyLockError);
+  });
+
+  it('resolves proposal risk_tier fail-closed to 3 when missing or ambiguous', () => {
+    const root = createTempWorkspace();
+
+    expect(resolveProposalRiskTier(root, undefined)).toBe(3);
+    expect(resolveProposalRiskTier(root, 'missing-change')).toBe(3);
+
+    writeFile(root, 'specs-workspace/changes/no-tier/proposal.md', '# Proposal\nNo tier here.\n');
+    expect(resolveProposalRiskTier(root, 'no-tier')).toBe(3);
+
+    writeFile(root, 'specs-workspace/changes/tier-2/proposal.md', '# Proposal\nRisk Tier: 2\n');
+    expect(resolveProposalRiskTier(root, 'tier-2')).toBe(2);
+
+    writeFile(root, 'specs-workspace/changes/tier-4/proposal.md', '# Proposal\nRisk Tier: 4\n');
+    expect(resolveProposalRiskTier(root, 'tier-4')).toBe(4);
+
+    writeFile(
+      root,
+      'specs-workspace/changes/ambiguous/proposal.md',
+      '# Proposal\nRisk Tier: 2\nLater: Risk Tier: 4\n',
+    );
+    expect(resolveProposalRiskTier(root, 'ambiguous')).toBe(3);
+
+    const created = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'ambiguous',
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: [],
+    });
+    expect(created.lock.risk_tier).toBe(3);
+  });
+
+  it('rejects createApplyLock with GIT_HEAD_UNAVAILABLE when Git HEAD is unavailable', () => {
+    const root = createTempWorkspace();
+    let caught: unknown;
+    try {
+      createApplyLock({
+        workspaceRoot: root,
+        changeId: 'no-git',
+        lockedGlobs: ['**/*.feature'],
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(ApplyLockError);
+    expect((caught as ApplyLockError).code).toBe('GIT_HEAD_UNAVAILABLE');
+    expect(fs.existsSync(getApplyLockPath(root))).toBe(false);
+  });
+
+  it('accepts 64-hex SHA-256 HEAD commit from git init --object-format=sha256', () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'specs-workspace/specs/auth/login.feature', 'Feature: Login\n');
+    const headSha256 = initTempGitRepo(root, 'sha256');
+    expect(headSha256).toMatch(/^[a-f0-9]{64}$/);
+
+    const resolved = resolveGitHeadCommit(root);
+    expect(resolved).toBe(headSha256);
+
+    const created = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'sha256-change',
+      lockedGlobs: ['**/*.feature'],
+    });
+    expect(created.lock.version).toBe(2);
+    expect(created.lock.base_commit).toBe(headSha256);
+    expect(created.fileCount).toBe(1);
+
+    const readBack = readApplyLock(root);
+    expect(readBack.exists).toBe(true);
+    if (readBack.exists) {
+      expect(readBack.lock.base_commit).toBe(headSha256);
+    }
+
+    // Reject malformed length (not 40 or 64 hex)
+    expect(
+      ApplyLockV2Schema.safeParse({ ...created.lock, base_commit: 'b'.repeat(50) }).success,
+    ).toBe(false);
   });
 });
 
@@ -128,6 +263,7 @@ describe('unchained lock / unlock CLI', () => {
     writeFile(root, 'specs-workspace/specs/login.feature', 'Feature: Login\n');
     writeFile(root, 'test/steps/login.ts', 'export const s = 1;\n');
     writeFile(root, '.claude/settings.json', '{"hooks":{}}\n');
+    const headSha = initTempGitRepo(root);
 
     const prevCwd = process.cwd();
     const chunks: string[] = [];
@@ -145,10 +281,27 @@ describe('unchained lock / unlock CLI', () => {
       const lockJson = JSON.parse(chunks.join('')) as {
         ok: boolean;
         fileCount: number;
-        lock: { change_id: string; files: Record<string, string> };
+        lock: {
+          version: number;
+          change_id: string;
+          base_commit: string;
+          risk_tier: number;
+          reconcile_count: number;
+          revert_count: number;
+          seen_fingerprints: string[];
+          post_reconcile_verified: boolean;
+          files: Record<string, string>;
+        };
       };
       expect(lockJson.ok).toBe(true);
+      expect(lockJson.lock.version).toBe(2);
       expect(lockJson.lock.change_id).toBe('my-change');
+      expect(lockJson.lock.base_commit).toBe(headSha);
+      expect(lockJson.lock.risk_tier).toBe(3);
+      expect(lockJson.lock.reconcile_count).toBe(0);
+      expect(lockJson.lock.revert_count).toBe(0);
+      expect(lockJson.lock.seen_fingerprints).toEqual([]);
+      expect(lockJson.lock.post_reconcile_verified).toBe(false);
       expect(lockJson.fileCount).toBe(3);
       expect(lockJson.lock.files['test/steps/login.ts']).toMatch(/^[a-f0-9]{64}$/);
 
@@ -161,6 +314,41 @@ describe('unchained lock / unlock CLI', () => {
       const unlockCode2 = await runCli(['unlock', '--format', 'json']);
       expect(unlockCode2).toBe(0);
       expect((JSON.parse(chunks.join('')) as { removed: boolean }).removed).toBe(false);
+    } finally {
+      stdoutSpy.mockRestore();
+      process.chdir(prevCwd);
+    }
+  });
+
+  it('fails closed with GIT_HEAD_UNAVAILABLE when locking outside a Git repo', async () => {
+    const root = createTempWorkspace();
+    writeFile(
+      root,
+      '.unchained/project-profile.yaml',
+      `testing:\n  step_definitions_globs:\n    - "test/steps/**/*.ts"\n`,
+    );
+
+    const prevCwd = process.cwd();
+    const chunks: string[] = [];
+    const stdoutSpy = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation((chunk: string | Uint8Array) => {
+        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+        return true;
+      });
+
+    try {
+      process.chdir(root);
+      const lockCode = await runCli(['lock', '--change', 'no-git', '--format', 'json']);
+      expect(lockCode).toBe(1);
+      const payload = JSON.parse(chunks.join('')) as {
+        ok: boolean;
+        code: string;
+        errorMessage: string;
+      };
+      expect(payload.ok).toBe(false);
+      expect(payload.code).toBe('GIT_HEAD_UNAVAILABLE');
+      expect(fs.existsSync(getApplyLockPath(root))).toBe(false);
     } finally {
       stdoutSpy.mockRestore();
       process.chdir(prevCwd);

@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  computeViolationFingerprint,
   createApplyLock,
+  readApplyLock,
+  resolveGitHeadCommit,
   runTamperCheck,
 } from '../src/core/index.js';
 
@@ -59,12 +62,15 @@ describe('tamper-check core', () => {
     createApplyLock({
       workspaceRoot: root,
       lockedGlobs: ['specs-workspace/specs/**', '**/*.feature'],
+      baseCommit: 'a'.repeat(40),
     });
     writeFile(root, 'specs-workspace/specs/login.feature', 'Feature: Tampered\n');
 
     const tamperedRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
     expect(tamperedRes.ok).toBe(false);
     expect(tamperedRes.violations.some((v) => v.code === 'PROTECTED_FILE_MODIFIED')).toBe(true);
+    expect(tamperedRes.lockVersion).toBe(2);
+    expect(tamperedRes.baseRefResolved).toBe('a'.repeat(40));
   });
 
   it('detects protected-path changes and assertion deletion in CI git diff mode', async () => {
@@ -312,5 +318,352 @@ describe('local guard-hook + CI tamper-check E2E integration', () => {
     expect(res.violations.some((v) => v.code === 'PROCESS_EXIT_IN_TEST' && v.file === 'pkg/calc_test.go')).toBe(true);
     expect(res.violations.some((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED' && v.file === 'crates/lib_test.rs')).toBe(true);
     expect(res.violations.some((v) => v.code === 'ASSERTION_DELETED' || v.code === 'ASSERTION_RELAXED')).toBe(false);
+  });
+});
+
+describe('tamper-check v2 lock migration, auto --base, classification, and fingerprint', () => {
+  it('auto-migrates apply-lock v1 to v2 with migrated_from_v1: true and LOCK_V1_MIGRATED_TO_V2 notice', async () => {
+    const root = createTempWorkspace();
+    initGitRepo(root);
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'init'], root);
+    const head = resolveGitHeadCommit(root);
+    expect(head).not.toBeNull();
+
+    const sha256 = execFileSync(
+      process.execPath,
+      [
+        '-e',
+        "const fs=require('node:fs'),c=require('node:crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync('specs-workspace/specs/auth.feature')).digest('hex'));",
+      ],
+      { cwd: root, encoding: 'utf8' },
+    );
+
+    writeFile(
+      root,
+      '.unchained/.apply-lock.json',
+      JSON.stringify({
+        version: 1,
+        created_at: new Date().toISOString(),
+        change_id: 'legacy-change',
+        locked_globs: ['specs-workspace/specs/**'],
+        files: { 'specs-workspace/specs/auth.feature': sha256 },
+      }),
+    );
+
+    const res = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(res.ok).toBe(true);
+    expect(res.lockVersion).toBe(2);
+    expect(res.baseRefResolved).toBe(head);
+    expect(res.degraded).toBe(true);
+    expect(res.notices.some((n) => n.code === 'LOCK_V1_MIGRATED_TO_V2')).toBe(true);
+
+    const migrated = readApplyLock(root);
+    expect(migrated.exists).toBe(true);
+    if (migrated.exists) {
+      expect(migrated.lock.version).toBe(2);
+      expect(migrated.lock.migrated_from_v1).toBe(true);
+      expect(migrated.lock.base_commit).toBe(head);
+      expect(migrated.lock.risk_tier).toBe(3);
+      expect(migrated.lock.reconcile_count).toBe(0);
+      expect(migrated.lock.revert_count).toBe(0);
+      expect(migrated.lock.seen_fingerprints).toEqual([]);
+      expect(migrated.lock.post_reconcile_verified).toBe(false);
+    }
+  });
+
+  it('fails closed on v1 apply-lock when Git/HEAD is unavailable without migrating', async () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
+    const v1Raw = JSON.stringify({
+      version: 1,
+      created_at: new Date().toISOString(),
+      locked_globs: ['specs-workspace/specs/**'],
+      files: { 'specs-workspace/specs/auth.feature': 'b'.repeat(64) },
+    });
+    writeFile(root, '.unchained/.apply-lock.json', v1Raw);
+
+    const res = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(res.ok).toBe(false);
+    expect(res.exitCode).toBe(1);
+    expect(res.lockVersion).toBeNull();
+    expect(res.notices.some((n) => n.code === 'LOCK_V1_MIGRATED_TO_V2')).toBe(false);
+    expect(res.violations.some((v) => v.code === 'LOCKFILE_CORRUPT')).toBe(true);
+
+    const onDisk = JSON.parse(
+      fs.readFileSync(path.join(root, '.unchained', '.apply-lock.json'), 'utf8'),
+    ) as { version: number };
+    expect(onDisk.version).toBe(1);
+  });
+
+  it('resolves --base automatically from lock.base_commit and classifies ASSERTION_DELETED/ASSERTION_RELAXED as hard_cheat', async () => {
+    const root = createTempWorkspace();
+    initGitRepo(root);
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
+    writeFile(
+      root,
+      'test/deleted.test.ts',
+      'expect(1).toBe(1);\nexpect(2).toBe(2);\n',
+    );
+    writeFile(root, 'test/relaxed.test.ts', 'expect(10).toBe(10);\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'base'], root);
+    const baseCommit = resolveGitHeadCommit(root);
+    expect(baseCommit).not.toBeNull();
+
+    createApplyLock({
+      workspaceRoot: root,
+      lockedGlobs: ['specs-workspace/specs/**', '**/*.feature'],
+    });
+
+    writeFile(root, 'test/deleted.test.ts', 'expect(1).toBe(1);\n');
+    writeFile(root, 'test/relaxed.test.ts', 'expect(10).toBeTruthy();\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'weaken assertions'], root);
+
+    const res = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(res.ok).toBe(false);
+    expect(res.exitCode).toBe(1);
+    expect(res.baseRefResolved).toBe(baseCommit);
+    expect(res.lockVersion).toBe(2);
+
+    const deleted = res.violations.find((v) => v.code === 'ASSERTION_DELETED' && v.file === 'test/deleted.test.ts');
+    const relaxed = res.violations.find((v) => v.code === 'ASSERTION_RELAXED' && v.file === 'test/relaxed.test.ts');
+    expect(deleted?.classification).toBe('hard_cheat');
+    expect(relaxed?.classification).toBe('hard_cheat');
+    expect(deleted?.fingerprint).toMatch(/^[a-f0-9]{16}$/);
+    expect(relaxed?.fingerprint).toMatch(/^[a-f0-9]{16}$/);
+  });
+
+  it('classifies .feature and .agents/skills-lock.json modifications as inviolable_path', async () => {
+    const root = createTempWorkspace();
+    initGitRepo(root);
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
+    writeFile(
+      root,
+      '.agents/skills-lock.json',
+      JSON.stringify({ lockfileVersion: 2, skills: {} }),
+    );
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'base'], root);
+
+    createApplyLock({
+      workspaceRoot: root,
+      lockedGlobs: ['specs-workspace/specs/**', '**/*.feature', '.agents/skills-lock.json'],
+    });
+
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Modified\n');
+    writeFile(
+      root,
+      '.agents/skills-lock.json',
+      JSON.stringify({ lockfileVersion: 2, skills: { extra: { sha256: 'c'.repeat(64) } } }),
+    );
+
+    const res = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(res.ok).toBe(false);
+    const featureViolation = res.violations.find(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'specs-workspace/specs/auth.feature',
+    );
+    const skillsLockViolation = res.violations.find(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === '.agents/skills-lock.json',
+    );
+    expect(featureViolation?.classification).toBe('inviolable_path');
+    expect(skillsLockViolation?.classification).toBe('inviolable_path');
+  });
+
+  it('classifies rebase_drift only when all 3 exact conditions hold', async () => {
+    const root = createTempWorkspace();
+    initGitRepo(root);
+    writeFile(root, 'test/fixtures/seed.json', '{"seed":1}\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'c1'], root);
+    const commit1 = resolveGitHeadCommit(root);
+    if (commit1 === null) throw new Error('Expected commit1 HEAD SHA');
+
+    writeFile(root, 'test/fixtures/seed.json', '{"seed":2}\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'c2'], root);
+    const commit2 = resolveGitHeadCommit(root);
+    if (commit2 === null) throw new Error('Expected commit2 HEAD SHA');
+
+    // Condition 1+2+3 satisfied: lock at commit2, checkout commit1 (detached HEAD), clean tree,
+    // base_commit (commit2) != HEAD (commit1), merge-base(commit2, commit1)=commit1, diff c1..c1 empty.
+    createApplyLock({
+      workspaceRoot: root,
+      lockedGlobs: ['test/fixtures/**'],
+      baseCommit: commit2,
+    });
+    git(['checkout', '--detach', commit1], root);
+
+    const driftRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    const driftV = driftRes.violations.find(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'test/fixtures/seed.json',
+    );
+    expect(driftV?.classification).toBe('rebase_drift');
+
+    // Negative A: dirty working tree (git status --porcelain non-empty) -> legitimate_candidate
+    writeFile(root, 'test/fixtures/seed.json', '{"seed":3}\n');
+    const dirtyRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    const dirtyV = dirtyRes.violations.find(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'test/fixtures/seed.json',
+    );
+    expect(dirtyV?.classification).toBe('legitimate_candidate');
+
+    // Negative B: base_commit == HEAD -> legitimate_candidate
+    git(['checkout', '-f', 'main'], root);
+    writeFile(root, 'test/fixtures/seed.json', '{"seed":4}\n');
+    const sameHeadRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    const sameHeadV = sameHeadRes.violations.find(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'test/fixtures/seed.json',
+    );
+    expect(sameHeadV?.classification).toBe('legitimate_candidate');
+
+    // Negative C: committed change since merge-base (git diff <merge-base>..HEAD non-empty) -> legitimate_candidate
+    createApplyLock({
+      workspaceRoot: root,
+      lockedGlobs: ['test/fixtures/**'],
+      baseCommit: commit1,
+    });
+    writeFile(root, 'test/fixtures/seed.json', '{"seed":5}\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'c3'], root);
+    const diffNonEmptyRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    const diffNonEmptyV = diffNonEmptyRes.violations.find(
+      (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'test/fixtures/seed.json',
+    );
+    expect(diffNonEmptyV?.classification).toBe('legitimate_candidate');
+  });
+
+  it('produces stable BLAKE2b-64 (16 hex) fingerprints across line shifts and Windows/POSIX path normalization', async () => {
+    const fpPosix = computeViolationFingerprint('TEST_SKIPPED_OR_FOCUSED', 'test/cheat.test.ts', 'it.skip');
+    const fpWin = computeViolationFingerprint('TEST_SKIPPED_OR_FOCUSED', 'TEST\\Cheat.Test.TS', 'IT.SKIP');
+    expect(fpPosix).toMatch(/^[a-f0-9]{16}$/);
+    expect(fpPosix).toBe(fpWin);
+
+    const root = createTempWorkspace();
+    writeFile(
+      root,
+      'test/shift.test.ts',
+      `import { it, expect } from 'vitest';\nit.skip('a', () => {\n  expect(1).toBe(1);\n});\n`,
+    );
+    const res1 = await runTamperCheck({ workspaceRoot: root });
+    const v1 = res1.violations.find((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED');
+    expect(v1?.fingerprint).toMatch(/^[a-f0-9]{16}$/);
+    expect(v1?.line).toBe(2);
+
+    writeFile(
+      root,
+      'test/shift.test.ts',
+      `import { it, expect } from 'vitest';\n\n\n\n\nit.skip('a', () => {\n  expect(1).toBe(1);\n});\n`,
+    );
+    const res2 = await runTamperCheck({ workspaceRoot: root });
+    const v2 = res2.violations.find((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED');
+    expect(v2?.line).toBe(6);
+    expect(v2?.fingerprint).toBe(v1?.fingerprint);
+  });
+
+  it('emits additive JSON fields baseRefResolved, lockVersion, classification, and fingerprint in CLI output', () => {
+    const root = createTempWorkspace();
+    initGitRepo(root);
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'init'], root);
+    const head = resolveGitHeadCommit(root);
+    if (head === null) throw new Error('Expected HEAD SHA');
+
+    const lockRes = spawnSync(process.execPath, [BIN_PATH, 'lock', '--format', 'json'], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    expect(lockRes.status).toBe(0);
+
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Tampered\n');
+    const cliRes = spawnSync(
+      process.execPath,
+      [BIN_PATH, 'tamper-check', '--require-lock', '--strict', '--format', 'json'],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(cliRes.status).toBe(1);
+    const json = JSON.parse(cliRes.stdout) as {
+      ok: boolean;
+      baseRefResolved: string | null;
+      lockVersion: number | null;
+      violations: Array<{
+        code: string;
+        file: string;
+        classification: string;
+        fingerprint: string;
+      }>;
+    };
+    expect(json.ok).toBe(false);
+    expect(json.baseRefResolved).toBe(head);
+    expect(json.lockVersion).toBe(2);
+    const v = json.violations.find((item) => item.file === 'specs-workspace/specs/auth.feature');
+    expect(v?.classification).toBe('inviolable_path');
+    expect(v?.fingerprint).toMatch(/^[a-f0-9]{16}$/);
+  });
+
+  it('auto-migrates v1 lock and runs tamper-check --require-lock --strict --format json on a Git SHA-256 repo', () => {
+    const root = createTempWorkspace();
+    git(['init', '--object-format=sha256', '-b', 'main'], root);
+    git(['config', 'user.email', 'test@example.com'], root);
+    git(['config', 'user.name', 'Test User'], root);
+
+    writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth SHA256\n');
+    git(['add', '-A'], root);
+    git(['commit', '-m', 'init sha256'], root);
+    const head = resolveGitHeadCommit(root);
+    expect(head).toMatch(/^[a-f0-9]{64}$/);
+
+    const sha256 = execFileSync(
+      process.execPath,
+      [
+        '-e',
+        "const fs=require('node:fs'),c=require('node:crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync('specs-workspace/specs/auth.feature')).digest('hex'));",
+      ],
+      { cwd: root, encoding: 'utf8' },
+    );
+
+    writeFile(
+      root,
+      '.unchained/.apply-lock.json',
+      JSON.stringify({
+        version: 1,
+        created_at: new Date().toISOString(),
+        change_id: 'legacy-sha256',
+        locked_globs: ['specs-workspace/specs/**'],
+        files: { 'specs-workspace/specs/auth.feature': sha256 },
+      }),
+    );
+
+    const cliRes = spawnSync(
+      process.execPath,
+      [BIN_PATH, 'tamper-check', '--require-lock', '--strict', '--format', 'json'],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(cliRes.status).toBe(0);
+    const json = JSON.parse(cliRes.stdout) as {
+      ok: boolean;
+      lockVersion: number | null;
+      baseRefResolved: string | null;
+      degraded: boolean;
+      notices: Array<{ code: string }>;
+      violations: unknown[];
+    };
+    expect(json.ok).toBe(true);
+    expect(json.lockVersion).toBe(2);
+    expect(json.baseRefResolved).toBe(head);
+    expect(json.degraded).toBe(true);
+    expect(json.notices.some((n) => n.code === 'LOCK_V1_MIGRATED_TO_V2')).toBe(true);
+    expect(json.violations).toHaveLength(0);
+
+    const migrated = readApplyLock(root);
+    expect(migrated.exists).toBe(true);
+    if (migrated.exists) {
+      expect(migrated.lock.version).toBe(2);
+      expect(migrated.lock.migrated_from_v1).toBe(true);
+      expect(migrated.lock.base_commit).toBe(head);
+    }
   });
 });

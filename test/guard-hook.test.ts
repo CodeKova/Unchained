@@ -11,6 +11,7 @@ import {
 } from '../src/core/index.js';
 
 const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
+const TEST_BASE_COMMIT = 'a'.repeat(40);
 const tempDirs: string[] = [];
 
 function createTempWorkspace(): string {
@@ -36,6 +37,7 @@ function setupLockedWorkspace(): string {
 
   createApplyLock({
     workspaceRoot: root,
+    baseCommit: TEST_BASE_COMMIT,
     lockedGlobs: [
       'specs-workspace/specs/**',
       '**/*.feature',

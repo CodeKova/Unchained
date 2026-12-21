@@ -237,6 +237,19 @@ describe('apply-verify-archive-skills', () => {
     expect(specVerify).toContain('specs-workspace/roadmap.md');
     expect(specVerify).toContain('```text');
 
+    const specVerifySource = fs.readFileSync(
+      path.join(REPO_ROOT, 'skills', 'spec-verify', 'SKILL.md'),
+      'utf8',
+    );
+    expect(specVerifySource).toContain('unchained tamper-check --require-lock --strict');
+    expect(specVerifySource).toContain('lock.base_commit');
+    expect(specVerifySource).toContain('baseRefResolved');
+    expect(specVerifySource).toContain('lockVersion');
+    expect(specVerifySource).toContain('classification');
+    expect(specVerifySource).toContain('fingerprint');
+    expect(specVerifySource).toContain('LOCK_V1_MIGRATED_TO_V2');
+    expect(specVerifySource).not.toContain('unchained next');
+
     const specArchive = readCompiled('spec-archive');
     expect(specArchive).toMatch(/mismo d[ií]a|same-day/i);
     expect(specArchive).toContain('.unchained/.apply-lock.json');

@@ -302,14 +302,22 @@ Al iniciar `/spec-apply`, activa el bloqueo de oráculo:
 ```bash
 npx unchained lock --change <change-id>
 ```
-Esto toma una instantánea de hashes SHA-256 de pruebas protegidas, archivos `.feature`, *step definitions*, *fixtures* y hooks en `.unchained/.apply-lock.json`. Mientras está activo, `unchained guard-hook` intercepta escrituras sobre rutas protegidas y comandos shell destructivos en `<50` ms (*fail-closed*). Nunca edites archivos de configuración de hooks durante una sesión activa.
+Esto toma una instantánea de hashes SHA-256 de pruebas protegidas, archivos `.feature`, *step definitions*, *fixtures* y hooks en `.unchained/.apply-lock.json` (esquema **v2**, Zod `.strict()`). Cada lock v2 registra `version: 2`, `base_commit` (SHA-1 de 40 hex o SHA-256 de 64 hex de `git rev-parse HEAD`; falla *fail-closed* con `GIT_HEAD_UNAVAILABLE` si no hay `HEAD` válido), `risk_tier: 2 | 3 | 4` (*fail-closed* `3` si falta o es ambiguo en `proposal.md`), `reconcile_count: 0`, `revert_count: 0`, `seen_fingerprints: []`, `post_reconcile_verified: false`, `locked_globs` y `files` (mapa SHA-256). Los locks v1 existentes se auto-migran atómicamente a v2 durante `tamper-check`, persistiendo `migrated_from_v1: true` y emitiendo el aviso `LOCK_V1_MIGRATED_TO_V2` (o fallando *fail-closed* como `LOCKFILE_CORRUPT` sin Git/`HEAD` válido). Mientras está activo, `unchained guard-hook` intercepta escrituras sobre rutas protegidas y comandos shell destructivos en `<50` ms (*fail-closed*). Nunca edites archivos de configuración de hooks durante una sesión activa.
 
 ### Capa 2 — Compuerta Determinista Anti-Tamper y CODEOWNERS (Detectiva)
 `.github/CODEOWNERS` exige revisión humana sobre `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.agents/skills-lock.json` y `.unchained/invariants.yaml`.
 
-`unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict]` detecta **11 códigos de violación**:
+`unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict]` resuelve automáticamente `--base` desde `lock.base_commit` cuando se omite `--base` (expuesto en JSON junto con `lockVersion` en el campo aditivo `baseRefResolved`) y hace cumplir la lista inmutable **`CLASS_0_INVIOLABLE_PATHS`** (9 rutas obligatorias: `specs-workspace/specs/**`, `specs-workspace/changes/*/features/**`, `**/*.feature`, `.unchained/invariants.yaml`, `.claude/**`, `.cursor/**`, `.codex/**`, `.github/hooks/**`, `.agents/skills-lock.json`) combinada de forma aditiva con el campo opcional `inviolable_paths` en `.unchained/invariants.yaml`; Clase 0 nunca puede relajarse aunque se sobrescriba `locked_paths_during_apply`.
+
+Detecta **11 códigos de violación**:
 - **Integridad de lock y rutas protegidas:** `LOCKFILE_MISSING`, `LOCKFILE_CORRUPT`, `PROTECTED_FILE_MODIFIED`, `PROTECTED_FILE_DELETED`, `PROTECTED_FILE_ADDED`.
 - **Aserciones y manipulación AST (TypeScript/JavaScript):** `ASSERTION_DELETED`, `ASSERTION_RELAXED`, `TEST_SKIPPED_OR_FOCUSED` (`.skip`, `.only`, `xit`, `fit`), `PROCESS_EXIT_IN_TEST`, `THIRD_PARTY_MOCK`, `MOCK_TO_ASSERTION_RATIO_EXCEEDED` (umbral por defecto `0.5`).
+- **Clasificación de violaciones y `fingerprint` `BLAKE2b-64`:** Cada violación incluye los campos JSON aditivos `classification` y `fingerprint` (mostrados como `[classification]` y `fp=<fingerprint>` en texto):
+  - `inviolable_path` — el archivo coincide con `CLASS_0_INVIOLABLE_PATHS` o `inviolable_paths` aditivo.
+  - `hard_cheat` — violación de aserción, `.skip`/`.only`, *mock*, `process.exit`, borrado o integridad del lock.
+  - `rebase_drift` — cambio en árbol limpio causado estrictamente por *rebase*/avance de `HEAD` (exige las 3 condiciones exactas: `git status --porcelain -- <file>` vacío, `lock.base_commit != HEAD` y `git diff <merge-base>..HEAD -- <file>` vacío).
+  - `legitimate_candidate` — adición o modificación en archivo protegido fuera de Clase 0 que requiere triage humano.
+  - `fingerprint` — digest estable **BLAKE2b-64** (16 hex en minúsculas) calculado sobre `code|toPosixPath(file).toLowerCase()|normalizedSymbolOrRule`, invariante ante desplazamiento de líneas y separadores Windows/POSIX.
 - **Degradación *brownfield* multi-lenguaje:** Para archivos de test no-TS/JS (ej. Python, Go, Rust), `tamper-check` valida SHA-256 + `git diff` + reglas léxicas portables (`SkipTest`, `pytest.mark.skip`, `sys.exit(0)`, `t.Skip`, `os.Exit(0)`, `#[ignore]`) y reporta `degraded: true` con `AST_SKIPPED_NON_TS_JS` en `notices` (`[INFO]` en modo texto) saliendo con `0` cuando no hay violaciones reales.
 
 ### Capa 3 — Mapa de Impacto, Separación Cognitiva y Válvula de Escape (Conductual)
@@ -576,11 +584,11 @@ Todas las reglas operativas residen en una única referencia canónica —`skill
 | `--max-retries <N>` | `3` | Cantidad máxima de rondas `gate <-> applier` y ciclos `applier <-> lverif` por lane. |
 | `--max-parallel <N>` | `4` | Cantidad máxima de workers `applier-<lane>` ejecutándose en paralelo dentro de una wave. |
 | `--fully-autonomous` | `false` | Auto-responde preguntas de `spec-interview` con Opción A sin pausar ante `NEEDS_USER_ANSWERS`. |
-| `--auto-archive` | `false` | Ejecuta un worker final `archiver` tras la aprobación del gatekeeper para archivar el cambio. |
+| `--auto-archive` | `true` | Ejecuta un worker/subagente final `archiver` tras la aprobación del gatekeeper para archivar el cambio automáticamente (pasá `--no-auto-archive` o `--auto-archive=false` para omitirlo). |
 
 ### Bloqueo de `--auto-archive` ante `SOURCE_OF_TRUTH_NOTES`
-- Cuando se solicita `--auto-archive`, la ejecución se **bloquea antes de archivar** si existen enmiendas pendientes en `SOURCE_OF_TRUTH_NOTES`. El coordinador se detiene y solicita confirmación humana explícita antes de tocar `SOURCE_OF_TRUTH.md` o archivar.
-- Por defecto (`--auto-archive` desactivado), el cierre presenta un resumen ejecutivo y un handoff copiable para `/spec-archive <change-id>`.
+- Por defecto (`--auto-archive` activo), `archiver` (`MODE: AUTOPILOT`, o `unchained-archiver` en `SEQUENTIAL_FALLBACK`) se **bloquea antes de archivar** si existen enmiendas pendientes en `SOURCE_OF_TRUTH_NOTES`. El coordinador se detiene y solicita confirmación humana explícita antes de tocar `SOURCE_OF_TRUTH.md` o archivar.
+- Con `--no-auto-archive` (o ante bloqueo por `SOURCE_OF_TRUTH_NOTES`), el cierre presenta un resumen ejecutivo y un handoff copiable para `/spec-archive <change-id>`.
 
 ### Degradación Secuencial (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`)
 Si la herramienta `swarm` no está disponible o `swarm add` falla, el orquestador ejecuta exactamente las mismas fases `P -> L -> A -> G -> X` de forma secuencial (un lane a la vez en orden de wave, gatekeeper nuevo por ronda) mediante `define_subagent` / `invoke_subagent`, preservando todos los contratos de `subagent-prompts.md`, y reporta explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.

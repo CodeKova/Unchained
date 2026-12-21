@@ -302,14 +302,22 @@ At the start of `/spec-apply`, activate the oracle lock:
 ```bash
 npx unchained lock --change <change-id>
 ```
-This snapshots SHA-256 hashes of protected tests, `.feature` files, step definitions, fixtures, and hooks into `.unchained/.apply-lock.json`. While locked, `unchained guard-hook` intercepts protected file writes and destructive shell commands in `<50` ms (fail-closed). Never edit hook configuration files during an active session.
+This snapshots SHA-256 hashes of protected tests, `.feature` files, step definitions, fixtures, and hooks into `.unchained/.apply-lock.json` (schema **v2**, Zod `.strict()`). Each v2 lock records `version: 2`, `base_commit` (40-hex SHA-1 or 64-hex SHA-256 from `git rev-parse HEAD`; fails closed with `GIT_HEAD_UNAVAILABLE` if unavailable), `risk_tier: 2 | 3 | 4` (fail-closed `3` when missing or ambiguous in `proposal.md`), `reconcile_count: 0`, `revert_count: 0`, `seen_fingerprints: []`, `post_reconcile_verified: false`, `locked_globs`, and `files` (SHA-256 map). Existing v1 locks are auto-migrated atomically to v2 during `tamper-check`, persisting `migrated_from_v1: true` and emitting a `LOCK_V1_MIGRATED_TO_V2` notice (or failing closed as `LOCKFILE_CORRUPT` without valid Git/`HEAD`). While locked, `unchained guard-hook` intercepts protected file writes and destructive shell commands in `<50` ms (fail-closed). Never edit hook configuration files during an active session.
 
 ### Layer 2 — Deterministic Tamper Gate & CODEOWNERS (Detective)
 `.github/CODEOWNERS` requires human review on `.claude/`, `.cursor/`, `.codex/`, `.github/hooks/`, `.agents/skills-lock.json`, and `.unchained/invariants.yaml`.
 
-`unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict]` detects **11 violation codes**:
+`unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict]` automatically resolves `--base` from `lock.base_commit` when `--base` is omitted (exposed in JSON alongside `lockVersion` via the additive `baseRefResolved` field) and enforces immutable **`CLASS_0_INVIOLABLE_PATHS`** (9 mandatory paths—`specs-workspace/specs/**`, `specs-workspace/changes/*/features/**`, `**/*.feature`, `.unchained/invariants.yaml`, `.claude/**`, `.cursor/**`, `.codex/**`, `.github/hooks/**`, `.agents/skills-lock.json`) combined additively with optional `inviolable_paths` in `.unchained/invariants.yaml`; Class 0 can never be relaxed by overriding `locked_paths_during_apply`.
+
+It detects **11 violation codes**:
 - **Lock & protected paths:** `LOCKFILE_MISSING`, `LOCKFILE_CORRUPT`, `PROTECTED_FILE_MODIFIED`, `PROTECTED_FILE_DELETED`, `PROTECTED_FILE_ADDED`.
 - **Assertion & AST tampering (TypeScript/JavaScript):** `ASSERTION_DELETED`, `ASSERTION_RELAXED`, `TEST_SKIPPED_OR_FOCUSED` (`.skip`, `.only`, `xit`, `fit`), `PROCESS_EXIT_IN_TEST`, `THIRD_PARTY_MOCK`, `MOCK_TO_ASSERTION_RATIO_EXCEEDED` (default threshold `0.5`).
+- **Violation classification & `BLAKE2b-64` fingerprint:** Every violation carries additive JSON fields `classification` and `fingerprint` (displayed as `[classification]` and `fp=<fingerprint>` in text mode):
+  - `inviolable_path` — file matches `CLASS_0_INVIOLABLE_PATHS` or additive `inviolable_paths`.
+  - `hard_cheat` — assertion/skip/mock/exit/deletion/lock-integrity violation.
+  - `rebase_drift` — clean working tree change strictly from rebasing/moving `HEAD` (requires all 3 conditions: empty `git status --porcelain -- <file>`, `lock.base_commit != HEAD`, and empty `git diff <merge-base>..HEAD -- <file>`).
+  - `legitimate_candidate` — non-Class-0 protected file addition/modification requiring human triage.
+  - `fingerprint` — stable **BLAKE2b-64** digest (16 lowercase hex chars) computed over `code|toPosixPath(file).toLowerCase()|normalizedSymbolOrRule`, invariant to line shifts and Windows/POSIX path separators.
 - **Multi-language brownfield degradation:** For non-TS/JS test files (e.g., Python, Go, Rust), `tamper-check` validates SHA-256 + `git diff` + portable lexical checks (`SkipTest`, `pytest.mark.skip`, `sys.exit(0)`, `t.Skip`, `os.Exit(0)`, `#[ignore]`) and reports `degraded: true` with `AST_SKIPPED_NON_TS_JS` in `notices` (`[INFO]` in text mode) while exiting `0` when no real violations exist.
 
 ### Layer 3 — Impact Map, Cognitive Separation & Escape Valve (Behavioral)
@@ -576,11 +584,11 @@ All operational rules live in a single canonical reference—`skills/spec-autopi
 | `--max-retries <N>` | `3` | Maximum `gate <-> applier` rounds and `applier <-> lverif` cycles per lane. |
 | `--max-parallel <N>` | `4` | Maximum `applier-<lane>` workers running concurrently inside one wave. |
 | `--fully-autonomous` | `false` | Auto-answers `spec-interview` questions with Option A instead of pausing on `NEEDS_USER_ANSWERS`. |
-| `--auto-archive` | `false` | Runs a final `archiver` worker after gatekeeper approval to archive the change. |
+| `--auto-archive` | `true` | Spawns a final `archiver` worker/subagent after gatekeeper approval to archive the change automatically (pass `--no-auto-archive` or `--auto-archive=false` to skip). |
 
 ### `--auto-archive` Guard & `SOURCE_OF_TRUTH_NOTES`
-- When `--auto-archive` is requested, execution is **blocked before archiving** if any pending amendment appears in `SOURCE_OF_TRUTH_NOTES`. The coordinator stops and requests explicit human confirmation before touching `SOURCE_OF_TRUTH.md` or archiving.
-- By default (`--auto-archive` disabled), closure outputs an executive summary and a copyable `/spec-archive <change-id>` handoff.
+- By default (`--auto-archive` enabled), `archiver` (`MODE: AUTOPILOT`, or `unchained-archiver` in `SEQUENTIAL_FALLBACK`) is **blocked before archiving** if any pending amendment appears in `SOURCE_OF_TRUTH_NOTES`. The coordinator stops and requests explicit human confirmation before touching `SOURCE_OF_TRUTH.md` or archiving.
+- With `--no-auto-archive` (or when blocked by `SOURCE_OF_TRUTH_NOTES`), closure outputs an executive summary and a copyable `/spec-archive <change-id>` handoff.
 
 ### Sequential Degradation (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`)
 If the `swarm` tool is unavailable or `swarm add` fails, the orchestrator executes the exact same `P -> L -> A -> G -> X` phases sequentially (one lane at a time in wave order, fresh gatekeeper per round) via `define_subagent` / `invoke_subagent`, preserving all contracts in `subagent-prompts.md`, and explicitly reports `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.

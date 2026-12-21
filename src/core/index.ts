@@ -193,6 +193,7 @@ export type {
   DriftSeverity,
 } from './drift.js';
 export {
+  CLASS_0_INVIOLABLE_PATHS,
   DEFAULT_LOCKED_PATHS,
   DEFAULT_TAMPER_DETECTION_CONFIG,
   HooksConfigSchema,
@@ -210,6 +211,7 @@ export {
   loadSkillsRegistry,
   PhaseWireEntrySchema,
   PhaseWiresSchema,
+  resolveInviolableGlobs,
   resolveProtectedGlobs,
   resolveTamperDetectionConfig,
   SKILL_INJECT_PHASES,
@@ -281,15 +283,22 @@ export type { SyncWorkspaceOptions, SyncWorkspaceResult } from './sync.js';
 export {
   APPLY_LOCK_RELATIVE_PATH,
   ApplyLockError,
+  ApplyLockRiskTierSchema,
+  ApplyLockV1Schema,
+  ApplyLockV2Schema,
   collectMatchingWorkspaceFiles,
   createApplyLock,
   getApplyLockPath,
   globToRegExp,
   matchesAnyGlob,
   matchesGlob,
+  migrateApplyLockV1ToV2,
   normalizeWorkspaceRelativePath,
   readApplyLock,
+  readApplyLockForMigration,
   removeApplyLock,
+  resolveGitHeadCommit,
+  resolveProposalRiskTier,
   toPosixPath,
   validateApplyLockObject,
   verifyApplyLock,
@@ -298,8 +307,12 @@ export type {
   ApplyLockDriftEntry,
   ApplyLockErrorCode,
   ApplyLockFile,
+  ApplyLockRiskTier,
+  ApplyLockV1File,
+  ApplyLockV2File,
   CreateApplyLockOptions,
   CreateApplyLockResult,
+  ReadApplyLockForMigrationResult,
   ReadApplyLockResult,
   RemoveApplyLockResult,
   VerifyApplyLockResult,
@@ -320,12 +333,19 @@ export type {
   ImpactReason,
   SourceImpactEntry,
 } from './impact.js';
-export { runTamperCheck } from './tamper-check.js';
+export {
+  classifyTamperViolation,
+  computeViolationFingerprint,
+  runTamperCheck,
+} from './tamper-check.js';
 export type {
+  DegradationNotice,
+  DegradationNoticeCode,
   TamperCheckOptions,
   TamperCheckResult,
   TamperViolation,
   TamperViolationCode,
+  ViolationClassification,
 } from './tamper-check.js';
 export {
   computeNextStepHandoff,

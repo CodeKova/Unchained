@@ -15,7 +15,6 @@
 ## Active Increment
 <!-- Horizon: now -->
 
-- `tamper-base-diff-and-lock-v2` (Orden 1/4 | Dependencias: ninguna | SoT: [roadmap-sot.md#L139-L183](roadmap-sot.md#L139-L183) `L139-L183`) — evolucionar `.unchained/.apply-lock.json` a v2 Zod `.strict()` (`base_commit`, `risk_tier`, contadores, `seen_fingerprints`, `post_reconcile_verified`, auto-migración v1→v2 con `HEAD` solo si Git válido + `migrated_from_v1: true` + `degradation notice`), fijar Clase 0 inmutable + `inviolable_paths` aditivo y hacer que `tamper-check --require-lock --strict` aplique `--base <base_commit>` automáticamente con clasificación determinista y `fingerprint` `BLAKE2b-64` aditivo.
 - `verify-governed-unblock-and-audit-trail` (Orden 2/4 | Dependencias: `tamper-base-diff-and-lock-v2` | SoT: [roadmap-sot.md#L187-L235](roadmap-sot.md#L187-L235) `L187-L235`) — incorporar `unchained lock --reconcile` (con gate `post_reconcile_verified` previo a `unlock`), `unchained tamper-revert` (restauración exacta Clase 1/Clase 3 rechazada bajo quiesce), rúbrica `ponytail-review` en `skills/spec-verify/references/ponytail-oracle-rubric.md` (nunca en `spec-apply`), `.agents/rules/tamper-triage-protocol.md` actualizado y `verify-audit.json` validado/archivado en `src/core/archive.ts` con bloque `## Verify & Lock Audit` para PR.
 
 ## Next Increment
@@ -83,3 +82,5 @@
 - [x] spec-autopilot-swarm-orchestrator (archived 2026-12-21)
 - [x] spec-autoroadmap-queue-orchestrator (archived 2026-12-21)
 - [x] ape-prompt-engineering-integration (archived 2026-12-21)
+- [x] tamper-base-diff-and-lock-v2 (archived 2026-12-21)
+- [x] tamper-base-diff-and-lock-v2 (archived 2026-12-21)

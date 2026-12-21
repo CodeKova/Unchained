@@ -60,6 +60,18 @@ export const DEFAULT_TAMPER_DETECTION_CONFIG: TamperDetectionConfig = {
   max_mock_to_assertion_ratio: 0.5,
 };
 
+export const CLASS_0_INVIOLABLE_PATHS: readonly string[] = [
+  'specs-workspace/specs/**',
+  'specs-workspace/changes/*/features/**',
+  '**/*.feature',
+  '.unchained/invariants.yaml',
+  '.claude/**',
+  '.cursor/**',
+  '.codex/**',
+  '.github/hooks/**',
+  '.agents/skills-lock.json',
+];
+
 export const DEFAULT_LOCKED_PATHS: readonly string[] = [
   'specs-workspace/specs/**',
   'specs-workspace/changes/*/features/**',
@@ -70,14 +82,7 @@ export const DEFAULT_LOCKED_PATHS: readonly string[] = [
   '.cursor/**',
   '.codex/**',
   '.github/hooks/**',
-];
-
-const ALWAYS_PROTECTED_GOVERNANCE_PATHS: readonly string[] = [
-  '.unchained/invariants.yaml',
-  '.claude/**',
-  '.cursor/**',
-  '.codex/**',
-  '.github/hooks/**',
+  '.agents/skills-lock.json',
 ];
 
 export const InvariantsManifestSchema = z
@@ -85,6 +90,7 @@ export const InvariantsManifestSchema = z
     schema_version: z.string().min(1).optional(),
     invariants: z.array(InvariantDefinitionSchema).default([]),
     locked_paths_during_apply: z.array(z.string().min(1)).optional(),
+    inviolable_paths: z.array(z.string().min(1)).optional(),
     tamper_detection: TamperDetectionConfigSchema.optional(),
   })
   .strict()
@@ -300,19 +306,30 @@ export function resolveTamperDetectionConfig(
   return { ...DEFAULT_TAMPER_DETECTION_CONFIG };
 }
 
+export function resolveInviolableGlobs(invariants: InvariantsManifest): string[] {
+  const rawList = [...CLASS_0_INVIOLABLE_PATHS, ...(invariants.inviolable_paths ?? [])];
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+  for (const glob of rawList) {
+    const normalized = glob.replace(/\\/g, '/').replace(/^\.\//, '').trim();
+    if (normalized.length > 0 && !seen.has(normalized)) {
+      seen.add(normalized);
+      resolved.push(normalized);
+    }
+  }
+  return resolved;
+}
+
 export function resolveProtectedGlobs(
   invariants: InvariantsManifest,
   profile: ProjectProfile,
 ): string[] {
   const stepGlobs = profile.testing.step_definitions_globs;
+  const inviolableGlobs = resolveInviolableGlobs(invariants);
   const rawList =
     invariants.locked_paths_during_apply !== undefined
-      ? [
-          ...invariants.locked_paths_during_apply,
-          ...stepGlobs,
-          ...ALWAYS_PROTECTED_GOVERNANCE_PATHS,
-        ]
-      : [...DEFAULT_LOCKED_PATHS, ...stepGlobs];
+      ? [...invariants.locked_paths_during_apply, ...stepGlobs, ...inviolableGlobs]
+      : [...DEFAULT_LOCKED_PATHS, ...stepGlobs, ...inviolableGlobs];
 
   const seen = new Set<string>();
   const resolved: string[] = [];

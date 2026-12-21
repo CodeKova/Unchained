@@ -20,7 +20,7 @@
 | Verificador de lane | `lverif-<k>` (`k = 1..ceil(lanes/2)`, mín. `1`) | `s<N>-lverif-<k>` | Audita en solo lectura de producto el diff y los `Verify:` de los lanes asignados (aprox. 1 verificador cada 2 appliers). |
 | Gatekeeper | `gate-<ronda>` (`gate-1`, `gate-2`, ...) | `s<N>-gate-<ronda>` | **Nuevo worker por cada ronda.** Ejecuta `spec-verify` completo en sesión limpia con todos los appliers en reposo (`waiting`). |
 | Corrector Gherkin | `featfix-<ronda>` | `s<N>-featfix-<ronda>` | Solo ante Escape Valve por precondición Gherkin (`Background`/`Given`), máx. 1 vez por spec. |
-| Archiver | `archiver` (solo si `--auto-archive`) | `s<N>-archiver` | Ejecuta `spec-archive`, validación de corpus/invariantes, sincronización de `roadmap.md`, `pnpm build`, `sync --update-lock`, merge `--no-ff` a `main` y push sin `--force`. |
+| Archiver | `archiver` (por defecto con `--auto-archive` activo; omitido solo con `--no-auto-archive`) | `s<N>-archiver` | Ejecuta `spec-archive`, validación de corpus/invariantes, sincronización de `roadmap.md`, `pnpm build`, `sync --update-lock`, merge `--no-ff` a `main` y push sin `--force`. |
 
 ---
 
@@ -132,7 +132,7 @@ Cuando un applier postea `@coordinator [escape-valve]` (o `@s<N>-pilot [escape-v
 ### Fase X — Cierre y Limpieza
 1. Verificar en solo lectura que `.unchained/.apply-lock.json` **no** existe y ejecutar `node bin/unchained.js archive <change-id> --dry-run` (debe salir con código `0` y sin conflictos `git merge-tree` o *span*).
 2. Hacer `kill` de todos los helpers de la spec (`applier-*`, `lverif-*`, `gate-*`, `featfix-*`).
-3. Ejecutar el cierre según la tabla de diferencias (§5): en `/spec-autopilot` sin `--auto-archive`, presentar resumen ejecutivo y bloque `/spec-archive <change-id>`; con `--auto-archive` (y sin `SOURCE_OF_TRUTH_NOTES` pendientes) o en `/spec-autoroadmap`, agregar `archiver` (`s<N>-archiver`), esperar su `[done]` y hacer `kill` del `archiver`.
+3. Ejecutar el cierre según la tabla de diferencias (§5): en `/spec-autopilot` con `--auto-archive` activo (por defecto) y sin `SOURCE_OF_TRUTH_NOTES` pendientes, o en `/spec-autoroadmap`, agregar `archiver` (`s<N>-archiver`, o subagente `unchained-archiver` en `SEQUENTIAL_FALLBACK`), esperar su `[done]` y hacer `kill` del `archiver`. En `/spec-autopilot` solo con `--no-auto-archive` (o bloqueo por `SOURCE_OF_TRUTH_NOTES`), presentar el resumen ejecutivo y el bloque `/spec-archive <change-id>`.
 
 ---
 
@@ -151,10 +151,10 @@ Todo comportamiento **no** listado aquí debe ser idéntico entre `/spec-autopil
 | Aspecto | `/spec-autopilot` | `/spec-autoroadmap` |
 | :--- | :--- | :--- |
 | Coordinador de spec | `coordinator` (agente raíz) | `s<N>-pilot` (worker de swarm) |
-| `archive` + `merge` + `push` | Solo si se pasa `--auto-archive` explícitamente; por defecto deja listo `/spec-archive <change-id>` | Siempre (al aprobarse cada spec) |
+| `archive` + `merge` + `push` | Por defecto vía `archiver` (`--auto-archive` default `true`, desactivable con `--no-auto-archive` / `--auto-archive=false`) | Siempre (al aprobarse cada spec) |
 | `SOURCE_OF_TRUTH_NOTES` | Bloquea `--auto-archive` hasta confirmación explícita del usuario | No bloquea el archivado ni el merge; acumula las notas para revisión humana al final (nunca edita `SOURCE_OF_TRUTH.md`) |
 | `NEEDS_USER_ANSWERS` | Pausa y pregunta al usuario salvo que `--fully-autonomous` esté activo | Siempre auto-responde con Opción A (`--fully-autonomous` implícito) |
-| Formato de salida | Resumen ejecutivo en `es` + bloque ```` ```text ```` `/spec-archive <change-id>` | Bloque estructurado ultracompacto (`<= 25` líneas) del pilot hacia `@coordinator` |
+| Formato de salida | Resumen ejecutivo en `es` (y bloque ```` ```text ```` `/spec-archive <change-id>` solo si se omitió con `--no-auto-archive` o se bloqueó por `SOURCE_OF_TRUTH_NOTES`) | Bloque estructurado ultracompacto (`<= 25` líneas) del pilot hacia `@coordinator` |
 
 ---
 
@@ -165,7 +165,7 @@ Todo comportamiento **no** listado aquí debe ser idéntico entre `/spec-autopil
 | `Open Questions` (`#N` / `OQ-*`) en `Next Increment` | **Auto-resuelto** | `proposer` elige Opción A en `spec-interview` y registra la resolución fechada en `### Open Questions` de `specs-workspace/roadmap.md`. |
 | `LEGITIMATE_TEST_EXTENSION` puro (`test/steps/**/*.ts`) | **Auto-resuelto** | Quiesce -> triage por `git diff` -> re-sellar lock -> nuevo `gate-<k+1>`. |
 | `LEGITIMATE_TEST_EXTENSION` mixto (steps nuevos + fallo código/helper nuevo) | **Auto-resuelto** | Quiesce -> remediar código o helper nuevo sin debilitar aserciones -> re-auditar `git diff` -> re-sellar lock -> nuevo `gate-<k+1>`. |
-| `SOURCE_OF_TRUTH_NOTES` no vacío | **Diferenciado (§5)** | Nunca editar `SOURCE_OF_TRUTH.md`. En `autopilot` bloquea `--auto-archive`; en `autoroadmap` archiva y acumula para revisión humana final. |
+| `SOURCE_OF_TRUTH_NOTES` no vacío | **Diferenciado (§5)** | Nunca editar `SOURCE_OF_TRUTH.md`. En `autopilot` bloquea el auto-archivado (`--auto-archive`); en `autoroadmap` archiva y acumula para revisión humana final. |
 | `TAMPER_CONFIRMED` (fuera de `test/steps/**/*.ts` o trampa en diff) | **Fail-fast global** | Prohibido `unlock`/re-`lock`; dejar en `feat/<slug>`, detener y escalar. |
 | `ESCAPE_VALVE` en wave paralela por precondición Gherkin (`Background`/`Given`) | **Auto-resuelto (máx. 1 por spec)** | Quiesce de todos los appliers -> `unlock` -> `featfix-1` (solo `Background`/`Given` + espejo `delta.yaml`, `lint`) -> triage de `test/steps/**/*.ts` modificados -> re-`lock` -> reanudar appliers. Registrar en `ESCAPE_VALVE_NOTES`. |
 | `ESCAPE_VALVE` arquitectónico/de negocio o reincidente | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener y escalar. |

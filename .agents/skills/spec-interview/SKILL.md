@@ -22,13 +22,17 @@ disable-model-invocation: false
    - `now`: close exact decisions and verifiable criteria.
    - `next`: bound scope and record `Open Questions` with `owner` and `trigger`.
    - `future`: keep high-level intent; forbid premature over-specification of details.
-3. **One single table per round, at most 5 questions:** If more than 5 open unknowns remain, strictly select the Top 5 by `(Impact × Uncertainty)` balancing critical categories (security, boundary contracts, data modeling, UX/behavior, compliance, and testing strategy).
-4. **Exactly 3 mutually exclusive options (`A`, `B`, `C`):**
+3. **One single table per round, at most 5 questions:** Never exceed 5 questions per table. If more than 5 open unknowns remain, strictly select the Top 5 by `(Impact × Uncertainty)` balancing critical categories (security, boundary contracts, data modeling, UX/behavior, compliance, and testing strategy).
+4. **Two fixed rounds of 5 `A/B/C` questions for roadmaps:** When creating or consolidating `specs-workspace/roadmap.md` and `specs-workspace/roadmap-sot.md`, run **two fixed rounds of 5 `A/B/C` questions** (each round in its own table of exactly 5 questions, never exceeding 5 per table):
+   - **Round 1 (5 questions):** scope, horizon (`now` / `next` / `future`), architecture, and risks.
+   - **Round 2 (5 questions):** contracts, edge cases, success criteria, and priority.
+   Wait for the human's answers to Round 1 before issuing Round 2; do not consolidate the roadmap until both rounds are answered.
+5. **Exactly 3 mutually exclusive options (`A`, `B`, `C`):**
    - **Option A (Most recommended):** Aligned with `.unchained/invariants.yaml`, lowest rework risk, and Lean simplicity.
    - **Option B (Viable alternative):** Defensible trade-off with explicit compromises.
    - **Option C (Least recommended):** Higher friction or technical risk alternative.
-5. **Separate research from commitment (anti-waterfall):** When a question depends on unproven uncertainty, include running a bounded experiment or deferring the capability to `Open Questions` instead of forcing premature specification.
-6. **Example Mapping preparation (Tier 3):** Include at least one question about critical edge or negative cases (zero/negative quantities, concurrency, timeouts, permissions, or boundary failures).
+6. **Separate research from commitment (anti-waterfall):** When a question depends on unproven uncertainty, include running a bounded experiment or deferring the capability to `Open Questions` instead of forcing premature specification.
+7. **Example Mapping preparation (Tier 3):** Include at least one question about critical edge or negative cases (zero/negative quantities, concurrency, timeouts, permissions, or boundary failures).
 
 ## Output Format
 1. Brief header (max 3 lines) summarizing facts already inferred from the repository and the active horizon (`now` / `next` / `future`).

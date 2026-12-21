@@ -28,6 +28,7 @@ import {
   removeApplyLock,
   resolveContextualSkills,
   resolveLayaConfig,
+  reindexRoadmapContent,
   resolveProtectedGlobs,
   resolveStepCatalog,
   runGuardHookFromStdin,
@@ -38,6 +39,7 @@ import {
   syncWorkspace,
   UNCHAINED_VERSION,
   validateLayaInitFlags,
+  validateRoadmapIndex,
 } from '../core/index.js';
 import type {
   AgentId,
@@ -45,6 +47,7 @@ import type {
   InitLayaOptions,
   LintViolation,
   ParsedFeatureFile,
+  RoadmapIndexFinding,
   ScriptType,
 } from '../core/index.js';
 import {
@@ -659,6 +662,7 @@ function printHelp(): void {
     '  unchained steps [path] [--unused] [--format json]',
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]',
+    '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',
@@ -1877,6 +1881,108 @@ async function handleTriage(parsed: ParsedFlags): Promise<number> {
   return 0;
 }
 
+function handleRoadmapIndex(args: readonly string[]): number {
+  let check = false;
+  let reindex = false;
+  let json = false;
+  let roadmapPath = path.join('specs-workspace', 'roadmap.md');
+  let sotPath = path.join('specs-workspace', 'roadmap-sot.md');
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length && usageError === undefined; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--check') {
+      check = true;
+    } else if (arg === '--reindex') {
+      reindex = true;
+    } else if (arg === '--format') {
+      const next = args[i + 1];
+      if (next === 'json') json = true;
+      else if (next !== 'text') usageError = `Invalid --format value: ${next ?? '(missing)'}`;
+      i += 1;
+    } else if (arg === '--roadmap' || arg.startsWith('--roadmap=')) {
+      const parsed = readFlagValue(args, i, '--roadmap');
+      if (parsed.value === undefined) usageError = parsed.error ?? 'Missing value for --roadmap';
+      else roadmapPath = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--sot' || arg.startsWith('--sot=')) {
+      const parsed = readFlagValue(args, i, '--sot');
+      if (parsed.value === undefined) usageError = parsed.error ?? 'Missing value for --sot';
+      else sotPath = parsed.value;
+      i = parsed.nextIndex;
+    } else {
+      usageError = `Unknown argument for roadmap-index: ${arg}`;
+    }
+  }
+  if (usageError === undefined && check && reindex) {
+    usageError = '--check and --reindex are mutually exclusive.';
+  }
+
+  const mode = reindex ? 'reindex' : 'check';
+  const fail = (message: string): number => {
+    if (json) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, mode, changed: false, findings: [], errorMessage: message }, null, 2)}\n`,
+      );
+    } else {
+      process.stderr.write(`${message}\n`);
+    }
+    return 2;
+  };
+  if (usageError !== undefined) return fail(usageError);
+
+  const absRoadmap = path.resolve(process.cwd(), roadmapPath);
+  const absSot = path.resolve(process.cwd(), sotPath);
+  let roadmapContent: string;
+  let sotContent: string;
+  try {
+    roadmapContent = fs.readFileSync(absRoadmap, 'utf8');
+    sotContent = fs.readFileSync(absSot, 'utf8');
+  } catch (err) {
+    return fail(`Cannot read roadmap files: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  let ok: boolean;
+  let changed = false;
+  let findings: RoadmapIndexFinding[];
+  if (reindex) {
+    const result = reindexRoadmapContent(roadmapContent, sotContent);
+    findings = result.findings;
+    ok = findings.length === 0;
+    if (ok && result.changed) {
+      try {
+        fs.writeFileSync(absRoadmap, result.content, 'utf8');
+      } catch (err) {
+        return fail(`Cannot write roadmap: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      changed = true;
+    }
+  } else {
+    const result = validateRoadmapIndex(roadmapContent, sotContent);
+    findings = result.findings;
+    ok = result.ok;
+  }
+
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ ok, mode, changed, findings }, null, 2)}\n`);
+  } else if (ok) {
+    process.stdout.write(
+      reindex
+        ? changed
+          ? 'roadmap-index: roadmap reindexed.\n'
+          : 'roadmap-index: already in sync (no changes).\n'
+        : 'roadmap-index: in sync.\n',
+    );
+  } else {
+    for (const f of findings) {
+      const detail =
+        f.expected !== undefined ? ` (expected ${f.expected}, actual ${f.actual ?? '?'})` : '';
+      process.stderr.write(`[${f.code}] ${f.id}: ${f.message}${detail}\n`);
+    }
+  }
+  return ok ? 0 : 1;
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
@@ -1889,6 +1995,9 @@ export async function runCli(argv: string[]): Promise<number> {
   }
   if (command === 'doctor') {
     return await handleDoctor(argv.slice(1));
+  }
+  if (command === 'roadmap-index') {
+    return handleRoadmapIndex(argv.slice(1));
   }
   if (command === 'laya' && argv[1] === 'calibrate') {
     const res = runLayaCalibrate(argv.slice(2), { cwd: process.cwd() });
@@ -1918,6 +2027,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return handleSteps(parsed.positional, parsed.unused, parsed.format);
       case 'archive':
         return handleArchive(parsed);
+      case 'roadmap-index':
+        return handleRoadmapIndex(argv.slice(1));
       case 'drift':
         return handleDrift(parsed);
       case 'check-invariants':

@@ -20,7 +20,6 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L24-L53`), minimizando consumo de contexto.
 
-- `roadmap-sot-and-interview-rework` (Orden 1 | Depende de: Ninguna | SoT: [roadmap-sot.md#L57-L98](roadmap-sot.md#L57-L98) `L57-L98`) — Rework de `/spec-roadmap` con artefacto hermano obligatorio `roadmap-sot.md`, índice `[L<inicio>-L<fin>]` respaldado por anclas y validador/reindexador determinista aditivo en `src/core/roadmap.ts`, 10 preguntas iniciales en 2 rondas fijas de 5 (`spec-interview`) y lectura acotada por rango en `/spec-explore`.
 - `parallel-tasks-and-lane-mode` (Orden 2 | Depende de: `roadmap-sot-and-interview-rework` | SoT: [roadmap-sot.md#L102-L151](roadmap-sot.md#L102-L151) `L102-L151`) — Contrato de `tasks.md` paralelizable (`## Parallel Execution Plan`, sub-bullets obligatorios y 7 reglas de particionado) en `/spec-propose`, validador determinista puro en `src/core/` (`INV-ARCH-01`) y *Orchestrated lane mode* en `/spec-apply`.
 - `spec-autopilot-swarm-orchestrator` (Orden 3 | Depende de: `parallel-tasks-and-lane-mode` | SoT: [roadmap-sot.md#L155-L206](roadmap-sot.md#L155-L206) `L155-L206`) — Fuente única `swarm-protocol.md` (`D3`) y orquestador `/spec-autopilot` agnóstico al stack/harness (fases `P -> L -> A -> G -> X`, quiesce obligatorio, Escape Valve acotada, Tamper Triage de 4 casos, flags y degradación `EXECUTION_MODE: SEQUENTIAL_FALLBACK`).
 - `spec-autoroadmap-queue-orchestrator` (Orden 4 | Depende de: `roadmap-sot-and-interview-rework`, `spec-autopilot-swarm-orchestrator` | SoT: [roadmap-sot.md#L210-L250](roadmap-sot.md#L210-L250) `L210-L250`) — Orquestador de cola multi-spec `/spec-autoroadmap` en 2 niveles (`coordinator` -> `s<N>-pilot`, 1 spec a la vez en orden topológico con detección de ciclos y fail-fast global), bootstrap automático por subagente si falta `roadmap.md` o `roadmap-sot.md` y reporte ultracompacto `<= 25` líneas.
@@ -38,6 +37,7 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore roadmap-sot-and-interview-rework`, antes de `/spec-propose`.
    - Evidencia esperada: especificación del subcomando/flag 0-token compatible con SemVer `1.x`, contrato JSON/códigos de salida (`0`/`1`/`2`) y comportamiento *fail-closed* ante anclas faltantes, duplicadas o rangos desfasados en `src/core/roadmap.ts`.
+   - **Resolución (2026-12-21, `/spec-interview` autónomo, Opción A):** subcomando aditivo `unchained roadmap-index [--check|--reindex] [--roadmap <ruta>] [--sot <ruta>] [--format json]`; `--check` por defecto; exit `0` (sincronizado), `1` (hallazgos *fail-closed*: ancla faltante, duplicada o sin cierre, o rango desfasado; `--reindex` no escribe nada), `2` (uso o E/S inválidos). Anclas: `<!-- sot:increment id="<change-id>" -->` ... `<!-- /sot:increment -->` y `<!-- sot:section id="shared-architecture" -->` ... `<!-- /sot:section -->`; rango = línea 1-based de apertura a línea de cierre inclusive, indexado como `SoT: [roadmap-sot.md#L<ini>-L<fin>](roadmap-sot.md#L<ini>-L<fin>)`.
 3. **Interfaz CLI y gramática determinista del validador de `## Parallel Execution Plan`:**
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore parallel-tasks-and-lane-mode`, antes de `/spec-propose`.
@@ -80,3 +80,4 @@
 - [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
 - [x] laya-docs-and-spec-laya-skill (archived 2026-12-16)
 - [x] pedagogical-docs-rewrite (archived 2026-12-16)
+- [x] roadmap-sot-and-interview-rework (archived 2026-12-21)

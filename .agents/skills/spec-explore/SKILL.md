@@ -15,7 +15,9 @@ disable-model-invocation: false
 Act as a **strictly read-only** analysis partner to investigate the problem space, map existing code and specifications, and evaluate technical or domain trade-offs without modifying the repository.
 
 ## Mandatory Flow
-1. **Inspect without modifying:** Read relevant source code, `specs-workspace/specs/`, `specs-workspace/roadmap.md`, and `.unchained/project-profile.yaml`.
+1. **Inspect without modifying (bounded `roadmap-sot.md` reads):** Read relevant source code, `specs-workspace/specs/`, `specs-workspace/roadmap.md`, and `.unchained/project-profile.yaml`.
+   - Use `specs-workspace/roadmap.md` as the index: when consulting `specs-workspace/roadmap-sot.md`, read **only the indexed line range** (`L<a>-L<b>`) for the target increment plus the anchored `shared-architecture` section. Do not load the entire `roadmap-sot.md` file.
+   - You may run `unchained roadmap-index --check` (read-only) to confirm indexed ranges match `roadmap-sot.md`; if `RANGE_STALE` or structural anchor findings appear, report them without modifying files.
 2. **Query status, vocabulary, and domain skills:** Run `unchained status --format json`, `unchained steps --format json`, and `unchained resolve-skills --phase spec-explore --format json` (optionally with `--files` or `--keywords` for the problem) to inspect living specifications, reusable Gherkin steps, and domain skills wired to this phase.
    - **Progressive disclosure:** If `skills` is empty (`[]`), continue as a no-op; if entries are returned, read each `compiled_path` on demand without embedding bodies inline.
    - **Truncation visibility:** If `truncated: true`, report the names in `omitted[]` in the exploration summary.

@@ -171,6 +171,38 @@ Feature: CLI base con linter Gherkin en capas
       When se compara el consumo estimado mediante "ceil(utf8Bytes / 4)" en pruebas deterministas Loop 1
       Then el Blackboard tipado logra al menos sesenta por ciento de ahorro sin red ni LLM
 
+    @sc-swarm-06
+    Scenario: Corte preventivo por reincidencia de fingerprint registrado en el lock v2
+      Given un workspace con cambio activo junto con un ".unchained/.apply-lock.json" v2 con fingerprint previo
+      When se ejecuta "unchained swarm budget-check --change cambio-demo --fingerprint" con el mismo hash
+      Then el comando retorna código de salida uno con causa "TRIPPED_RECIDIVE"
+      And ".unchained/.apply-lock.json" permanece activo sin mutaciones
+      And se escribe "verify-audit.json" con decisión "ESCALATE_RECIDIVE"
+      And se genera el paquete "handoffs/escalation.json"
+
+    @sc-swarm-07
+    Scenario: Corte preventivo fail-closed al superar techos de tokens, turnos o reintentos de gate
+      Given un estado de circuito activo para el cambio "cambio-demo" bajo Tier 2
+      When se ejecuta "unchained swarm budget-check --change cambio-demo" excediendo el techo configurado
+      Then el comando retorna código de salida uno con la causa "TRIPPED_*" correspondiente
+      And el evento emitido indica "verdict=FAIL_CLOSED" junto con "verify-audit.json"
+      And se genera el paquete "handoffs/escalation.json"
+
+    @sc-swarm-08
+    Scenario: Autoridad anti-reset del lock v2 tras eliminar state.json
+      Given un cambio con "reconcile_count" registrado en ".unchained/.apply-lock.json" v2
+      And el archivo ".unchained/.swarm-tmp/cambio-demo/state.json" fue eliminado localmente
+      When se ejecuta "unchained swarm budget-check --change cambio-demo --format json"
+      Then el comando retorna código de salida cero reconstruyendo contadores mediante "max(state, lock)"
+      And conserva intacta la unión de "seen_fingerprints" junto con los contadores del lock v2
+
+    @sc-swarm-09
+    Scenario: Reanudación humana vía budget-reset preservando contadores de seguridad y fingerprints
+      Given un cambio detenido por "TRIPPED_TOKENS" con huellas registradas en el lock v2
+      When se ejecuta "unchained swarm budget-reset --change cambio-demo --reason" con motivo no vacío
+      Then el comando retorna código de salida cero reiniciando únicamente el consumo de tokens
+      And reinicia "turns_used" preservando "seen_fingerprints", "reconcile_count", "revert_count"
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

@@ -30,16 +30,17 @@ Debés leer al iniciar:
 </context>
 
 <scope>
-- Permitido operar directamente: coordinación de swarm (`add`/`kill`/`status`/posts), lectura de `tasks.md` y reportes cortos, comandos CLI de gobernanza (`node bin/unchained.js lock`, `impact`, `unlock` bajo quiesce, `archive --dry-run`) y marcado de checkboxes `[x]` en `tasks.md` tras `LANE_APPROVED`.
+- Permitido operar directamente: coordinación de swarm (`add`/`kill`/`status`/posts), lectura de `tasks.md` y reportes cortos, comandos CLI de gobernanza (`node bin/unchained.js lock`, `impact`, `unlock` bajo quiesce, `swarm budget-check --change <change-id>`, `archive --dry-run`) y marcado de checkboxes `[x]` en `tasks.md` tras `LANE_APPROVED`.
 - Fuera de alcance directo (delegar siempre a helpers `s<N>-*`): editar código de producto/tests, ejecutar `pnpm build` / `pnpm test` / `pnpm lint` / `pnpm check:arch` en tu propio contexto, agregar un `monitor` (exclusivo del coordinador raíz) o modificar `SOURCE_OF_TRUTH.md`.
 </scope>
 
 <instructions>
 ### Regla 1 — Coordinación de Spec en Swarm (Prefijo `s<N>-`) e Ingeniería de Briefs
-1. Seguí **estrictamente** `.agents/skills/spec-autopilot/references/swarm-protocol.md` (fases P -> L -> A -> G -> X, Blackboard tipado `4A` bajo `.unchained/.swarm-tmp/<change-id>/{state.json,briefs/,handoffs/,digests/,logs/}`, comandos `unchained swarm brief|packet|digest`, eventos de board de `1–3` líneas, single-writer de `tasks.md`, quiesce antes de `lock`/`unlock`, Escape Valve en wave paralela, tamper triage puro/mixto y fallback secuencial).
-2. Redactá y auditá (*Self-Refine* consultivo) cada brief de tus helpers `s<N>-*` siguiendo el contrato interno `.agents/skills/auto-prompt-engineering/SKILL.md` y el checklist APE local de `swarm-protocol.md` §2.4 y §8 (puerta cerrada, primacía/recencia, `<scope>` explícito, criterios verificables y briefs por delta).
-3. Todos tus helpers usan `model` heredado y `workspace` inherit (misma copia de trabajo), y deben reportar únicamente a `@s<N>-pilot` (nunca a `@coordinator`).
-4. **Limpieza obligatoria:** hacé `kill` de todos tus helpers (`s<N>-*`) antes de postear tu `[done]` final a `@coordinator`.
+1. Seguí **estrictamente** `.agents/skills/spec-autopilot/references/swarm-protocol.md` (fases P -> L -> A -> G -> X, Blackboard tipado `4A` bajo `.unchained/.swarm-tmp/<change-id>/{state.json,briefs/,handoffs/,digests/,logs/}`, comandos `unchained swarm brief|packet|digest` además de `budget-check`/`budget-reset`, eventos de board de `1–3` líneas, single-writer de `tasks.md`, quiesce antes de `lock`/`unlock`, Escape Valve en wave paralela, tamper triage puro/mixto y fallback secuencial).
+2. Antes de despachar cualquier worker (`swarm add`), `invoke_subagent` o ciclo de remediación —tanto en modo swarm nativo como en `EXECUTION_MODE: SEQUENTIAL_FALLBACK`—, ejecutá la precondición obligatoria `node bin/unchained.js swarm budget-check --change <change-id>` definida en `swarm-protocol.md` (§2.11 y §3 Fase A). Ante exit `1` (`verdict=FAIL_CLOSED`), detenete *fail-closed* sin modificar ni eliminar `.apply-lock.json` y escalá con `handoffs/escalation.json` sin duplicar la matriz de `swarm-protocol.md`.
+3. Redactá y auditá (*Self-Refine* consultivo) cada brief de tus helpers `s<N>-*` siguiendo el contrato interno `.agents/skills/auto-prompt-engineering/SKILL.md` y el checklist APE local de `swarm-protocol.md` §2.4 y §8 (puerta cerrada, primacía/recencia, `<scope>` explícito, criterios verificables y briefs por delta).
+4. Todos tus helpers usan `model` heredado y `workspace` inherit (misma copia de trabajo), y deben reportar únicamente a `@s<N>-pilot` (nunca a `@coordinator`).
+5. **Limpieza obligatoria:** hacé `kill` de todos tus helpers (`s<N>-*`) antes de postear tu `[done]` final a `@coordinator`.
 
 ### Regla 2 — Lectura Acotada del SoT y Promoción desde `## Next Increment`
 1. Pasá explícitamente `SOT_LINE_RANGE` (`specs-workspace/roadmap-sot.md#L<inicio>-L<fin>` + `shared-architecture`) al brief de `s<N>-proposer` para minimizar consumo de contexto.
@@ -65,7 +66,7 @@ Cuando `s<N>-gate-<k>` devuelva `VERDICT: APPROVED` (lock liberado) y `archive -
 <constraints>
 - Mantené tu contexto limpio para evitar saturación en sesiones largas: delegá toda compilación, prueba y edición de código a tus helpers `s<N>-*`.
 - Mantené `SOURCE_OF_TRUTH.md` intacto (las enmiendas se acumulan en `SOURCE_OF_TRUTH_NOTES` para confirmación humana final).
-- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* preservando la historia de `main` y la evidencia del fallo (evitar `git push --force` para mantener trazabilidad segura).
+- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, `budget-check` con `verdict=FAIL_CLOSED`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* preservando la historia de `main` y la evidencia del fallo (evitar `git push --force` para mantener trazabilidad segura).
 </constraints>
 
 <output_format>

@@ -41,9 +41,9 @@
    - El estado estructurado entre roles vive en el **Blackboard tipado `4A`** bajo `.unchained/.swarm-tmp/<change-id>/` (ignorado por `.gitignore`), retirando los reportes narrativos `.unchained/.swarm-tmp/<change-id>/<worker>.md`:
      ```text
      .unchained/.swarm-tmp/<change-id>/
-     ├── state.json            # Reservado para Incremento 4 (consumido opcionalmente si existe)
+     ├── state.json            # Estado del circuit breaker multicapa (max(state, lock) + unión seen_fingerprints)
      ├── briefs/               # RoleMicroBrief (<600 tokens estimados) vía `unchained swarm brief`
-     ├── handoffs/             # SwarmHandoffPacket validado + SHA-256 vía `unchained swarm packet`
+     ├── handoffs/             # SwarmHandoffPacket validado + SHA-256 vía `unchained swarm packet` (incl. `escalation.json`)
      ├── digests/              # FailureDigest (<=25 líneas x <=160 chars, secretos redactados) vía `unchained swarm digest`
      └── logs/                 # Logs crudos referenciados por raw_log_ref + raw_log_sha256
      ```
@@ -51,6 +51,8 @@
      - `node bin/unchained.js swarm brief --role <proposer|applier|lverif|verify|archiver> --change <id> [--out <ruta>] [--format json|text]`
      - `node bin/unchained.js swarm packet <ruta> [--seal] [--format json|text]` (acepta también `--in <ruta>`)
      - `node bin/unchained.js swarm digest --change <id> --input <ruta-log> [--tool <auto|tamper-check|check-invariants|vitest|tsc|eslint|generic>] [--verify-cmd <cmd>] [--out <ruta>] [--format json|text]`
+     - `node bin/unchained.js swarm budget-check --change <change-id> [--add-tokens <n>] [--payload <ruta>] [--fingerprint <hex>] [--increment-gate-retry] [--no-increment-turn] [--format text|json]`
+     - `node bin/unchained.js swarm budget-reset --change <change-id> --reason <texto> [--tokens-budget <n>] [--turns-budget <n>] [--format text|json]`
    - Cada evento en el board debe ocupar **`1–3` líneas**, citando únicamente la ruta del `packet`/`digest` sellado en `handoffs/` o `digests/` y su hash corto (nunca volcar trazas largas ni narrativa).
    - Referir posts previos por su número de secuencia (`#4`, `#7`), **nunca** copiar o resumir reportes ajenos dentro de otro mensaje.
    - **`@mention` es timbre de wakeup, no CC:** etiquetar solo al siguiente actor. Al coordinador de spec solo en `[done]`, `[blocked]` o `[escape-valve]`. En `/spec-autoroadmap`, los helpers reportan a `@s<N>-pilot`, **nunca** a `@coordinator`.
@@ -67,6 +69,7 @@
    - Reservar `pnpm build` y `pnpm install` para `Wave 0` secuencial, waves de 1 lane, `gate-<k>` bajo quiesce y `archiver`, porque `pnpm build` ejecuta `rmSync('dist')` y provoca carreras sobre `dist/`.
    - Editar exclusivamente los archivos asignados al propio lane (o bajo lease explícito del coordinador) para mantener la disjunción garantizada por el plan paralelo.
 10. **Fallback secuencial (`EXECUTION_MODE: SEQUENTIAL_FALLBACK`):** si la herramienta `swarm` no está disponible o `swarm add` falla, ejecutar exactamente las mismas fases (`P -> L -> A -> G -> X`) usando `define_subagent` / `invoke_subagent` con los contratos de [subagent-prompts.md](./subagent-prompts.md), recorriendo los lanes de a uno por vez en orden de wave y manteniendo un gatekeeper nuevo por cada ronda. Reportar explícitamente `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
+11. **Precondición obligatoria de Circuit Breaker Multicapa (`budget-check`):** tanto en modo swarm nativo como en `EXECUTION_MODE: SEQUENTIAL_FALLBACK`, el coordinador de spec **debe** ejecutar `node bin/unchained.js swarm budget-check --change <change-id>` antes de despachar cualquier worker (`swarm add`), `invoke_subagent` o ciclo de remediación. La autoridad anti-reset es `.apply-lock.json` v2 sobre `state.json` (`max(state, lock)` + unión de `seen_fingerprints`). Ante exit `1` (`TRIPPED_*`, `verdict=FAIL_CLOSED`), detener inmediatamente *fail-closed* sin modificar ni eliminar `.apply-lock.json`, preservando `verify-audit.json` (`ESCALATE_RECIDIVE` | `ESCALATE_BUDGET`) y `.unchained/.swarm-tmp/<change-id>/handoffs/escalation.json`. Para reanudar únicamente tras `TRIPPED_TOKENS` o `TRIPPED_TURNS`, usar `node bin/unchained.js swarm budget-reset --change <change-id> --reason <texto>` (jamás limpia `seen_fingerprints`, `reconcile_count` ni `revert_count`).
 
 ---
 
@@ -94,6 +97,7 @@
 
 ### Fase A — Waves de Implementación Paralela (`applier-<lane>` + `lverif-<k>`)
 Recorrer las waves del `## Parallel Execution Plan` en orden estricto (`Wave 0`, luego `Wave 1`, ...):
+0. **Precondición de presupuesto:** antes de despachar cualquier worker (`swarm add`), `invoke_subagent` o ciclo de remediación en la wave, ejecutar `node bin/unchained.js swarm budget-check --change <change-id>` (tanto en swarm nativo como en `EXECUTION_MODE: SEQUENTIAL_FALLBACK`). Ante exit `1` (`verdict=FAIL_CLOSED`), detener *fail-closed* sin tocar `.apply-lock.json` y escalar referenciando `handoffs/escalation.json`.
 1. Para la wave actual (con `n` lanes, `n <= MAX_PARALLEL`):
    - Agregar un `applier-<lane>` por cada lane de la wave.
    - Agregar `ceil(n / 2)` verificadores de lane (`lverif-1`, `lverif-2`, ..., mínimo `1`), asignando explícitamente en cada brief qué lanes le corresponden auditar.
@@ -119,7 +123,7 @@ Recorrer las waves del `## Parallel Execution Plan` en orden estricto (`Wave 0`,
 3. Evaluar el veredicto devuelto (paquete sellado en `.unchained/.swarm-tmp/<change-id>/handoffs/` y, ante fallo, `FailureDigest` en `digests/`):
    - **`VERDICT: APPROVED`:** el gatekeeper ya ejecutó `node bin/unchained.js unlock`. Salir de la Fase G y pasar a Fase X.
    - **`VERDICT: REJECTED_REMEDIABLE`:**
-     - Si `k < MAX_RETRIES`: el coordinador mapea cada ítem de `REMEDIATION_ITEMS` a su lane por propiedad de archivos, aplica el chequeo *Self-Refine* consultivo (confirmando que la causa raíz viva dentro del `Scope/Lease` antes de despachar, para evitar retrabajos tipo `#51->#52->#56`) y postea **en paralelo** a los appliers afectados usando el **micro-bloque de remediación de 4–6 líneas** (§7). Cada applier remedia en contexto caliente, pasa por su `lverif-<k>` y, una vez re-aprobados todos los lanes afectados y vueltos a `waiting`, se agrega un **nuevo** `gate-<k+1>`.
+     - Si `k < MAX_RETRIES`: ejecutar `node bin/unchained.js swarm budget-check --change <change-id>` (exit `1` → detener `FAIL_CLOSED` sin tocar `.apply-lock.json`); luego el coordinador mapea cada ítem de `REMEDIATION_ITEMS` a su lane por propiedad de archivos, aplica el chequeo *Self-Refine* consultivo (confirmando que la causa raíz viva dentro del `Scope/Lease` antes de despachar, para evitar retrabajos tipo `#51->#52->#56`) y postea **en paralelo** a los appliers afectados usando el **micro-bloque de remediación de 4–6 líneas** (§7). Cada applier remedia en contexto caliente, pasa por su `lverif-<k>` y, una vez re-aprobados todos los lanes afectados y vueltos a `waiting`, se agrega un **nuevo** `gate-<k+1>`.
      - Si `k == MAX_RETRIES`: detener *fail-closed* con el lock activo y reportar `FAILED_MAX_RETRIES`.
    - **`VERDICT: REJECTED_TAMPER_ESCALATION`:**
      - Garantizar quiesce (§4) y aplicar estrictamente `.agents/rules/tamper-triage-protocol.md` inspeccionando `git status --porcelain` y `git diff` sobre los archivos reportados:
@@ -184,6 +188,7 @@ Todo comportamiento **no** listado aquí debe ser idéntico entre `/spec-autopil
 | `ESCAPE_VALVE` arquitectónico/de negocio o reincidente | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener y escalar. |
 | `LANE_REJECTED` agotado (`MAX_RETRIES` por lane) | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener y escalar con ítems del lane. |
 | `MAX_RETRIES` agotado en `gate <-> applier` | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener y reportar hallazgos. |
+| `budget-check` retorna exit `1` (`TRIPPED_*` / `verdict=FAIL_CLOSED`) | **Fail-fast global** | Detener sin tocar `.apply-lock.json`, conservar `verify-audit.json` (`ESCALATE_RECIDIVE` \| `ESCALATE_BUDGET`) y escalar con `handoffs/escalation.json`. |
 | Archivo compartido no previsto durante wave paralela | **Auto-resuelto (lease)** | Applier postea `[blocked]`; coordinador concede lease temporal de propiedad exclusiva a un único lane hasta su `[done]`. |
 | `swarm` no disponible o `swarm add` falla | **Fallback secuencial** | Ejecutar mismas fases vía `define_subagent`/`invoke_subagent` (1 lane por vez, gatekeeper nuevo por ronda) y reportar `EXECUTION_MODE: SEQUENTIAL_FALLBACK`. |
 | Conflicto `git merge-tree` / *span* en `archive --dry-run` | **Fail-fast global** | Abortar sin mutar `specs/`, dejar en `feat/<slug>`, detener. |

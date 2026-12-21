@@ -21,8 +21,6 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` (y `proposer`) lea únicamente su sección (más arquitectura compartida `shared-architecture` en `L64-L135`), minimizando consumo de contexto.
 
-- `autoroadmap-multilayer-circuit-breaker` (Orden 4/4 | Dependencias: `verify-governed-unblock-and-audit-trail`, `swarm-typed-blackboard-and-failure-digest` | SoT: [roadmap-sot.md#L281-L326](roadmap-sot.md#L281-L326) `L281-L326`) — implementar `src/core/swarm-circuit-breaker.ts` (`state.json`, estimador local `ceil(utf8Bytes / 4)`, lock v2 como fuente autoritativa `max(state, lock)` + unión de `seen_fingerprints`), CLI `unchained swarm budget-check` / `budget-reset`, paridad `EXECUTION_MODE: SEQUENTIAL_FALLBACK` y escalamiento *fail-closed* con `verify-audit.json` y `handoffs/escalation.json`.
-
 ### Open Questions
 
 > **Notas históricas cerradas:** Las `Open Questions` previas #2–#5 (indexador `roadmap-index`, validador `check-plan`, empaquetado de `spec-autopilot` y política de `git push` en `spec-autoroadmap`) quedaron resueltas y archivadas en `## Completed`. La iniciativa actual cerró **7 rondas** de entrevista: Fase 1 (`1A–5A`), Ronda 2 (`1A 2A 3C 4A 5A`) y 5 rondas adicionales (todas `1A 2A 3A 4A 5A`).
@@ -40,6 +38,7 @@
    - `owner`: Maintainer
    - `trigger`: Antes de congelar los defaults en `/spec-propose autoroadmap-multilayer-circuit-breaker`.
    - Evidencia esperada: telemetría de 5–8 corridas reales de `autoroadmap` con el Blackboard `4A` activo validando si `45.000` tokens / `24` turnos (Tier 2) y `65.000` tokens / `32` turnos (Tier 3–4) cubren specs reales sin falsos cortes.
+   - **Resolución (2026-12-21, Opción `1A`):** se congelan como defaults iniciales configurables `45.000` tokens / `24` turnos (Tier 2) y `65.000` tokens / `32` turnos (Tier 3–4), con overrides opcionales aditivos en `swarm.circuit_breaker` de `.unchained/project-profile.yaml`; la recalibración futura queda sujeta a telemetría de 5–8 corridas reales sin bloquear el incremento.
 4. **Integración de `verify-audit.json` en `unchained drift` y CI:**
    - `owner`: Maintainer
    - `trigger`: Al cerrar `verify-governed-unblock-and-audit-trail`.
@@ -85,3 +84,4 @@
 - [x] tamper-base-diff-and-lock-v2 (archived 2026-12-21)
 - [x] verify-governed-unblock-and-audit-trail (archived 2026-12-21)
 - [x] swarm-typed-blackboard-and-failure-digest (archived 2026-12-21)
+- [x] autoroadmap-multilayer-circuit-breaker (archived 2026-12-21)

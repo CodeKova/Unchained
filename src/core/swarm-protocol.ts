@@ -28,6 +28,10 @@ export const SWARM_PACKET_MAX_DELTA_ITEMS = 5;
 export const SWARM_PACKET_MAX_TOUCHED_FILES = 50;
 export const DEFAULT_GATE_RETRIES_LIMIT = 2;
 
+export function resolveDefaultGateRetriesLimit(riskTier: SwarmRiskTier): number {
+  return riskTier === 4 ? DEFAULT_GATE_RETRIES_LIMIT : 3;
+}
+
 const SHA256_HEX_RE = /^[a-fA-F0-9]{64}$/;
 const BLAKE2B64_HEX_RE = /^[a-fA-F0-9]{16}$/;
 const CHANGE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
@@ -697,7 +701,8 @@ export function buildRoleMicroBrief(
       revert_count: revertCount,
       revert_limit: DEFAULT_REVERT_LIMIT,
       gate_retries: optionalState.gate_retries ?? 0,
-      gate_retries_limit: optionalState.gate_retries_limit ?? DEFAULT_GATE_RETRIES_LIMIT,
+      gate_retries_limit:
+        optionalState.gate_retries_limit ?? resolveDefaultGateRetriesLimit(riskTier),
       seen_fingerprints_count: seenFingerprintsCount,
     },
     latest_packet_ref: latestPacketRef,

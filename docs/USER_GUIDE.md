@@ -227,7 +227,7 @@ npx unchained steps --unused --format json
 ```
 A Level 2/3 change directory `specs-workspace/changes/<change-id>/` contains:
 1. **`proposal.md` (`<500` words):** Must include `Why`, `What Changes`, `Non-goals`, `Falsified by`, and `Open Questions`.
-2. **`tasks.md`:** Ordered implementation tasks, each with an executable `Verify:` command, ending with a **`Must-Be-True`** section of observable acceptance criteria.
+2. **`tasks.md`:** Ordered implementation tasks under `## Implementation Tasks` with a `## Parallel Execution Plan` table (`Wave | Lane | Tasks | Exclusive files | Depends on`), mandatory sub-bullets (`Lane:`, `Files:`, `Depends on:`, `Verify:`), ending with a **`## Must-Be-True`** section of observable acceptance criteria.
 3. **`delta.yaml` (Schema v2, strict Zod):**
    - `schema_version: "2.0"`
    - `change_id` (`kebab-case`)
@@ -235,6 +235,42 @@ A Level 2/3 change directory `specs-workspace/changes/<change-id>/` contains:
    - `must_be_true`: non-empty list of verifiable assertions
    - `impact_map`: array of `{ source, specs?, tests? }` mapping source files to affected specs and tests
    - `targets[]`: array of `{ file, base_sha256 (64-hex | null), expected_scenario_delta (int), operations[] (add | modify | remove) }`
+
+### Parallelizable `tasks.md` Contract & `unchained check-plan`
+For multi-lane changes, validate `tasks.md` deterministically (0 tokens) before locking:
+```bash
+npx unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]
+```
+- **Default `tasks-path` resolution:** If omitted, searches for a single active `specs-workspace/changes/*/tasks.md` (excluding `archive/`); `0` or `>1` matches exits `2`.
+- **Exit codes:** `0` (`ok: true`, zero findings), `1` (`ok: false`, fail-closed plan findings), `2` (invalid flags such as `--max-parallel < 1`, non-integer values, unknown flags, invalid `--format`, or unreadable path — validated before reading disk).
+- **JSON output:** `{ ok, tasksPath, maxParallel, waveCount, maxLanesInWave, findings }`.
+- **Required grammar:**
+  - `## Parallel Execution Plan` with exact column order: `| Wave | Lane | Tasks | Exclusive files | Depends on |`
+  - Immediately below the table: `Parallelism: <n> lanes — <reason>`
+  - Every task under `## Implementation Tasks` includes sub-bullets: `Lane:`, `Files:`, `Depends on:`, and `Verify:`
+  - `## Must-Be-True` with at least one non-empty bullet
+- **7 partitioning rules:**
+  1. Exclusive file ownership per wave (Windows/POSIX paths normalized via `normalizePlanFilePath` so `src\core\a.ts` and `src/core/a.ts` collide).
+  2. Sequential `Wave 0` for shared entry points (e.g., `src/cli/main.ts`, `src/core/index.ts`, `package.json`).
+  3. Vertical slicing so each lane delivers a self-contained, testable slice.
+  4. Single owner for generated artifacts, lockfiles, and indexes.
+  5. Wave cap `<= --max-parallel` (default `4`).
+  6. Honest `1 lane` declaration when work is genuinely serial.
+  7. Traceability to `## Must-Be-True` acceptance criteria.
+- **10 fail-closed finding codes:**
+
+| Code | Condition |
+| :--- | :--- |
+| `PLAN_MISSING` | Missing `## Parallel Execution Plan` section. |
+| `PLAN_TABLE_INVALID` | Missing table or headers do not match `Wave \| Lane \| Tasks \| Exclusive files \| Depends on`. |
+| `PARALLELISM_MISSING` | Missing `Parallelism: <n> lanes — <reason>` line. |
+| `LANE_LIMIT_EXCEEDED` | A wave declares more than `maxParallel` lanes (default `4`). |
+| `FILE_OVERLAP` | Two lanes in the same wave declare the same file after path normalization. |
+| `TASK_MISSING_FIELD` | A task omits `Lane:`, `Files:`, or `Depends on:`. |
+| `VERIFY_MISSING` | A task omits `Verify:` or leaves its value empty. |
+| `DEPENDENCY_ORPHAN` | `Depends on` references a nonexistent wave, lane, or task. |
+| `DEPENDENCY_CYCLE` | Cycle detected in the `Depends on` directed graph (3-color DFS). |
+| `MUST_BE_TRUE_MISSING` | Missing `## Must-Be-True` section or no criteria bullets. |
 
 ### Three Layers of Gherkin Quality
 1. **Layer 1A — Local AST Rules (0 tokens, `unchained lint <path>`):**
@@ -283,6 +319,14 @@ npx unchained impact --change <change-id>
 ```
 For mixed or non-TS/JS repositories (`--base` or `--change`), `unchained impact` excludes docs/configs/binaries, scans `@sc-...` tags across multi-language test files, and emits `degraded: true` with `IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS` (`[INFO]` in text mode) while preserving the TS/JS import graph.
 If an existing test or spec scenario contradicts the implementation or appears broken, trigger the **Escape Valve**: stop immediately and report the contradiction to the human. Never bypass the lock or weaken tests.
+
+### Orchestrated Lane Mode (`/spec-apply`)
+Standalone `1.x` mode remains unchanged. When `/spec-apply` is invoked as an `applier-<lane>` under an orchestrator on a shared working copy:
+- **Do not run `unchained lock` or `unchained unlock`:** the orchestrator owns `.unchained/.apply-lock.json`; verify it exists for `<change-id>` before editing and escalate with `[escape-valve]` if missing or corrupt.
+- **Do not edit `tasks.md`:** the orchestrator is the single writer for task checkboxes.
+- **Strict lane ownership:** edit only the lane's declared `Exclusive files` (plus any explicit temporary lease granted by the orchestrator).
+- **Bounded verification:** run only the lane's scoped `Verify:` commands (`pnpm exec vitest run <file>`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <files>`). Avoid concurrent `pnpm build` in parallel waves (`n > 1`) because it clears `dist/`.
+- **Escape Valve preserved:** on any spec/test contradiction or lock issue, stop and post `[escape-valve]` without weakening assertions or adding `.skip`/`.only`.
 
 ---
 
@@ -442,6 +486,7 @@ pnpm laya:calibrate [--mode calibrate|finetune] [--finetune] [--dry-run] [--revi
 npx unchained lint [path] [--corpus] [--format json]
 npx unchained steps [path] [--unused] [--format json]
 npx unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json] # Validates/reindexes roadmap.md <-> roadmap-sot.md sot:increment/sot:section line ranges (exit 0=in sync, 1=ANCHOR_MISSING|ANCHOR_DUPLICATE|ANCHOR_UNCLOSED|RANGE_STALE, 2=bad flags/unreadable files; JSON: { ok, mode, changed, findings, errorMessage? })
+npx unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json] # Validates parallel tasks.md plan (default --max-parallel 4; exit 0=ok, 1=fail-closed findings, 2=invalid flags/usage/I/O; JSON: { ok, tasksPath, maxParallel, waveCount, maxLanesInWave, findings })
 
 # Surgical archiving & Lane 0 drift detection
 npx unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]

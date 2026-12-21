@@ -360,6 +360,20 @@ export type {
   RiskTriageRoute,
 } from './triage.js';
 export {
+  normalizePlanFilePath,
+  parseParallelPlan,
+  validateParallelPlan,
+} from './parallel-plan.js';
+export type {
+  ParallelPlanFinding,
+  ParallelPlanFindingCode,
+  ParallelPlanRow,
+  ParallelPlanTask,
+  ParallelPlanValidationResult,
+  ParsedParallelPlan,
+  ValidateParallelPlanOptions,
+} from './parallel-plan.js';
+export {
   aggregateDoctorChecks,
   runLocalDoctorChecks,
 } from './doctor/index.js';

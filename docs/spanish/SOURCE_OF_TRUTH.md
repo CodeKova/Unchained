@@ -73,6 +73,7 @@ Unchained/
 │       ├── apply-lock.ts                # Snapshot SHA-256 en .unchained/.apply-lock.json
 │       ├── guard-hook.ts                # Guardián fail-closed <50ms para PreToolUse y shell
 │       ├── impact.ts                    # Grafo inverso TS/JS + delta.yaml + tags @sc-...
+│       ├── swarm-protocol.ts            # Esquemas tipados del blackboard de swarm, digest de fallos 0-tokens y redacción de secretos
 │       └── tamper-check.ts              # Compuerta anti-trampa (lock + git diff + AST TS/JS)
 │   ├── integrations/
 │   │   └── laya/                        # Cliente HTTP loopback opt-in y contratos (fetch Node >=22, 0 deps extra)
@@ -168,6 +169,7 @@ Todos los 15 comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoo
 | `unchained next` | `[--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text\|json]` | Emite *handoff* factual copiable (`next_skill` sin comillas en línea 1 en `--format text`, esquema `HandoffSchema` v1.0 en JSON con bloque opcional `triage` en `idle`/`proposed` sin alterar `phase` ni `next_skill`); acotado a `spec-propose` y `spec-apply` (`handoff.ts`) |
 | `unchained triage` | `[--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text\|json]` | Cascada determinista pura (`lane-0` / `tier-1` / `tier-3` / `above-tier-1`, `src/core/triage.ts`, preservando `INV-ARCH-01`) con clasificador consultivo Laya `classifyChoice` (`tier-2` vs `tier-3`) en zona gris (payload redactado `<=16 KiB` excluyendo lockfiles/binarios, timeout acotado `<=100 ms`, salida `0` en `deterministic`/`laya`/`abstain`/`skipped`, salida `2` ante flags/perfil inválidos) (`src/integrations/laya/triage.ts`) |
 | `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resuelve *skills* contextuales por fase con compuerta *opt-in* `inject_in`, precedencia `paths > tags > keywords > inject_in`, divulgación progresiva y fallo cerrado `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
+| `unchained swarm <brief\|packet\|digest>` | `[--change <id>] [--role <role>] [--input <path>] [--output <path>] [--format text\|json]` | Genera/valida micro-briefs por rol (`RoleMicroBriefSchema`), paquetes de handoff (`SwarmHandoffPacketSchema`) y digests de fallos 0-tokens agnósticos al stack con redacción de secretos (`FailureDigestSchema`, `<=25` líneas × `<=160` chars) (`swarm-protocol.ts`) |
 | `unchained verify-guidelines` | `[--base <ref>] [--format text\|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]` | Pre-evaluador Laya opcional y no bloqueante de `.unchained/project-guidelines.md` sobre `git diff` sanitizado (`<=64 KiB`, lotes `noul` `<=32`, historial atómico `.unchained/guidelines-history.json`, `promotionCandidates[]` tras `>=3` cambios distintos sin mutar `invariants.yaml`, salida `0` en `evaluated`/`skipped`, salida `2` ante flags/perfil inválidos) (`src/integrations/laya/guidelines.ts`, `security.ts`) |
 
 ### 4.2 Calidad Gherkin en 3 Capas
@@ -268,6 +270,9 @@ events: ["PreToolUse"]
 
 **5. `specs-workspace/changes/<change-id>/delta.yaml` (`DeltaManifestSchema` en `src/core/delta.ts`):**
 * Campos obligatorios: `schema_version: "2.0"`, `change_id` (`kebab-case`), `horizon` (`now | next | future`), `must_be_true` (`string[]`, min 1), `impact_map` (`{ source, specs?, tests? }[]`), `targets[]` con `{ file, base_sha256 (64-hex | null), expected_scenario_delta (int), operations[] (add | modify | remove) }`.
+
+**6. Blackboard Tipado de Swarm (`RoleMicroBriefSchema`, `SwarmHandoffPacketSchema`, `FailureDigestSchema` en `src/core/swarm-protocol.ts`):**
+* Esquemas Zod `.strict()` para artefactos del blackboard de swarm (separados de `HandoffSchema` de `unchained next`, que permanece intacto): micro-briefs por rol, paquetes de handoff tipados y digests de fallos 0-tokens acotados con redacción de secretos (`<=25` líneas × `<=160` chars).
 
 ---
 

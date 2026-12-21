@@ -132,4 +132,44 @@ describe('spec-autopilot skill and swarm-protocol contract', () => {
       );
     }
   });
+
+  // @sc-swarm-05
+  it('adopts typed Blackboard 4A and 1-3 line board events while retiring narrative worker markdown reports', () => {
+    const protocol = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'swarm-protocol.md'),
+      'utf8',
+    );
+    const prompts = fs.readFileSync(
+      path.join(SOURCE_SKILL_DIR, 'references', 'subagent-prompts.md'),
+      'utf8',
+    );
+
+    for (const token of [
+      'Blackboard tipado',
+      'state.json',
+      'briefs/',
+      'handoffs/',
+      'digests/',
+      'logs/',
+      'swarm brief',
+      'swarm packet',
+      'swarm digest',
+      '1–3',
+    ]) {
+      expect(protocol).toContain(token);
+    }
+
+    expect(protocol).toContain('retirando los reportes narrativos `.unchained/.swarm-tmp/<change-id>/<worker>.md`');
+    expect(protocol).not.toContain('gate-<k>.md');
+    expect(protocol).not.toContain('evidencia: .unchained/.swarm-tmp/<change-id>/<worker>.md');
+
+    expect(prompts).toContain('handoffs/');
+    expect(prompts).toContain('digests/');
+    expect(prompts).toContain('swarm packet');
+    expect(prompts).toContain('swarm digest');
+    expect(prompts).toContain('1–3');
+    expect(prompts).not.toContain('proposer.md');
+    expect(prompts).not.toContain('gate-<k>.md');
+    expect(prompts).not.toContain('<worker>.md');
+  });
 });

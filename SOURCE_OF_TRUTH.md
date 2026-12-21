@@ -73,6 +73,7 @@ Unchained/
 │       ├── apply-lock.ts                # SHA-256 snapshot in .unchained/.apply-lock.json
 │       ├── guard-hook.ts                # Fail-closed <50ms guard for PreToolUse and shell
 │       ├── impact.ts                    # Reverse TS/JS import graph + delta.yaml + @sc-... tags
+│       ├── swarm-protocol.ts            # Typed swarm blackboard schemas, 0-token failure digest & secret redaction
 │       └── tamper-check.ts              # Anti-tamper gate (lock + git diff + TS/JS AST)
 │   ├── integrations/
 │   │   └── laya/                        # Opt-in loopback HTTP client & contracts (fetch Node >=22, 0 extra deps)
@@ -168,6 +169,7 @@ All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git 
 | `unchained next` | `[--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text\|json]` | Emits copyable factual handoff (unquoted `next_skill` on line 1 in `--format text`, `HandoffSchema` v1.0 in JSON with optional `triage` in `idle`/`proposed` without altering `phase` or `next_skill`); scoped to `spec-propose` and `spec-apply` (`handoff.ts`) |
 | `unchained triage` | `[--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text\|json]` | Pure deterministic risk cascade (`lane-0` / `tier-1` / `tier-3` / `above-tier-1`, `src/core/triage.ts`, preserving `INV-ARCH-01`) with optional consultative Laya `classifyChoice` (`tier-2` vs `tier-3`) in the gray zone (`<=16 KiB` redacted payload excluding lockfiles/binaries, `<=100 ms` bounded timeout, exit `0` on `deterministic`/`laya`/`abstain`/`skipped`, exit `2` on invalid flags/profile) (`src/integrations/laya/triage.ts`) |
 | `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resolves contextual skills per phase with opt-in `inject_in` gate, `paths > tags > keywords > inject_in` precedence, progressive disclosure, and fail-closed `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
+| `unchained swarm <brief\|packet\|digest>` | `[--change <id>] [--role <role>] [--input <path>] [--output <path>] [--format text\|json]` | Generates/validates typed swarm micro-briefs (`RoleMicroBriefSchema`), handoff packets (`SwarmHandoffPacketSchema`), and 0-token stack-agnostic redacted failure digests (`FailureDigestSchema`, `<=25` lines × `<=160` chars) (`swarm-protocol.ts`) |
 | `unchained verify-guidelines` | `[--base <ref>] [--format text\|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]` | Optional non-blocking Laya pre-evaluator for `.unchained/project-guidelines.md` over sanitized working-tree `git diff` (`<=64 KiB`, `noul` batches `<=32`, atomic `.unchained/guidelines-history.json`, `promotionCandidates[]` at `>=3` distinct changes without mutating `invariants.yaml`, exit `0` on `evaluated`/`skipped`, exit `2` on invalid flags/profile) (`src/integrations/laya/guidelines.ts`, `security.ts`) |
 
 ### 4.2 3-Layer Gherkin Quality
@@ -268,6 +270,9 @@ events: ["PreToolUse"]
 
 **5. `specs-workspace/changes/<change-id>/delta.yaml` (`DeltaManifestSchema` in `src/core/delta.ts`):**
 * Mandatory fields: `schema_version: "2.0"`, `change_id` (`kebab-case`), `horizon` (`now | next | future`), `must_be_true` (`string[]`, min 1), `impact_map` (`{ source, specs?, tests? }[]`), `targets[]` with `{ file, base_sha256 (64-hex | null), expected_scenario_delta (int), operations[] (add | modify | remove) }`.
+
+**6. Swarm Typed Blackboard (`RoleMicroBriefSchema`, `SwarmHandoffPacketSchema`, `FailureDigestSchema` in `src/core/swarm-protocol.ts`):**
+* Strict Zod `.strict()` schemas for swarm blackboard artifacts (separate from `HandoffSchema` of `unchained next`, which remains intact): role micro-briefs, typed handoff packets, and bounded 0-token redacted failure digests (`<=25` lines × `<=160` chars).
 
 ---
 

@@ -263,6 +263,15 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then ".agents/skills-lock.json" conserva "lockfileVersion" igual a 2 con paridad SHA-256
       And "src/core/" preserva "INV-ARCH-01" sin imports hacia CLI ni integraciones
 
+    @sc-swarm-05
+    Scenario: Paridad D3 del Blackboard tipado y eventos de board cortos en autopilot y autoroadmap
+      Given el protocolo canónico en "skills/spec-autopilot/references/swarm-protocol.md"
+      And los contratos operativos compilados bajo "skills/spec-autoroadmap/"
+      When se ejecuta "unchained sync --update-lock" junto con la auditoría documental
+      Then ambos orquestadores usan el Blackboard tipado con eventos de una a tres líneas sin reportes narrativos
+      And preservan "lockfileVersion" igual a 2 con paridad SHA-256 en "references/"
+      And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
+
   Rule: La décima skill migra repositorios Spec Kit de forma no destructiva
 
     @sc-migrate-01

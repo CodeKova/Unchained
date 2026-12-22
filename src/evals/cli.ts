@@ -38,6 +38,7 @@ interface ParsedCliArgs {
   models?: string[];
   tm2c2Alphas?: number[];
   vectorBaseUrl?: string;
+  vectorDimensions?: number;
   layaEndpoint?: string;
   rerankBaseUrl?: string;
   exactAnchorAlertThresholdPoints?: number;
@@ -171,6 +172,15 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       const val = argv[++i];
       if (!val) throw new EvalRunnerConfigError('Missing value for --vector-url');
       parsed.vectorBaseUrl = val;
+    } else if (arg === '--vector-dimensions') {
+      const val = argv[++i];
+      const num = Number(val);
+      if (!val || !Number.isInteger(num) || num <= 0) {
+        throw new EvalRunnerConfigError(
+          `Invalid --vector-dimensions "${val ?? ''}". Expected positive integer.`,
+        );
+      }
+      parsed.vectorDimensions = num;
     } else if (arg === '--laya-endpoint') {
       const val = argv[++i];
       if (!val) throw new EvalRunnerConfigError('Missing value for --laya-endpoint');
@@ -222,6 +232,7 @@ function printHelp(): void {
       '  --models <m1,m2,...>         Memory suite: comma-separated embedding model IDs',
       '  --tm2c2-alphas <a1,a2,...>   Memory suite: comma-separated TM2C2 alphas in [0.6, 0.8]',
       '  --vector-url <url>           Memory suite: loopback vector sidecar base URL',
+      '  --vector-dimensions <n>      Memory suite: vector embedding dimensions (positive integer)',
       '  --laya-endpoint <url>        Memory suite: loopback Laya sidecar endpoint',
       '  --rerank-url <url>           Memory suite: loopback HTTP /v1/rerank base URL',
       '  --exact-anchor-threshold <n> Memory suite: alert threshold in percentage points (default: 5)',
@@ -253,6 +264,7 @@ export async function runEvalCli(argv: string[]): Promise<number> {
       ...(args.models !== undefined ? { models: args.models } : {}),
       ...(args.tm2c2Alphas !== undefined ? { tm2c2Alphas: args.tm2c2Alphas } : {}),
       ...(args.vectorBaseUrl !== undefined ? { vectorBaseUrl: args.vectorBaseUrl } : {}),
+      ...(args.vectorDimensions !== undefined ? { vectorDimensions: args.vectorDimensions } : {}),
       ...(args.layaEndpoint !== undefined ? { layaEndpoint: args.layaEndpoint } : {}),
       ...(args.rerankBaseUrl !== undefined ? { rerankBaseUrl: args.rerankBaseUrl } : {}),
       ...(args.exactAnchorAlertThresholdPoints !== undefined
@@ -276,8 +288,15 @@ export async function runEvalCli(argv: string[]): Promise<number> {
           `Memory benchmark (${report.mode}): backend=${report.lexicalBackend} chunks=${report.totalChunks} queries=${report.totalQueries} network_calls=${report.networkCalls} exit=${report.exitCode}`,
         );
         for (const variant of report.variants) {
+          const storageInfo = [
+            ...(variant.dbBytes !== undefined ? [`db_bytes=${variant.dbBytes}`] : []),
+            ...(variant.averageStoredBytes !== undefined
+              ? [`avg_bytes=${variant.averageStoredBytes}`]
+              : []),
+          ];
+          const storageSuffix = storageInfo.length > 0 ? ` ${storageInfo.join(' ')}` : '';
           console.log(
-            `  - ${variant.id} [${variant.status}]: recall@5=${variant.overall.recallAt5} ndcg@10=${variant.overall.ndcgAt10} mrr=${variant.overall.mrr} exact_anchor_delta=${variant.exactAnchorDeltaPoints}pts leaks=${variant.overall.quarantineLeaks}`,
+            `  - ${variant.id} [${variant.status}]: recall@5=${variant.overall.recallAt5} ndcg@10=${variant.overall.ndcgAt10} mrr=${variant.overall.mrr} exact_anchor_delta=${variant.exactAnchorDeltaPoints}pts leaks=${variant.overall.quarantineLeaks}${storageSuffix}`,
           );
         }
         if (report.alerts.length > 0) {

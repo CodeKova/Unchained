@@ -734,6 +734,16 @@ Fresh-context (*Goldfish*) reviewer rounds are budgeted per `Risk Tier` and enfo
 
 Additional trip codes: `TRIPPED_GOLDFISH_ROUNDS` (rounds exceed the Tier budget), `TRIPPED_GOLDFISH_TOKENS` (Goldfish tokens exceed the budget), and `TRIPPED_GOLDFISH_CHURN` (the same `S4`/`S5` finding fingerprint recurs in `seen_fingerprints`, i.e. review churn). Override via `swarm.circuit_breaker.goldfish_rounds_max` and `swarm.circuit_breaker.goldfish_tokens_max` in `.unchained/project-profile.yaml`.
 
+#### Host Isolation Limitation (`OQ-IG-01`)
+The `[HOST ISOLATION HEADER — OQ-IG-01]` prompt header is an **advisory (*best-effort*) mitigation**, not a hard isolation boundary against automatically injected host/workspace rules (`AGENTS.md`, `GEMINI.md`):
+
+| `isolation_mode` | Effective guarantee |
+| :--- | :--- |
+| `fresh_subagent` | Isolates prior conversation history (`GoldfishContext`), **does not** isolate auto-injected host/workspace rules (`AGENTS.md`, `GEMINI.md`). |
+| `same_context_advisory` | Same conversation context; advisory *best-effort* separation only. |
+
+In the negative E2E test executed on `2026-12-22` with `agy.exe 1.6.1` (auto-updated to `1.6.2` during the run), the observable verdict was **`HOST_RULE_LEAKED`** (`EXIT_CODE=0`, both `CANARY-OQIG01-9F4B7C2E` and `witness-rule-active` appeared literally in the response). See `specs-workspace/changes/agy-host-isolation-negative-e2e/evidence/agy-host-isolation-e2e.md`.
+
 #### Optional `swarm.circuit_breaker` Overrides (`.unchained/project-profile.yaml`)
 All fields are optional and additive (`.strict()` Zod schema; omitting `swarm` keeps defaults and leaves `.unchained/invariants.yaml` untouched):
 ```yaml

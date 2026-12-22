@@ -17,12 +17,12 @@ Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-clo
 ## Active Increment
 <!-- Horizon: now -->
 
-- `agy-host-isolation-negative-e2e` (Tier 2, `OUT-1` / `OQ-IG-01`) — Ejecuta prueba E2E negativa real de aislamiento de host en `agy 1.6.1` y ajusta guías/contratos EN/ES según evidencia. SoT: [artifacts/open-questions-empirical-closure/sot.md#L119-L145](artifacts/open-questions-empirical-closure/sot.md#L119-L145) `L119-L145`
+- `memory-embeddings-empirical-benchmark` (Tier 2, `OUT-2` / `OQ #2`) — Expone `--vector-dimensions` en `src/evals/cli.ts`, corre comparativa local `--suite memory` (`768` vs `512`) y confirma o actualiza el default en `src/core/config.ts`. SoT: [artifacts/open-questions-empirical-closure/sot.md#L147-L173](artifacts/open-questions-empirical-closure/sot.md#L147-L173) `L147-L173`
 
 ## Next Increment
 <!-- Horizon: next -->
 
-- `memory-embeddings-empirical-benchmark` (Tier 2, `OUT-2` / `OQ #2`) — Expone `--vector-dimensions` en `src/evals/cli.ts`, corre comparativa local `--suite memory` (`768` vs `512`) y confirma o actualiza el default en `src/core/config.ts`. SoT: [artifacts/open-questions-empirical-closure/sot.md#L147-L173](artifacts/open-questions-empirical-closure/sot.md#L147-L173) `L147-L173`
+_(Sin incrementos pendientes en `next`; tras cerrar `memory-embeddings-empirical-benchmark`, evaluar cierre atómico de `open-questions-empirical-closure`.)_
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/open-questions-empirical-closure/sot.md`](artifacts/open-questions-empirical-closure/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida (`L62-L87`), minimizando consumo de contexto.
 
@@ -31,12 +31,12 @@ Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-clo
 
 > **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean quedaron cerradas el 2026-12-22. Del ciclo *Memoria Potenciadora*, **OQ #3** (estrategia de reranking System 1) y **OQ #5** (calibración empírica wRRF vs TM2C2) quedaron cerradas al archivar `opt-in-vector-sidecar-and-wrrf-rerank` y `memory-evals-and-loop2-calibration`. El 2026-12-22 también quedaron cerradas **OQ #1** (Trusted Publisher en `npmjs.com`, confirmado por el maintainer en `DEC-01`) y **OQ-IG-04** (saneamiento legacy ejecutado en `goldfish-circuit-breaker-evals-and-bilingual-docs`).
 
-- **OQ-IG-01 — Prueba E2E negativa de aislamiento de host (`AGENTS.md`/`GEMINI.md`) en subagentes de Antigravity CLI (`agy 1.6.1`) — EN ALCANCE (`agy-host-isolation-negative-e2e` / `OUT-1`, `DEC-02`):**
+- **OQ-IG-01 — Prueba E2E negativa de aislamiento de host (`AGENTS.md`/`GEMINI.md`) en subagentes de Antigravity CLI (`agy 1.6.1`) — CERRADA (2026-12-22, `agy-host-isolation-negative-e2e`):**
   - `kind`: `technical_default`
   - `anchor_ref`: `DEC-02`
   - `owner`: Maintainer
-  - `trigger`: activo en `now` (`agy-host-isolation-negative-e2e`).
-  - Evidencia esperada: prueba E2E negativa real en `agy 1.6.1` documentando si el subagente `comprehension` respeta el encabezado de aislamiento, y ajuste de guías/contratos según el resultado.
+  - `trigger`: cumplida al archivar `agy-host-isolation-negative-e2e`.
+  - Resolución: la prueba E2E negativa real dio `HOST_RULE_LEAKED` (`agy.exe 1.6.1` -> `1.6.2`, `CANARY-OQIG01-9F4B7C2E` y `witness-rule-active` filtrados); las guías y contratos EN/ES (`USER_GUIDE.md`, `egm-intent-and-personas.md`) ya fueron ajustados para documentar `[HOST ISOLATION HEADER — OQ-IG-01]` como *advisory* (*best-effort*).
   - **Nota previa:** En `agy.exe 1.6.1` no existe flag nativo para excluir `AGENTS.md`/`GEMINI.md`; ya rige el encabezado explícito de aislamiento en `skills/spec-roadmap/references/egm-intent-and-personas.md` y la declaración honesta de `isolation_mode` en `goldfish-review.md`.
 - **OQ-IG-02 — Recalibración de umbrales Loop 2 (`XY >= 75%`, `ReqAlign >= 0.75`, enmienda CFF `>10%`) y línea base de latencia Goldfish — ABIERTA (diferida explícitamente, `DEC-03`):**
   - `kind`: `intent_or_outcome`
@@ -124,3 +124,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-clo
 - [x] adaptive-intent-interview-and-egm-skills (archived 2026-12-22)
 - [x] goldfish-circuit-breaker-evals-and-bilingual-docs (archived 2026-12-22)
 - [x] federated-memory-self-hosted-ci (archived 2026-12-22)
+- [x] agy-host-isolation-negative-e2e (archived 2026-12-22)

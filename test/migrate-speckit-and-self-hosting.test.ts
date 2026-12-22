@@ -30,6 +30,7 @@ const CANONICAL_FEATURES = [
   'roadmap-slug-artifacts-and-resolve-gate.feature',
   'adaptive-intent-interview-and-egm-skills.feature',
   'goldfish-circuit-breaker-evals-and-bilingual-docs.feature',
+  'agy-host-isolation-negative-e2e.feature',
 ] as const;
 
 const tempDirs: string[] = [];

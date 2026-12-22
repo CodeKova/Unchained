@@ -66,7 +66,7 @@ Luego identifica únicamente ambigüedades, saltos lógicos, términos sin defin
 o contradicciones internas que un lector nuevo no podría resolver solo con el
 artefacto recibido. Regla No Code: no propongas diffs ni código.
 ```
-> **Nota honesta (`isolation_mode`):** En hosts que auto-inyectan reglas globales (como `agy 1.6.1`), registrar el modo efectivo en `goldfish-review.md` (`fresh_subagent` cuando corre en subagente fresco con este encabezado, o `same_context_advisory` si el harness no soporta subagentes aislados).
+> **Nota honesta (`isolation_mode` — veredicto empírico `HOST_RULE_LEAKED`):** El `2026-12-22`, una prueba E2E negativa en `agy.exe 1.6.1` (auto-actualizado a `1.6.2` durante la corrida; ver `specs-workspace/changes/agy-host-isolation-negative-e2e/evidence/agy-host-isolation-e2e.md`, luego archivada bajo `specs-workspace/changes/archive/`) obtuvo **`HOST_RULE_LEAKED`** (`EXIT_CODE=0`, testigos `CANARY-OQIG01-9F4B7C2E` y `witness-rule-active` filtrados pese a `[HOST ISOLATION HEADER — OQ-IG-01]`). En consecuencia, `[HOST ISOLATION HEADER — OQ-IG-01]` es una mitigación *advisory* (*best-effort*), **no** una frontera dura de aislamiento frente a reglas de host/workspace auto-inyectadas (`AGENTS.md`, `GEMINI.md`). Registrar el modo efectivo en `goldfish-review.md`: `fresh_subagent` aísla el historial de conversación previo (pero **no** reglas auto-inyectadas de workspace/host), o `same_context_advisory` si el harness no soporta subagentes aislados.
 
 ### 4.2 `decision_fidelity`
 Contrasta el diseño y `sot.md` contra `decision-log.yaml` (`DEC-n`). Detecta decisiones humanas omitidas, alteradas silenciosamente, `alternatives_rejected` reintroducidas o `revisit_trigger` ignorados. Cita siempre el `DEC-n` exacto. Regla *No Code*.

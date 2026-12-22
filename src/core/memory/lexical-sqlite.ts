@@ -335,6 +335,32 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
     }
   }
 
+  private buildFilterClauses(
+    options: Omit<LexicalSearchOptions, 'query' | 'limit'>,
+    columnPrefix: string,
+  ): { filterClauses: string[]; filterParams: SQLInputValue[] } {
+    const filterClauses: string[] = [`(${columnPrefix}phase_mask & ?) != 0`];
+    const filterParams: SQLInputValue[] = [options.phaseMask];
+
+    if (options.subIndexIds !== undefined && options.subIndexIds.length > 0) {
+      const placeholders = options.subIndexIds.map(() => '?').join(', ');
+      filterClauses.push(`${columnPrefix}sub_index_id IN (${placeholders})`);
+      filterParams.push(...options.subIndexIds);
+    }
+
+    if (options.domain !== undefined && options.domain.length > 0) {
+      filterClauses.push(`${columnPrefix}domain = ?`);
+      filterParams.push(options.domain);
+    }
+
+    if (!options.includeArchived) {
+      filterClauses.push(`${columnPrefix}status NOT IN ('archived', 'superseded')`);
+    }
+
+    appendQuarantineClauses(filterClauses, filterParams, options.quarantine, columnPrefix);
+    return { filterClauses, filterParams };
+  }
+
   search(options: LexicalSearchOptions): LexicalSearchHit[] {
     if (options.subIndexIds !== undefined && options.subIndexIds.length === 0) {
       return [];
@@ -346,26 +372,7 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
       return [];
     }
 
-    const filterClauses: string[] = ['(c.phase_mask & ?) != 0'];
-    const filterParams: SQLInputValue[] = [options.phaseMask];
-
-    if (options.subIndexIds !== undefined && options.subIndexIds.length > 0) {
-      const placeholders = options.subIndexIds.map(() => '?').join(', ');
-      filterClauses.push(`c.sub_index_id IN (${placeholders})`);
-      filterParams.push(...options.subIndexIds);
-    }
-
-    if (options.domain !== undefined && options.domain.length > 0) {
-      filterClauses.push('c.domain = ?');
-      filterParams.push(options.domain);
-    }
-
-    if (!options.includeArchived) {
-      filterClauses.push("c.status NOT IN ('archived', 'superseded')");
-    }
-
-    appendQuarantineClauses(filterClauses, filterParams, options.quarantine, 'c.');
-
+    const { filterClauses, filterParams } = this.buildFilterClauses(options, 'c.');
     const whereSql = filterClauses.join(' AND ');
     const channelLimit = Math.max(options.limit ?? DEFAULT_CHANNEL_LIMIT, DEFAULT_CHANNEL_LIMIT);
     const merged = new Map<string, LexicalSearchHit>();
@@ -486,6 +493,80 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
       return hits.slice(0, Math.max(0, options.limit));
     }
     return hits;
+  }
+
+  listAllowedChunkIds(options: Omit<LexicalSearchOptions, 'query' | 'limit'>): ReadonlySet<string> {
+    if (options.subIndexIds !== undefined && options.subIndexIds.length === 0) {
+      return new Set<string>();
+    }
+
+    const { filterClauses, filterParams } = this.buildFilterClauses(options, '');
+    const sql = `SELECT chunk_id FROM chunks WHERE ${filterClauses.join(' AND ')}`;
+    const rows = this.db.prepare(sql).all(...filterParams) as unknown as { chunk_id: string }[];
+    return new Set(rows.map((row) => row.chunk_id));
+  }
+
+  getChunksByIds(ids: readonly string[], options?: LexicalGetOptions): Map<string, FederatedChunk> {
+    const result = new Map<string, FederatedChunk>();
+    if (ids.length === 0) {
+      return result;
+    }
+
+    const uniqueIds = [...new Set(ids)];
+    const extraClauses: string[] = [];
+    const extraParams: SQLInputValue[] = [];
+
+    if (options?.phaseMask !== undefined) {
+      extraClauses.push('(phase_mask & ?) != 0');
+      extraParams.push(options.phaseMask);
+    }
+
+    if (options?.includeArchived === false) {
+      extraClauses.push("status NOT IN ('archived', 'superseded')");
+    }
+
+    appendQuarantineClauses(extraClauses, extraParams, options?.quarantine, '');
+
+    const BATCH_SIZE = 500;
+    for (let i = 0; i < uniqueIds.length; i += BATCH_SIZE) {
+      const batch = uniqueIds.slice(i, i + BATCH_SIZE);
+      const placeholders = batch.map(() => '?').join(', ');
+      const clauses = [`chunk_id IN (${placeholders})`, ...extraClauses];
+      const sql = `
+        SELECT
+          chunk_id,
+          sub_index_id,
+          doc_id,
+          note_type,
+          domain,
+          status,
+          trust_level,
+          source_path,
+          line_start,
+          line_end,
+          source_branch,
+          source_change,
+          phase_mask,
+          anchors_text,
+          title,
+          tags_symbols_raw,
+          summary,
+          body_raw,
+          content_sha256,
+          updated_at
+        FROM chunks
+        WHERE ${clauses.join(' AND ')}
+      `;
+      const rows = this.db
+        .prepare(sql)
+        .all(...batch, ...extraParams) as unknown as ChunkRow[];
+      for (const row of rows) {
+        const chunk = rowToChunk(row);
+        result.set(chunk.chunkId, chunk);
+      }
+    }
+
+    return result;
   }
 
   getById(id: string, options?: LexicalGetOptions): FederatedChunk | null {

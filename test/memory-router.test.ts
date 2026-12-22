@@ -11,14 +11,18 @@ import {
   formatSearchResultsJson,
   formatSearchResultsText,
   getMemoryItem,
+  indexMemoryEmbeddings,
   indexMemoryWorkspace,
   inspectMemoryHealth,
   MEMORY_HARD_CAP_BYTES,
   MemoryStoreError,
   searchMemory,
+  searchMemoryHybrid,
   STATUS_FACTOR_STALE,
   STATUS_FACTOR_SUPERSEDED,
   utf8ByteLength,
+  type MemoryRerankerPort,
+  type MemoryVectorPort,
 } from '../src/core/index.js';
 
 const tempDirs: string[] = [];
@@ -597,5 +601,167 @@ describe('memory router and provider registry', () => {
     });
     expect(searchNoGit.quarantine?.mode).toBe('strict-git-unavailable');
     expect(searchNoGit.results).toHaveLength(0);
+  });
+
+  it('searchMemoryHybrid fuses lexical + hydrated vector hits, propagates quarantine 5A allowedChunkIds, blends rerank, and degrades cleanly', async () => {
+    const workspace = makeTempDir('unchained-mem-hybrid-');
+    seedMinimalWorkspace(workspace);
+
+    const safeNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Safe vector hybrid alpha',
+      summary: 'Lexical match hybtoken for hybrid fusion.',
+      body: 'Safe historical note hybtoken.',
+      sourceBranch: 'main',
+      sourceChange: 'old-change',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-10T10:00:00Z'),
+    });
+
+    const vecOnlyNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Semantic only safe decision',
+      summary: 'No matching query keywords here.',
+      body: 'Conceptual similarity retrieved only via vector port.',
+      sourceBranch: 'main',
+      sourceChange: 'old-change',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-11T10:00:00Z'),
+    });
+
+    const quarantinedNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Quarantined active branch note',
+      summary: 'Should never pass verify quarantine hybtoken.',
+      body: 'Written on active feature branch.',
+      sourceBranch: 'feat/active-hyb',
+      sourceChange: 'active-hyb',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-12T10:00:00Z'),
+    });
+
+    indexMemoryWorkspace(workspace);
+
+    const cleanGitRunner = (args: readonly string[]): string | null => {
+      if (args[0] === 'branch') return 'feat/active-hyb';
+      if (args[0] === 'merge-base') return '0123456789abcdef0123456789abcdef01234567';
+      return '';
+    };
+
+    const safeChunkId = `notes-adrs:${safeNote.id}`;
+    const vecOnlyChunkId = `notes-adrs:${vecOnlyNote.id}`;
+    const quarantinedChunkId = `notes-adrs:${quarantinedNote.id}`;
+
+    let capturedAllowedIds: ReadonlySet<string> = new Set();
+    const vectorPort: MemoryVectorPort = {
+      backend: 'int8-loopback-ollama',
+      async indexChunks(chunks) {
+        return { indexed: chunks.length, skipped: 0 };
+      },
+      async searchAllowedIds(_query, allowedIds) {
+        capturedAllowedIds = allowedIds;
+        // Intentionally attempt to leak quarantinedChunkId to test defense-in-depth filtering.
+        return {
+          candidates: [
+            { chunkId: vecOnlyChunkId, score: 0.94, rank: 1 },
+            { chunkId: safeChunkId, score: 0.82, rank: 2 },
+            { chunkId: quarantinedChunkId, score: 0.99, rank: 3 },
+          ],
+        };
+      },
+      close() {
+        // noop
+      },
+    };
+
+    const rerankerPort: MemoryRerankerPort = {
+      backend: 'laya-system1',
+      async rerank(_query, candidates) {
+        const ids = candidates.map((c) => c.chunk.chunkId).reverse();
+        return { orderedIds: ids };
+      },
+    };
+
+    const hybridRes = await searchMemoryHybrid(workspace, {
+      query: 'hybtoken',
+      phase: 'verify',
+      change: 'active-hyb',
+      gitRunner: cleanGitRunner,
+      autoRefresh: false,
+      explain: true,
+      vectorPort,
+      rerankerPort,
+    });
+
+    expect(capturedAllowedIds.has(safeChunkId)).toBe(true);
+    expect(capturedAllowedIds.has(vecOnlyChunkId)).toBe(true);
+    expect(capturedAllowedIds.has(quarantinedChunkId)).toBe(false);
+
+    expect(hybridRes.mode).toBe('hybrid+rerank');
+    expect(hybridRes.warnings).toBeUndefined();
+    const hybridDocIds = hybridRes.results.map((r) => r.docId);
+    expect(hybridDocIds).toContain(safeNote.id);
+    expect(hybridDocIds).toContain(vecOnlyNote.id);
+    expect(hybridDocIds).not.toContain(quarantinedNote.id);
+    expect(hybridRes.results.some((r) => r.explain?.vecRank === 1)).toBe(true);
+    expect(hybridRes.results.some((r) => r.explain?.rerankRank === 1)).toBe(true);
+
+    // Clean degradation when both vectorPort and rerankerPort fail/warn.
+    const failingVectorPort: MemoryVectorPort = {
+      backend: 'int8-loopback-ollama',
+      async indexChunks() {
+        return { indexed: 0, skipped: 0, degradedWarning: 'Ollama offline' };
+      },
+      async searchAllowedIds() {
+        throw new Error('ECONNREFUSED 127.0.0.1:11434');
+      },
+      close() {
+        // noop
+      },
+    };
+    const degradedRerankerPort: MemoryRerankerPort = {
+      backend: 'laya-system1',
+      async rerank(_query, candidates) {
+        return {
+          orderedIds: candidates.map((c) => c.chunk.chunkId),
+          degradedWarning: 'Laya reranker skipped: laya.enabled is false',
+        };
+      },
+    };
+
+    const degradedRes = await searchMemoryHybrid(workspace, {
+      query: 'hybtoken',
+      phase: 'verify',
+      change: 'active-hyb',
+      gitRunner: cleanGitRunner,
+      autoRefresh: false,
+      vectorPort: failingVectorPort,
+      rerankerPort: degradedRerankerPort,
+    });
+    expect(degradedRes.mode).toBe('lexical-only');
+    expect(degradedRes.warnings).toHaveLength(2);
+    expect(degradedRes.warnings?.[0]).toContain('ECONNREFUSED');
+    expect(degradedRes.warnings?.[1]).toContain('laya.enabled is false');
+    expect(degradedRes.results.map((r) => r.docId)).toContain(safeNote.id);
+
+    // indexMemoryEmbeddings happy path & degraded path.
+    const embedOk = await indexMemoryEmbeddings(workspace, { vectorPort });
+    expect(embedOk.ok).toBe(true);
+    expect(embedOk.degraded).toBe(false);
+    expect(embedOk.indexed).toBeGreaterThan(0);
+
+    const embedWarn = await indexMemoryEmbeddings(workspace, { vectorPort: failingVectorPort });
+    expect(embedWarn.ok).toBe(true);
+    expect(embedWarn.degraded).toBe(true);
+    expect(embedWarn.degradedWarning).toBe('Ollama offline');
   });
 });

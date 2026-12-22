@@ -188,6 +188,7 @@ export interface MemoryVectorConfig {
 export interface MemoryRerankConfig {
   enabled: boolean;
   provider: 'laya' | 'http-rerank';
+  base_url?: string;
   top_k_candidates: number;
   timeout_ms: number;
 }
@@ -474,6 +475,7 @@ export const MemoryRerankSchema = z
   .object({
     enabled: z.boolean().default(false),
     provider: z.enum(['laya', 'http-rerank']).default('laya'),
+    base_url: MemoryVectorBaseUrlSchema.optional(),
     top_k_candidates: z
       .number()
       .int('memory.rerank.top_k_candidates must be an integer')
@@ -704,18 +706,31 @@ function normalizeMemory(raw: z.infer<typeof MemoryProfileSchema>): MemoryProfil
     };
   }
   if (raw.rerank !== undefined) {
-    out.rerank = {
+    const rerank: MemoryRerankConfig = {
       enabled: raw.rerank.enabled,
       provider: raw.rerank.provider,
       top_k_candidates: raw.rerank.top_k_candidates,
       timeout_ms: raw.rerank.timeout_ms,
     };
+    if (raw.rerank.base_url !== undefined) {
+      rerank.base_url = raw.rerank.base_url;
+    }
+    out.rerank = rerank;
   }
   return out;
 }
 
 export function resolveMemoryConfig(profile: ProjectProfile): ResolvedMemoryConfig {
   const raw = profile.memory;
+  const rerank: MemoryRerankConfig = {
+    enabled: raw?.rerank?.enabled ?? false,
+    provider: raw?.rerank?.provider ?? 'laya',
+    top_k_candidates: raw?.rerank?.top_k_candidates ?? DEFAULT_MEMORY_RERANK_TOP_K,
+    timeout_ms: raw?.rerank?.timeout_ms ?? DEFAULT_MEMORY_RERANK_TIMEOUT_MS,
+  };
+  if (raw?.rerank?.base_url !== undefined) {
+    rerank.base_url = raw.rerank.base_url;
+  }
   return {
     enabled: raw?.enabled ?? true,
     canonical_dir: raw?.canonical_dir ?? DEFAULT_MEMORY_CANONICAL_DIR,
@@ -739,12 +754,7 @@ export function resolveMemoryConfig(profile: ProjectProfile): ResolvedMemoryConf
       quantization: raw?.vector?.quantization ?? DEFAULT_MEMORY_VECTOR_QUANTIZATION,
       timeout_ms: raw?.vector?.timeout_ms ?? DEFAULT_MEMORY_VECTOR_TIMEOUT_MS,
     },
-    rerank: {
-      enabled: raw?.rerank?.enabled ?? false,
-      provider: raw?.rerank?.provider ?? 'laya',
-      top_k_candidates: raw?.rerank?.top_k_candidates ?? DEFAULT_MEMORY_RERANK_TOP_K,
-      timeout_ms: raw?.rerank?.timeout_ms ?? DEFAULT_MEMORY_RERANK_TIMEOUT_MS,
-    },
+    rerank,
   };
 }
 

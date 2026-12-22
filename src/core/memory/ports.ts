@@ -1,5 +1,12 @@
-import type { LexicalBackend, SubIndexKind } from './master-index-schema.js';
+import type {
+  LexicalBackend,
+  RerankBackend,
+  SubIndexKind,
+  VectorBackend,
+} from './master-index-schema.js';
 import type { MemoryNoteType, MemoryPhase, MemoryStatus, TrustLevel } from './schemas.js';
+
+export type MemorySearchMode = 'lexical-only' | 'hybrid' | 'lexical+rerank' | 'hybrid+rerank';
 
 export const PHASE_BIT: Readonly<Record<MemoryPhase, number>> = {
   explore: 1,
@@ -116,6 +123,8 @@ export interface LexicalEngine {
   readonly backend: LexicalBackend;
   replaceSubIndexChunks(subIndexId: string, chunks: readonly FederatedChunk[]): void;
   search(options: LexicalSearchOptions): LexicalSearchHit[];
+  listAllowedChunkIds(options: Omit<LexicalSearchOptions, 'query' | 'limit'>): ReadonlySet<string>;
+  getChunksByIds(ids: readonly string[], options?: LexicalGetOptions): Map<string, FederatedChunk>;
   getById(id: string, options?: LexicalGetOptions): FederatedChunk | null;
   getChunkCount(subIndexId?: string): number;
   vacuum?(): void;
@@ -129,10 +138,23 @@ export interface MemoryVectorHit {
 }
 
 export interface MemoryVectorPort {
-  readonly backend: string;
-  upsertChunks(namespace: string, chunks: readonly FederatedChunk[]): Promise<void>;
-  query(namespace: string, queryText: string, limit: number): Promise<MemoryVectorHit[]>;
-  close(): Promise<void>;
+  readonly backend: Exclude<VectorBackend, 'disabled'>;
+  indexChunks(
+    chunks: readonly FederatedChunk[],
+  ): Promise<{ indexed: number; skipped: number; degradedWarning?: string }>;
+  searchAllowedIds(
+    query: string,
+    allowedChunkIds: ReadonlySet<string>,
+    limit: number,
+  ): Promise<{ candidates: readonly MemoryVectorHit[]; degradedWarning?: string }>;
+  checkHealth?(): Promise<{
+    ok: boolean;
+    latencyMs?: number;
+    vectorCount?: number;
+    dbBytes?: number;
+    warning?: string;
+  }>;
+  close(): void | Promise<void>;
 }
 
 export interface MemoryRerankerCandidate {
@@ -141,10 +163,11 @@ export interface MemoryRerankerCandidate {
 }
 
 export interface MemoryRerankerPort {
-  readonly backend: string;
+  readonly backend: Exclude<RerankBackend, 'disabled'>;
   rerank(
     query: string,
     candidates: readonly MemoryRerankerCandidate[],
     limit: number,
-  ): Promise<MemoryRerankerCandidate[]>;
+  ): Promise<{ orderedIds: readonly string[]; degradedWarning?: string }>;
+  checkHealth?(): Promise<{ ok: boolean; latencyMs?: number; warning?: string }>;
 }

@@ -368,6 +368,80 @@ export class TsBm25FallbackEngine implements LexicalEngine {
     return hits;
   }
 
+  listAllowedChunkIds(options: Omit<LexicalSearchOptions, 'query' | 'limit'>): ReadonlySet<string> {
+    const allowed = new Set<string>();
+    if (options.subIndexIds !== undefined && options.subIndexIds.length === 0) {
+      return allowed;
+    }
+
+    const allowedSubIndices =
+      options.subIndexIds !== undefined ? new Set(options.subIndexIds) : null;
+
+    for (const [subIndexId, entries] of this.subIndices.entries()) {
+      if (allowedSubIndices !== null && !allowedSubIndices.has(subIndexId)) {
+        continue;
+      }
+
+      for (const entry of entries) {
+        const chunk = entry.chunk;
+        if ((chunk.phaseMask & options.phaseMask) === 0) {
+          continue;
+        }
+        if (
+          options.domain !== undefined &&
+          options.domain.length > 0 &&
+          chunk.domain !== options.domain
+        ) {
+          continue;
+        }
+        if (
+          !options.includeArchived &&
+          (chunk.status === 'archived' || chunk.status === 'superseded')
+        ) {
+          continue;
+        }
+        if (isQuarantinedByFilter(chunk, options.quarantine)) {
+          continue;
+        }
+        allowed.add(chunk.chunkId);
+      }
+    }
+
+    return allowed;
+  }
+
+  getChunksByIds(ids: readonly string[], options?: LexicalGetOptions): Map<string, FederatedChunk> {
+    const result = new Map<string, FederatedChunk>();
+    if (ids.length === 0) {
+      return result;
+    }
+
+    const targetIds = new Set(ids);
+    for (const entries of this.subIndices.values()) {
+      for (const entry of entries) {
+        const chunk = entry.chunk;
+        if (!targetIds.has(chunk.chunkId)) {
+          continue;
+        }
+        if (options?.phaseMask !== undefined && (chunk.phaseMask & options.phaseMask) === 0) {
+          continue;
+        }
+        if (
+          options?.includeArchived === false &&
+          (chunk.status === 'archived' || chunk.status === 'superseded')
+        ) {
+          continue;
+        }
+        if (isQuarantinedByFilter(chunk, options?.quarantine)) {
+          continue;
+        }
+        result.set(chunk.chunkId, chunk);
+      }
+    }
+
+    return result;
+  }
+
   getById(id: string, options?: LexicalGetOptions): FederatedChunk | null {
     let docMatch: FederatedChunk | null = null;
 

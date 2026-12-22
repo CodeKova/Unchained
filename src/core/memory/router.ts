@@ -28,11 +28,21 @@ import {
   writeFileAtomicLf,
 } from './note-store.js';
 import {
+  blendWithReranker,
+  DEFAULT_RERANK_TOP_K,
+  fuseRankLists,
+  type FusedRankItem,
+} from './fusion.js';
+import {
+  ALL_PHASES_MASK,
   PHASE_BIT,
   type FederatedChunk,
   type LexicalEngine,
-  type LexicalSearchHit,
   type MemoryQuarantineFilter,
+  type MemoryRerankerPort,
+  type MemorySearchMode,
+  type MemoryVectorHit,
+  type MemoryVectorPort,
   type SubIndexProvider,
 } from './ports.js';
 import {
@@ -52,15 +62,19 @@ import {
 import { MemoryNoteFrontmatterSchema, type MemoryPhase } from './schemas.js';
 import { extractExactAnchors } from './tokenizer.js';
 
-export const WRRF_K = 60;
-export const WRRF_WEIGHT_LEX = 1.0;
-export const WRRF_WEIGHT_TRI = 0.45;
-export const TOP_RANK_BONUS_1 = 0.012;
-export const TOP_RANK_BONUS_2_3 = 0.004;
-export const EXACT_ANCHOR_BOOST = 0.05;
-export const STATUS_FACTOR_STALE = 0.7;
-export const STATUS_FACTOR_SUPERSEDED = 0.35;
-export const STATUS_FACTOR_DEFAULT = 1.0;
+export {
+  EXACT_ANCHOR_BOOST,
+  STATUS_FACTOR_DEFAULT,
+  STATUS_FACTOR_STALE,
+  STATUS_FACTOR_SUPERSEDED,
+  TOP_RANK_BONUS_1,
+  TOP_RANK_BONUS_2_3,
+  TOP_RANK_BONUS_VEC_1,
+  WRRF_K,
+  WRRF_WEIGHT_LEX,
+  WRRF_WEIGHT_TRI,
+  WRRF_WEIGHT_VEC,
+} from './fusion.js';
 export const DEFAULT_SEARCH_LIMIT = 8;
 
 const GIT_HEAD_RE = /^[a-f0-9]{7,40}$/;
@@ -130,6 +144,25 @@ export interface SearchMemoryOptions extends MemoryProviderOptions {
 }
 
 export type SearchMemoryResult = PresentedSearchResult;
+
+export interface SearchMemoryHybridOptions extends SearchMemoryOptions {
+  vectorPort?: MemoryVectorPort;
+  rerankerPort?: MemoryRerankerPort;
+  rerankTopK?: number;
+}
+
+export interface IndexMemoryEmbeddingsOptions extends IndexMemoryOptions {
+  vectorPort?: MemoryVectorPort;
+}
+
+export interface IndexMemoryEmbeddingsResult {
+  ok: true;
+  indexResult: IndexMemoryResult;
+  indexed: number;
+  skipped: number;
+  degraded: boolean;
+  degradedWarning?: string;
+}
 
 export interface GetMemoryItemOptions extends MemoryProviderOptions {
   phase: MemoryPhase;
@@ -541,38 +574,6 @@ export function checkMemoryIndex(
   return result;
 }
 
-function matchesAnyExactAnchor(chunk: FederatedChunk, anchors: readonly string[]): boolean {
-  if (anchors.length === 0) {
-    return false;
-  }
-
-  const docLower = chunk.docId.toLowerCase();
-  const chunkLower = chunk.chunkId.toLowerCase();
-  const pathLower = chunk.sourcePath.toLowerCase();
-  const anchorTokens = new Set(
-    chunk.anchorsText
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((t) => t.length > 0),
-  );
-  const anchorsRawLower = chunk.anchorsText.toLowerCase();
-
-  for (const anchor of anchors) {
-    const norm = anchor.toLowerCase();
-    if (
-      docLower === norm ||
-      pathLower === norm ||
-      anchorTokens.has(norm) ||
-      chunkLower.includes(norm) ||
-      (norm.includes('/') && anchorsRawLower.includes(norm))
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 function routeProvidersForQuery(
   providers: readonly SubIndexProvider[],
   phase: MemoryPhase,
@@ -612,64 +613,37 @@ function routeProvidersForQuery(
   return [...prioritized, ...rest];
 }
 
-function computeStatusFactor(status: FederatedChunk['status']): number {
-  if (status === 'stale') {
-    return STATUS_FACTOR_STALE;
-  }
-  if (status === 'superseded') {
-    return STATUS_FACTOR_SUPERSEDED;
-  }
-  return STATUS_FACTOR_DEFAULT;
-}
-
-function scoreLexicalHit(
-  hit: LexicalSearchHit,
-  anchors: readonly string[],
+function fusedToPresenterHit(
+  item: FusedRankItem,
+  includeHybridExplain: boolean,
 ): PresenterInputHit {
-  const lexTerm = hit.lexRank !== null ? WRRF_WEIGHT_LEX / (WRRF_K + hit.lexRank) : 0;
-  const triTerm = hit.triRank !== null ? WRRF_WEIGHT_TRI / (WRRF_K + hit.triRank) : 0;
-  const topRankBoost =
-    hit.lexRank === 1
-      ? TOP_RANK_BONUS_1
-      : hit.lexRank === 2 || hit.lexRank === 3
-        ? TOP_RANK_BONUS_2_3
-        : 0;
-  const anchorBoost = matchesAnyExactAnchor(hit.chunk, anchors) ? EXACT_ANCHOR_BOOST : 0;
-  const statusFactor = computeStatusFactor(hit.chunk.status);
-
-  const score = (lexTerm + triTerm + topRankBoost + anchorBoost) * statusFactor;
-
+  if (includeHybridExplain) {
+    return {
+      chunk: item.chunk,
+      score: item.score,
+      explain: { ...item.explain },
+    };
+  }
   return {
-    chunk: hit.chunk,
-    score,
+    chunk: item.chunk,
+    score: item.score,
     explain: {
-      lexRank: hit.lexRank,
-      triRank: hit.triRank,
-      lexScore: hit.lexScore,
-      triScore: hit.triScore,
-      anchorBoost,
-      topRankBoost,
-      statusFactor,
+      lexRank: item.explain.lexRank,
+      triRank: item.explain.triRank,
+      lexScore: item.explain.lexScore,
+      triScore: item.explain.triScore,
+      anchorBoost: item.explain.anchorBoost,
+      topRankBoost: item.explain.topRankBoost,
+      statusFactor: item.explain.statusFactor,
     },
   };
 }
 
-/**
- * Performs 0-token routed federated lexical search with optional incremental
- * auto-refresh (R4-1A), exact-anchor fast-path boost, wRRF fusion, status
- * attenuation, and strict token / 16 KiB UTF-8 budget enforcement.
- */
-export function searchMemory(
+function resolveSearchBackend(
   workspaceRoot: string,
   options: SearchMemoryOptions,
-): SearchMemoryResult {
-  const providers = resolveProviders(options);
-  const limit = Math.max(1, Math.floor(options.limit ?? DEFAULT_SEARCH_LIMIT));
-  const budgetTokens = options.budgetTokens ?? DEFAULT_MEMORY_BUDGET_TOKENS;
-  const hardCapBytes = options.hardCapBytes ?? MEMORY_HARD_CAP_BYTES;
-  const anchors = extractExactAnchors(options.query);
-
-  let backendToUse: LexicalBackend;
+  providers: readonly SubIndexProvider[],
+): LexicalBackend {
   if (options.autoRefresh !== false) {
     const refreshOpts: IndexMemoryOptions = {
       providers,
@@ -687,17 +661,33 @@ export function searchMemory(
       refreshOpts.fts5ProbeOverride = options.fts5ProbeOverride;
     }
     const refreshResult = indexMemoryWorkspace(workspaceRoot, refreshOpts);
-    backendToUse = refreshResult.manifest.lexical_backend;
-  } else {
-    const manifestPath = getMasterIndexPath(workspaceRoot, options.cacheDir);
-    const existing = readManifestReadOnly(manifestPath);
-    if (existing.exists && existing.valid) {
-      backendToUse = existing.manifest.lexical_backend;
-    } else {
-      const probe = probeSqliteFts5(options.fts5ProbeOverride);
-      backendToUse = probe.available ? 'node-sqlite-fts5' : 'ts-bm25-fallback';
-    }
+    return refreshResult.manifest.lexical_backend;
   }
+
+  const manifestPath = getMasterIndexPath(workspaceRoot, options.cacheDir);
+  const existing = readManifestReadOnly(manifestPath);
+  if (existing.exists && existing.valid) {
+    return existing.manifest.lexical_backend;
+  }
+  const probe = probeSqliteFts5(options.fts5ProbeOverride);
+  return probe.available ? 'node-sqlite-fts5' : 'ts-bm25-fallback';
+}
+
+/**
+ * Performs 0-token routed federated lexical search with optional incremental
+ * auto-refresh (R4-1A), exact-anchor fast-path boost, wRRF fusion, status
+ * attenuation, and strict token / 16 KiB UTF-8 budget enforcement.
+ */
+export function searchMemory(
+  workspaceRoot: string,
+  options: SearchMemoryOptions,
+): SearchMemoryResult {
+  const providers = resolveProviders(options);
+  const limit = Math.max(1, Math.floor(options.limit ?? DEFAULT_SEARCH_LIMIT));
+  const budgetTokens = options.budgetTokens ?? DEFAULT_MEMORY_BUDGET_TOKENS;
+  const hardCapBytes = options.hardCapBytes ?? MEMORY_HARD_CAP_BYTES;
+  const anchors = extractExactAnchors(options.query);
+  const backendToUse = resolveSearchBackend(workspaceRoot, options, providers);
 
   const routedSubIndices = routeProvidersForQuery(
     providers,
@@ -719,6 +709,7 @@ export function searchMemory(
       query: options.query,
       phase: options.phase,
       lexicalBackend: backendToUse,
+      mode: 'lexical-only',
       budgetTokens,
       hardCapBytes,
       includeExplain: options.explain === true,
@@ -750,21 +741,15 @@ export function searchMemory(
     }
 
     const rawHits = engine.search(searchOpts);
-    const scored = rawHits.map((hit) => scoreLexicalHit(hit, anchors));
-    scored.sort((a, b) => {
-      if (b.score !== a.score) {
-        return b.score - a.score;
-      }
-      return a.chunk.chunkId.localeCompare(b.chunk.chunkId);
-    });
-
-    const truncatedByLimit = scored.length > limit;
-    const topHits = scored.slice(0, limit);
+    const fused = fuseRankLists({ lexicalHits: rawHits, anchors });
+    const truncatedByLimit = fused.length > limit;
+    const topHits = fused.slice(0, limit).map((item) => fusedToPresenterHit(item, false));
 
     return presentSearchResults(topHits, {
       query: options.query,
       phase: options.phase,
       lexicalBackend: engine.backend,
+      mode: 'lexical-only',
       budgetTokens,
       hardCapBytes,
       includeExplain: options.explain === true,
@@ -774,6 +759,257 @@ export function searchMemory(
     });
   } finally {
     engine.close();
+  }
+}
+
+/**
+ * Performs routed federated hybrid search combining lexical retrieval,
+ * optional quarantined vector recall (`allowedChunkIds`), calibrated wRRF
+ * fusion, and optional Position-Aware reranking with clean degradation.
+ */
+export async function searchMemoryHybrid(
+  workspaceRoot: string,
+  options: SearchMemoryHybridOptions,
+): Promise<SearchMemoryResult> {
+  const providers = resolveProviders(options);
+  const limit = Math.max(1, Math.floor(options.limit ?? DEFAULT_SEARCH_LIMIT));
+  const budgetTokens = options.budgetTokens ?? DEFAULT_MEMORY_BUDGET_TOKENS;
+  const hardCapBytes = options.hardCapBytes ?? MEMORY_HARD_CAP_BYTES;
+  const anchors = extractExactAnchors(options.query);
+  const backendToUse = resolveSearchBackend(workspaceRoot, options, providers);
+
+  const routedSubIndices = routeProvidersForQuery(
+    providers,
+    options.phase,
+    anchors,
+    options.subIndexId,
+  );
+
+  const quarantine = resolveQuarantineFilter(workspaceRoot, {
+    phase: options.phase,
+    change: options.change,
+    canonicalDir: options.canonicalDir,
+    baseRef: options.baseRef,
+    gitRunner: options.gitRunner,
+  });
+
+  if (routedSubIndices.length === 0) {
+    return presentSearchResults([], {
+      query: options.query,
+      phase: options.phase,
+      lexicalBackend: backendToUse,
+      mode: 'lexical-only',
+      budgetTokens,
+      hardCapBytes,
+      includeExplain: options.explain === true,
+      routedSubIndices: [],
+      quarantine,
+    });
+  }
+
+  const candidateLimit = Math.max(limit * 4, 60);
+  const phaseMask = PHASE_BIT[options.phase];
+  const includeArchived = options.includeArchived === true;
+  const warnings: string[] = [];
+
+  const { engine } = openLexicalEngine(workspaceRoot, backendToUse, options.cacheDir);
+  try {
+    const filterOpts: {
+      phaseMask: number;
+      subIndexIds: readonly string[];
+      domain?: string;
+      includeArchived: boolean;
+      quarantine: MemoryQuarantineFilter;
+    } = {
+      phaseMask,
+      subIndexIds: routedSubIndices,
+      includeArchived,
+      quarantine,
+    };
+    if (options.domain !== undefined && options.domain.length > 0) {
+      filterOpts.domain = options.domain;
+    }
+
+    const rawLexHits = engine.search({
+      ...filterOpts,
+      query: options.query,
+      limit: candidateLimit,
+    });
+
+    let vectorHits: readonly MemoryVectorHit[] = [];
+    let vectorChunksById: Map<string, FederatedChunk> | undefined;
+    let vectorActive = false;
+
+    if (options.vectorPort !== undefined) {
+      const allowedChunkIds = engine.listAllowedChunkIds(filterOpts);
+      try {
+        const vecRes = await options.vectorPort.searchAllowedIds(
+          options.query,
+          allowedChunkIds,
+          candidateLimit,
+        );
+        if (vecRes.degradedWarning !== undefined) {
+          warnings.push(vecRes.degradedWarning);
+        } else {
+          vectorActive = true;
+        }
+        const safeVecHits = vecRes.candidates.filter((hit) => allowedChunkIds.has(hit.chunkId));
+        vectorHits = safeVecHits;
+
+        const lexIds = new Set(rawLexHits.map((h) => h.chunk.chunkId));
+        const missingIds = safeVecHits
+          .map((h) => h.chunkId)
+          .filter((id) => !lexIds.has(id));
+        if (missingIds.length > 0) {
+          vectorChunksById = engine.getChunksByIds(missingIds, {
+            phaseMask,
+            includeArchived,
+            quarantine,
+          });
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        warnings.push(`Vector search degraded: ${msg}`);
+        vectorHits = [];
+        vectorActive = false;
+      }
+    }
+
+    const fuseInput: Parameters<typeof fuseRankLists>[0] = {
+      lexicalHits: rawLexHits,
+      vectorHits,
+      anchors,
+    };
+    if (vectorChunksById !== undefined) {
+      fuseInput.vectorChunksById = vectorChunksById;
+    }
+    let fused = fuseRankLists(fuseInput);
+
+    let rerankActive = false;
+    if (options.rerankerPort !== undefined && fused.length > 0) {
+      const topK = Math.max(1, Math.min(options.rerankTopK ?? DEFAULT_RERANK_TOP_K, fused.length));
+      const candidates = fused.slice(0, topK).map((item) => ({
+        chunk: item.chunk,
+        score: item.score,
+      }));
+      try {
+        const rerankRes = await options.rerankerPort.rerank(options.query, candidates, topK);
+        if (rerankRes.degradedWarning !== undefined) {
+          warnings.push(rerankRes.degradedWarning);
+        } else if (rerankRes.orderedIds.length > 0) {
+          fused = blendWithReranker(fused, rerankRes.orderedIds, topK);
+          rerankActive = true;
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        warnings.push(`Reranker degraded: ${msg}`);
+        rerankActive = false;
+      }
+    }
+
+    const mode: MemorySearchMode =
+      vectorActive && rerankActive
+        ? 'hybrid+rerank'
+        : vectorActive
+          ? 'hybrid'
+          : rerankActive
+            ? 'lexical+rerank'
+            : 'lexical-only';
+
+    const truncatedByLimit = fused.length > limit;
+    const includeHybridExplain = vectorActive || rerankActive;
+    const topHits = fused
+      .slice(0, limit)
+      .map((item) => fusedToPresenterHit(item, includeHybridExplain));
+
+    const presentOpts: Parameters<typeof presentSearchResults>[1] = {
+      query: options.query,
+      phase: options.phase,
+      lexicalBackend: engine.backend,
+      mode,
+      budgetTokens,
+      hardCapBytes,
+      includeExplain: options.explain === true,
+      truncatedByLimit,
+      routedSubIndices,
+      quarantine,
+    };
+    if (warnings.length > 0) {
+      presentOpts.warnings = warnings;
+    }
+
+    return presentSearchResults(topHits, presentOpts);
+  } finally {
+    engine.close();
+  }
+}
+
+/**
+ * Indexes the federated lexical Master Index and, when `vectorPort` is supplied,
+ * incrementally embeds all indexed chunks while degrading cleanly on sidecar errors.
+ */
+export async function indexMemoryEmbeddings(
+  workspaceRoot: string,
+  options: IndexMemoryEmbeddingsOptions = {},
+): Promise<IndexMemoryEmbeddingsResult> {
+  const { vectorPort, ...indexOpts } = options;
+  const indexResult = indexMemoryWorkspace(workspaceRoot, indexOpts);
+
+  if (vectorPort === undefined) {
+    return {
+      ok: true,
+      indexResult,
+      indexed: 0,
+      skipped: 0,
+      degraded: false,
+    };
+  }
+
+  let chunks: FederatedChunk[] = [];
+  const { engine } = openLexicalEngine(
+    workspaceRoot,
+    indexResult.manifest.lexical_backend,
+    options.cacheDir,
+  );
+  try {
+    const allowedIds = engine.listAllowedChunkIds({
+      phaseMask: ALL_PHASES_MASK,
+      includeArchived: true,
+    });
+    if (allowedIds.size > 0) {
+      const hydrated = engine.getChunksByIds([...allowedIds], {
+        phaseMask: ALL_PHASES_MASK,
+        includeArchived: true,
+      });
+      chunks = [...hydrated.values()];
+    }
+  } finally {
+    engine.close();
+  }
+
+  try {
+    const embedRes = await vectorPort.indexChunks(chunks);
+    const result: IndexMemoryEmbeddingsResult = {
+      ok: true,
+      indexResult,
+      indexed: embedRes.indexed,
+      skipped: embedRes.skipped,
+      degraded: embedRes.degradedWarning !== undefined,
+    };
+    if (embedRes.degradedWarning !== undefined) {
+      result.degradedWarning = embedRes.degradedWarning;
+    }
+    return result;
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return {
+      ok: true,
+      indexResult,
+      indexed: 0,
+      skipped: chunks.length,
+      degraded: true,
+      degradedWarning: `Vector embedding degraded: ${msg}`,
+    };
   }
 }
 

@@ -25,6 +25,7 @@ const CANONICAL_FEATURES = [
   'memory-canonical-store.feature',
   'federated-master-index.feature',
   'memory-phase-quarantine-and-rot-guard.feature',
+  'opt-in-vector-sidecar-and-wrrf-rerank.feature',
 ] as const;
 
 const tempDirs: string[] = [];

@@ -3,12 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import {
-  compileSkills,
-  computeSha256,
-  loadSkillsLock,
-  loadSkillsRegistry,
-} from '../src/core/index.js';
+import { compileSkills } from '../src/core/skill-compiler.js';
+import { computeSha256 } from '../src/core/delta.js';
+import { loadSkillsLock, loadSkillsRegistry } from '../src/core/governance-schemas.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 

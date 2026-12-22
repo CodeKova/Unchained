@@ -2,23 +2,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { analyzeCorpus } from '../src/core/corpus.js';
+import { ConfigError, loadProjectProfile, SUPPORTED_AGENTS } from '../src/core/config.js';
 import {
-  analyzeCorpus,
-  ConfigError,
   getDefaultScriptType,
   initializeWorkspace,
   InitValidationError,
   isWorkspaceInitialized,
-  lintFeatureFile,
-  loadHooksConfig,
-  loadProjectProfile,
-  loadSkillsRegistry,
   mapAgentsToHookTargets,
   parseAgentInputs,
   parseScriptType,
   resolveBundledSkillsDir,
-  SUPPORTED_AGENTS,
-} from '../src/core/index.js';
+} from '../src/core/init.js';
+import { lintFeatureFile } from '../src/core/linter.js';
+import { loadHooksConfig, loadSkillsRegistry } from '../src/core/governance-schemas.js';
 
 const tempDirs: string[] = [];
 

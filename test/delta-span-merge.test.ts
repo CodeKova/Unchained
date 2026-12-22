@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { applyTargetSpanMerge } from '../src/core/span-merge.js';
 import {
-  applyTargetSpanMerge,
   computeSha256,
   DeltaValidationError,
-  initializeWorkspace,
   isLikelyFeaturePath,
   parseDeltaYaml,
-} from '../src/core/index.js';
+} from '../src/core/delta.js';
+import { initializeWorkspace } from '../src/core/init.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'unchained.js');

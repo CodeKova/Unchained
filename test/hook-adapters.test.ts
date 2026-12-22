@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateHookAdapters, HookAdapterError } from '../src/core/index.js';
+import { generateHookAdapters, HookAdapterError } from '../src/core/hook-adapters.js';
 
 const tempDirs: string[] = [];
 

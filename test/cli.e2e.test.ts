@@ -1,21 +1,16 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
-const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
-
-function runBin(args: string[], cwd: string): { status: number | null; stdout: string; stderr: string } {
-  const res = spawnSync(process.execPath, [BIN_PATH, ...args], {
-    cwd,
-    encoding: 'utf8',
-  });
-  return {
-    status: res.status,
-    stdout: res.stdout,
-    stderr: res.stderr,
-  };
+function runBin(
+  args: string[],
+  cwd: string,
+): Promise<{ status: number; stdout: string; stderr: string }> {
+  return runCliInProcess(args, { cwd });
 }
 
 function git(args: string[], cwd: string): void {
@@ -23,16 +18,16 @@ function git(args: string[], cwd: string): void {
 }
 
 describe('unchained CLI E2E', () => {
-  it('initializes workspace with init --format json and reports status', () => {
+  it('initializes workspace with init --format json and reports status', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-init-'));
     try {
-      const initRes = runBin(['init', '--format', 'json'], tmpDir);
+      const initRes = await runBin(['init', '--format', 'json'], tmpDir);
       expect(initRes.status).toBe(0);
       const initJson = JSON.parse(initRes.stdout) as { root: string; created: string[] };
       expect(initJson.root).toBe(fs.realpathSync.native(tmpDir));
       expect(initJson.created).toContain(path.join('.unchained', 'project-profile.yaml'));
 
-      const statusRes = runBin(['status', '--format', 'json'], tmpDir);
+      const statusRes = await runBin(['status', '--format', 'json'], tmpDir);
       expect(statusRes.status).toBe(0);
       const statusJson = JSON.parse(statusRes.stdout) as {
         root: string;
@@ -43,11 +38,11 @@ describe('unchained CLI E2E', () => {
       expect(statusJson.hasProfile).toBe(true);
       expect(statusJson.featureFileCount).toBe(0);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('exits 1 and reports no-feature-background-with-rules in JSON', () => {
+  it('exits 1 and reports no-feature-background-with-rules in JSON', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-bg-rule-'));
     try {
       const featureFile = path.join(tmpDir, 'billing-rules.feature');
@@ -65,7 +60,7 @@ describe('unchained CLI E2E', () => {
         'utf8',
       );
 
-      const res = runBin(['lint', featureFile, '--format', 'json'], tmpDir);
+      const res = await runBin(['lint', featureFile, '--format', 'json'], tmpDir);
       expect(res.status).toBe(1);
       const json = JSON.parse(res.stdout) as {
         errorCount: number;
@@ -74,11 +69,11 @@ describe('unchained CLI E2E', () => {
       expect(json.errorCount).toBeGreaterThanOrEqual(1);
       expect(json.violations.some((v) => v.rule === 'no-feature-background-with-rules')).toBe(true);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('groups near-duplicate steps across files in corpus mode and exports steps catalog', () => {
+  it('groups near-duplicate steps across files in corpus mode and exports steps catalog', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-corpus-'));
     try {
       const areaA = path.join(tmpDir, 'specs-workspace', 'specs', 'orders');
@@ -109,7 +104,7 @@ describe('unchained CLI E2E', () => {
         'utf8',
       );
 
-      const lintRes = runBin(['lint', '--corpus', '--format', 'json'], tmpDir);
+      const lintRes = await runBin(['lint', '--corpus', '--format', 'json'], tmpDir);
       expect(lintRes.status).toBe(0);
       const lintJson = JSON.parse(lintRes.stdout) as {
         corpus: {
@@ -121,7 +116,7 @@ describe('unchained CLI E2E', () => {
       expect(groupedTexts).toContain('the customer submits the order');
       expect(groupedTexts).toContain('the customer submits an order');
 
-      const stepsRes = runBin(['steps', '--unused', '--format', 'json'], tmpDir);
+      const stepsRes = await runBin(['steps', '--unused', '--format', 'json'], tmpDir);
       expect(stepsRes.status).toBe(0);
       const stepsJson = JSON.parse(stepsRes.stdout) as {
         steps: Array<{ text: string; count: number }>;
@@ -130,11 +125,11 @@ describe('unchained CLI E2E', () => {
       expect(stepsJson.steps[0]).toMatchObject({ text: 'an authenticated customer', count: 2 });
       expect(Array.isArray(stepsJson.unused)).toBe(true);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('operates against active git worktree root in status and lint', () => {
+  it('operates against active git worktree root in status and lint', async () => {
     const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-wt-'));
     const mainRepo = path.join(baseDir, 'main');
     const worktreeDir = path.join(baseDir, 'worktree');
@@ -151,14 +146,14 @@ describe('unchained CLI E2E', () => {
       const realWorktree = fs.realpathSync.native(worktreeDir);
       const realMain = fs.realpathSync.native(mainRepo);
 
-      const statusRes = runBin(['status', '--format', 'json'], worktreeDir);
+      const statusRes = await runBin(['status', '--format', 'json'], worktreeDir);
       expect(statusRes.status).toBe(0);
       const statusJson = JSON.parse(statusRes.stdout) as { root: string; isGitWorktree: boolean };
       expect(statusJson.root).toBe(realWorktree);
       expect(statusJson.root).not.toBe(realMain);
       expect(statusJson.isGitWorktree).toBe(true);
 
-      const lintRes = runBin(['lint', '--format', 'json'], worktreeDir);
+      const lintRes = await runBin(['lint', '--format', 'json'], worktreeDir);
       expect(lintRes.status).toBe(0);
       const lintJson = JSON.parse(lintRes.stdout) as { root: string };
       expect(lintJson.root).toBe(realWorktree);
@@ -168,25 +163,25 @@ describe('unchained CLI E2E', () => {
       } catch {
         // ignore cleanup errors
       }
-      fs.rmSync(baseDir, { recursive: true, force: true });
+      removeDirWithRetry(baseDir);
     }
   });
 
-  it('returns exit code 2 on unknown command, missing path, or invalid YAML config', () => {
+  it('returns exit code 2 on unknown command, missing path, or invalid YAML config', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-err-'));
     try {
-      expect(runBin(['unknown-cmd'], tmpDir).status).toBe(2);
-      expect(runBin(['lint', 'does-not-exist.feature'], tmpDir).status).toBe(2);
+      expect((await runBin(['unknown-cmd'], tmpDir)).status).toBe(2);
+      expect((await runBin(['lint', 'does-not-exist.feature'], tmpDir)).status).toBe(2);
 
       fs.mkdirSync(path.join(tmpDir, '.unchained'), { recursive: true });
       fs.writeFileSync(path.join(tmpDir, '.unchained', 'project-profile.yaml'), 'bdd: [unclosed', 'utf8');
-      expect(runBin(['lint', '--format', 'json'], tmpDir).status).toBe(2);
+      expect((await runBin(['lint', '--format', 'json'], tmpDir)).status).toBe(2);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('lints 100 .feature files (~1,000 steps) in --corpus mode within 2000ms', () => {
+  it('lints 100 .feature files (~1,000 steps) in --corpus mode within 2000ms', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-perf-'));
     try {
       for (let i = 0; i < 100; i += 1) {
@@ -214,7 +209,7 @@ describe('unchained CLI E2E', () => {
       }
 
       const start = performance.now();
-      const res = runBin(['lint', tmpDir, '--corpus', '--format', 'json'], tmpDir);
+      const res = await runBin(['lint', tmpDir, '--corpus', '--format', 'json'], tmpDir);
       const elapsedMs = performance.now() - start;
 
       expect(res.status).toBe(0);
@@ -228,15 +223,15 @@ describe('unchained CLI E2E', () => {
       expect(json.corpus.totalSteps).toBe(1000);
       expect(json.corpus.nearDuplicateGroups.length).toBeGreaterThanOrEqual(1);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('supports unchained init with --agent/--ai, --script, --force, --non-interactive, JSON contracts, and status propagation', () => {
+  it('supports unchained init with --agent/--ai, --script, --force, --non-interactive, JSON contracts, and status propagation', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-init-e2e-'));
     try {
       // Invalid agent fails closed with exit 2 and zero filesystem writes
-      const badRes = runBin(['init', '--agent', 'desconocido', '--format', 'json'], tmpDir);
+      const badRes = await runBin(['init', '--agent', 'desconocido', '--format', 'json'], tmpDir);
       expect(badRes.status).toBe(2);
       const badJson = JSON.parse(badRes.stdout) as { ok: boolean; code: string; error: string };
       expect(badJson.ok).toBe(false);
@@ -244,7 +239,7 @@ describe('unchained CLI E2E', () => {
       expect(fs.existsSync(path.join(tmpDir, '.unchained'))).toBe(false);
 
       // Direct init with agent list and script type in JSON format
-      const okRes = runBin(
+      const okRes = await runBin(
         ['init', '--agent', 'claude,cursor', '--script', 'sh', '--format', 'json'],
         tmpDir,
       );
@@ -261,7 +256,7 @@ describe('unchained CLI E2E', () => {
       expect(okJson.hookTargets).toEqual(['claude', 'cursor']);
 
       // Status reports agents and scriptType
-      const statusRes = runBin(['status', '--format', 'json'], tmpDir);
+      const statusRes = await runBin(['status', '--format', 'json'], tmpDir);
       expect(statusRes.status).toBe(0);
       const statusJson = JSON.parse(statusRes.stdout) as {
         agents: string[] | null;
@@ -271,7 +266,7 @@ describe('unchained CLI E2E', () => {
       expect(statusJson.scriptType).toBe('sh');
 
       // --force with --ai updates targets and script_type
-      const forceRes = runBin(
+      const forceRes = await runBin(
         ['init', '--force', '--ai', 'codex', '--script', 'ps', '--non-interactive'],
         tmpDir,
       );
@@ -279,16 +274,16 @@ describe('unchained CLI E2E', () => {
       expect(forceRes.stdout).toContain('Next step: unchained sync --update-lock');
 
       const statusAfter = JSON.parse(
-        runBin(['status', '--format', 'json'], tmpDir).stdout,
+        (await runBin(['status', '--format', 'json'], tmpDir)).stdout,
       ) as { agents: string[] | null; scriptType: string | null };
       expect(statusAfter.agents).toEqual(['codex']);
       expect(statusAfter.scriptType).toBe('ps');
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('exposes userLanguage in unchained status JSON and text output', () => {
+  it('exposes userLanguage in unchained status JSON and text output', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-lang-'));
     try {
       fs.mkdirSync(path.join(tmpDir, '.unchained'), { recursive: true });
@@ -298,7 +293,7 @@ describe('unchained CLI E2E', () => {
         'utf8',
       );
 
-      const withoutLang = runBin(['status', '--format', 'json'], tmpDir);
+      const withoutLang = await runBin(['status', '--format', 'json'], tmpDir);
       expect(withoutLang.status).toBe(0);
       const parsedWithout = JSON.parse(withoutLang.stdout) as { userLanguage: string | null };
       expect(parsedWithout.userLanguage).toBeNull();
@@ -309,20 +304,20 @@ describe('unchained CLI E2E', () => {
         'utf8',
       );
 
-      const withLangJson = runBin(['status', '--format', 'json'], tmpDir);
+      const withLangJson = await runBin(['status', '--format', 'json'], tmpDir);
       expect(withLangJson.status).toBe(0);
       const parsedWith = JSON.parse(withLangJson.stdout) as { userLanguage: string | null };
       expect(parsedWith.userLanguage).toBe('es');
 
-      const withLangText = runBin(['status'], tmpDir);
+      const withLangText = await runBin(['status'], tmpDir);
       expect(withLangText.status).toBe(0);
       expect(withLangText.stdout).toContain('userLanguage: es');
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('prints [INFO] degradation notices in text and json for tamper-check and impact on non-TS/JS repos', () => {
+  it('prints [INFO] degradation notices in text and json for tamper-check and impact on non-TS/JS repos', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-multilang-'));
     try {
       fs.mkdirSync(path.join(tmpDir, '.unchained'), { recursive: true });
@@ -369,7 +364,7 @@ describe('unchained CLI E2E', () => {
         'utf8',
       );
 
-      const tamperJson = runBin(['tamper-check', '--strict', '--format', 'json'], tmpDir);
+      const tamperJson = await runBin(['tamper-check', '--strict', '--format', 'json'], tmpDir);
       expect(tamperJson.status).toBe(0);
       const parsedTamper = JSON.parse(tamperJson.stdout) as {
         ok: boolean;
@@ -380,11 +375,11 @@ describe('unchained CLI E2E', () => {
       expect(parsedTamper.degraded).toBe(true);
       expect(parsedTamper.notices.some((n) => n.code === 'AST_SKIPPED_NON_TS_JS')).toBe(true);
 
-      const tamperText = runBin(['tamper-check', '--strict', '--format', 'text'], tmpDir);
+      const tamperText = await runBin(['tamper-check', '--strict', '--format', 'text'], tmpDir);
       expect(tamperText.status).toBe(0);
       expect(tamperText.stdout).toContain('[INFO] (AST_SKIPPED_NON_TS_JS)');
 
-      const impactJson = runBin(['impact', '--change', 'go-chg', '--format', 'json'], tmpDir);
+      const impactJson = await runBin(['impact', '--change', 'go-chg', '--format', 'json'], tmpDir);
       expect(impactJson.status).toBe(0);
       const parsedImpact = JSON.parse(impactJson.stdout) as {
         degraded: boolean;
@@ -393,20 +388,20 @@ describe('unchained CLI E2E', () => {
       expect(parsedImpact.degraded).toBe(true);
       expect(parsedImpact.notices.some((n) => n.code === 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS')).toBe(true);
 
-      const impactText = runBin(['impact', '--change', 'go-chg', '--format', 'text'], tmpDir);
+      const impactText = await runBin(['impact', '--change', 'go-chg', '--format', 'text'], tmpDir);
       expect(impactText.status).toBe(0);
       expect(impactText.stdout).toContain('[INFO] (IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS)');
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 
-  it('supports opt-in Laya flags, surgical --force --no-laya, and fail-closed validation on init', () => {
+  it('supports opt-in Laya flags, surgical --force --no-laya, and fail-closed validation on init', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-laya-init-'));
     const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-laya-bad-'));
     try {
       // 1. Default init: laya.enabled is false
-      const defaultRes = runBin(
+      const defaultRes = await runBin(
         ['init', '--agent', 'antigravity', '--script', 'ps', '--format', 'json'],
         tmpDir,
       );
@@ -421,7 +416,7 @@ describe('unchained CLI E2E', () => {
       const invariantsPath = path.join(tmpDir, '.unchained', 'invariants.yaml');
       fs.writeFileSync(invariantsPath, 'schema_version: "2.0"\ninvariants: []\n', 'utf8');
 
-      const enableRes = runBin(
+      const enableRes = await runBin(
         ['init', '--force', '--agent', 'antigravity', '--script', 'ps', '--laya', '--laya-model', 'laya', '--format', 'json'],
         tmpDir,
       );
@@ -433,7 +428,7 @@ describe('unchained CLI E2E', () => {
       expect(enableJson.laya.model).toBe('laya');
 
       // 3. Disable Laya surgically with --force --no-laya --non-interactive
-      const disableRes = runBin(
+      const disableRes = await runBin(
         ['init', '--force', '--no-laya', '--non-interactive', '--format', 'json'],
         tmpDir,
       );
@@ -446,7 +441,7 @@ describe('unchained CLI E2E', () => {
       expect(fs.readFileSync(invariantsPath, 'utf8')).toBe('schema_version: "2.0"\ninvariants: []\n');
 
       // 4. Fail-closed on non-loopback URL without creating .unchained/
-      const badUrlRes = runBin(
+      const badUrlRes = await runBin(
         ['init', '--laya', '--laya-url', 'http://192.168.1.50:8000', '--format', 'json'],
         badDir,
       );
@@ -457,22 +452,22 @@ describe('unchained CLI E2E', () => {
       expect(fs.existsSync(path.join(badDir, '.unchained'))).toBe(false);
 
       // 5. Fail-closed on conflicting --laya --no-laya
-      const conflictRes = runBin(['init', '--laya', '--no-laya', '--format', 'json'], badDir);
+      const conflictRes = await runBin(['init', '--laya', '--no-laya', '--format', 'json'], badDir);
       expect(conflictRes.status).toBe(2);
       const conflictJson = JSON.parse(conflictRes.stdout) as { ok: boolean; code: string };
       expect(conflictJson.ok).toBe(false);
       expect(conflictJson.code).toBe('CONFLICTING_LAYA_FLAGS');
       expect(fs.existsSync(path.join(badDir, '.unchained'))).toBe(false);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      fs.rmSync(badDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
+      removeDirWithRetry(badDir);
     }
   });
 
-  it('unchained laya status/doctor return exit 0 with structured JSON and fail-closed on invalid subcommand/port', () => {
+  it('unchained laya status/doctor return exit 0 with structured JSON and fail-closed on invalid subcommand/port', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-e2e-laya-cli-'));
     try {
-      const statusRes = runBin(['laya', 'status', '--format', 'json'], tmpDir);
+      const statusRes = await runBin(['laya', 'status', '--format', 'json'], tmpDir);
       expect(statusRes.status).toBe(0);
       const statusJson = JSON.parse(statusRes.stdout) as {
         installed: boolean;
@@ -485,7 +480,7 @@ describe('unchained CLI E2E', () => {
       expect(['running', 'stale', 'missing']).toContain(statusJson.pidState);
       expect(statusJson.endpoint).toContain('127.0.0.1');
 
-      const doctorRes = runBin(['laya', 'doctor', '--format', 'json'], tmpDir);
+      const doctorRes = await runBin(['laya', 'doctor', '--format', 'json'], tmpDir);
       expect(doctorRes.status).toBe(0);
       const doctorJson = JSON.parse(doctorRes.stdout) as {
         checks: Array<{ id: string; status: string }>;
@@ -496,19 +491,19 @@ describe('unchained CLI E2E', () => {
       expect(checkIds).toContain('env_permissions');
       expect(checkIds).toContain('license');
 
-      const badSub = runBin(['laya', 'bogus', '--format', 'json'], tmpDir);
+      const badSub = await runBin(['laya', 'bogus', '--format', 'json'], tmpDir);
       expect(badSub.status).toBe(2);
       const badSubJson = JSON.parse(badSub.stdout) as { ok: boolean; code: string };
       expect(badSubJson.ok).toBe(false);
       expect(badSubJson.code).toBe('UNKNOWN_SUBCOMMAND');
 
-      const badPort = runBin(['laya', 'start', '--port', '70000', '--format', 'json'], tmpDir);
+      const badPort = await runBin(['laya', 'start', '--port', '70000', '--format', 'json'], tmpDir);
       expect(badPort.status).toBe(2);
       const badPortJson = JSON.parse(badPort.stdout) as { ok: boolean; code: string };
       expect(badPortJson.ok).toBe(false);
       expect(badPortJson.code).toBe('INVALID_PORT');
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeDirWithRetry(tmpDir);
     }
   });
 });

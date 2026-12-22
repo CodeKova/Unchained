@@ -1,25 +1,18 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
-const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];
 
-function runBin(
+async function runBin(
   args: string[],
   cwd: string,
-): { status: number | null; stdout: string; stderr: string } {
-  const res = spawnSync(process.execPath, [BIN_PATH, ...args], {
-    cwd,
-    encoding: 'utf8',
-  });
-  return {
-    status: res.status,
-    stdout: res.stdout,
-    stderr: res.stderr,
-  };
+): Promise<{ status: number; stdout: string; stderr: string }> {
+  return runCliInProcess(args, { cwd });
 }
 
 function git(args: string[], cwd: string): void {
@@ -50,13 +43,13 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
 
 describe('unchained resolve-skills CLI E2E', () => {
-  it('outputs progressive-disclosure JSON and text without inline SKILL.md body', () => {
+  it('outputs progressive-disclosure JSON and text without inline SKILL.md body', async () => {
     const repo = createTempRepo();
     const secretBody = 'SENTINEL_BODY_DO_NOT_INLINE_IN_STDOUT';
     writeRegistry(
@@ -75,7 +68,7 @@ skills:
     writeCompiledSkill(repo, 'flow-only', secretBody);
     writeCompiledSkill(repo, 'domain-ts', secretBody);
 
-    const jsonRes = runBin(
+    const jsonRes = await runBin(
       ['resolve-skills', '--phase', 'spec-apply', '--files', 'src/a.ts', '--format', 'json'],
       repo,
     );
@@ -94,7 +87,7 @@ skills:
     expect(parsed.skills[0]?.compiled_path).toBe('.agents/skills/domain-ts/SKILL.md');
     expect(parsed.skills[0]?.score).toBe(115);
 
-    const textRes = runBin(
+    const textRes = await runBin(
       ['resolve-skills', '--phase', 'spec-apply', '--files', 'src/a.ts', '--format', 'text'],
       repo,
     );
@@ -104,7 +97,7 @@ skills:
     expect(textRes.stdout).not.toContain(secretBody);
   }, 15_000);
 
-  it('truncates to --limit and reports omitted skills, and handles additive --change signals', () => {
+  it('truncates to --limit and reports omitted skills, and handles additive --change signals', async () => {
     const repo = createTempRepo();
     writeRegistry(
       repo,
@@ -164,7 +157,7 @@ targets:
       'utf8',
     );
 
-    const res = runBin(
+    const res = await runBin(
       [
         'resolve-skills',
         '--phase',
@@ -195,7 +188,7 @@ targets:
     expect(parsed.signals.tags).toContain('auth');
   });
 
-  it('returns exit 0 with empty skills when no entry matches phase', () => {
+  it('returns exit 0 with empty skills when no entry matches phase', async () => {
     const repo = createTempRepo();
     writeRegistry(
       repo,
@@ -208,14 +201,14 @@ skills:
     );
     writeCompiledSkill(repo, 's1', '# s1\n');
 
-    const res = runBin(['resolve-skills', '--phase', 'spec-archive', '--format', 'json'], repo);
+    const res = await runBin(['resolve-skills', '--phase', 'spec-archive', '--format', 'json'], repo);
     expect(res.status).toBe(0);
     const parsed = JSON.parse(res.stdout) as { truncated: boolean; skills: unknown[] };
     expect(parsed.skills).toEqual([]);
     expect(parsed.truncated).toBe(false);
   });
 
-  it('fails closed with exit 1 SKILL_NOT_COMPILED and exit 2 for invalid CLI or registry', () => {
+  it('fails closed with exit 1 SKILL_NOT_COMPILED and exit 2 for invalid CLI or registry', async () => {
     const repo = createTempRepo();
     writeRegistry(
       repo,
@@ -227,16 +220,16 @@ skills:
 `,
     );
 
-    const notCompiled = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
+    const notCompiled = await runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
     expect(notCompiled.status).toBe(1);
     const errPayload = JSON.parse(notCompiled.stdout) as { code: string; exitCode: number };
     expect(errPayload.code).toBe('SKILL_NOT_COMPILED');
     expect(errPayload.exitCode).toBe(1);
 
-    expect(runBin(['resolve-skills', '--format', 'json'], repo).status).toBe(2);
-    expect(runBin(['resolve-skills', '--phase', 'bogus', '--format', 'json'], repo).status).toBe(2);
-    expect(runBin(['resolve-skills', '--phase', 'spec-apply', '--limit', '0'], repo).status).toBe(2);
-    expect(runBin(['resolve-skills', '--phase', 'spec-apply', '--limit', 'abc'], repo).status).toBe(2);
+    expect((await runBin(['resolve-skills', '--format', 'json'], repo)).status).toBe(2);
+    expect((await runBin(['resolve-skills', '--phase', 'bogus', '--format', 'json'], repo)).status).toBe(2);
+    expect((await runBin(['resolve-skills', '--phase', 'spec-apply', '--limit', '0'], repo)).status).toBe(2);
+    expect((await runBin(['resolve-skills', '--phase', 'spec-apply', '--limit', 'abc'], repo)).status).toBe(2);
 
     writeRegistry(
       repo,
@@ -245,11 +238,11 @@ unknown_key: true
 skills: []
 `,
     );
-    expect(runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo).status).toBe(2);
+    expect((await runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo)).status).toBe(2);
   });
 
-  it('stays compatible with the existing repository skills-registry.yaml', () => {
-    const res = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], process.cwd());
+  it('stays compatible with the existing repository skills-registry.yaml', async () => {
+    const res = await runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], process.cwd());
     expect(res.status).toBe(0);
     const parsed = JSON.parse(res.stdout) as {
       ok: boolean;
@@ -263,7 +256,7 @@ skills: []
     }
   });
 
-  it('loads isolated .unchained/wires/<phase>.yaml and exits 2 on self-wiring manifest', () => {
+  it('loads isolated .unchained/wires/<phase>.yaml and exits 2 on self-wiring manifest', async () => {
     const repo = createTempRepo();
     writeRegistry(
       repo,
@@ -289,12 +282,12 @@ wires:
       'utf8',
     );
 
-    const applyRes = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
+    const applyRes = await runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
     expect(applyRes.status).toBe(0);
     const applyParsed = JSON.parse(applyRes.stdout) as { skills: Array<{ name: string }> };
     expect(applyParsed.skills.map((s) => s.name)).toEqual(['ext-payments']);
 
-    const verifyRes = runBin(['resolve-skills', '--phase', 'spec-verify', '--format', 'json'], repo);
+    const verifyRes = await runBin(['resolve-skills', '--phase', 'spec-verify', '--format', 'json'], repo);
     expect(verifyRes.status).toBe(0);
     const verifyParsed = JSON.parse(verifyRes.stdout) as { skills: unknown[] };
     expect(verifyParsed.skills).toEqual([]);
@@ -308,7 +301,7 @@ wires:
 `,
       'utf8',
     );
-    const selfWireRes = runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
+    const selfWireRes = await runBin(['resolve-skills', '--phase', 'spec-apply', '--format', 'json'], repo);
     expect(selfWireRes.status).toBe(2);
   });
 });

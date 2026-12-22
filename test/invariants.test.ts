@@ -23,8 +23,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
-import { checkInvariants } from '../src/core/index.js';
-import { runCli } from '../src/cli/main.js';
+import { checkInvariants } from '../src/core/invariants.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const tempDirs: string[] = [];
 
@@ -56,34 +56,8 @@ async function runCliInDir(
   dir: string,
   argv: string[],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  const origCwd = process.cwd();
-  const stdoutChunks: string[] = [];
-  const stderrChunks: string[] = [];
-  const origStdoutWrite = process.stdout.write.bind(process.stdout);
-  const origStderrWrite = process.stderr.write.bind(process.stderr);
-
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    stdoutChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-    return true;
-  }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
-    stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-    return true;
-  }) as typeof process.stderr.write;
-
-  try {
-    process.chdir(dir);
-    const exitCode = await runCli(argv);
-    return {
-      exitCode,
-      stdout: stdoutChunks.join(''),
-      stderr: stderrChunks.join(''),
-    };
-  } finally {
-    process.chdir(origCwd);
-    process.stdout.write = origStdoutWrite;
-    process.stderr.write = origStderrWrite;
-  }
+  const { exitCode, stdout, stderr } = await runCliInProcess(argv, { cwd: dir });
+  return { exitCode, stdout, stderr };
 }
 
 describe('checkInvariants core runner', () => {

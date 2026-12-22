@@ -1,12 +1,12 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MAX_TRIAGE_PAYLOAD_BYTES } from '../src/integrations/laya/index.js';
-
-const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
 const tempDirs: string[] = [];
 const servers: http.Server[] = [];
@@ -21,7 +21,7 @@ afterEach(async () => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir !== undefined) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
@@ -34,17 +34,7 @@ function runCli(
   args: string[],
   cwd: string,
 ): Promise<{ status: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    execFile(process.execPath, [BIN_PATH, ...args], { cwd, encoding: 'utf8' }, (err, stdout, stderr) => {
-      const code =
-        err === null
-          ? 0
-          : typeof (err as { code?: unknown }).code === 'number'
-            ? ((err as { code: number }).code)
-            : 1;
-      resolve({ status: code, stdout: stdout ?? '', stderr: stderr ?? '' });
-    });
-  });
+  return runCliInProcess(args, { cwd });
 }
 
 function createRepo(profileContent: string): string {

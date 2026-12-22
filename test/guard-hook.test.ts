@@ -4,11 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  createApplyLock,
-  evaluateGuardHook,
-  getApplyLockPath,
-} from '../src/core/index.js';
+import { createApplyLock, getApplyLockPath } from '../src/core/apply-lock.js';
+import { evaluateGuardHook } from '../src/core/guard-hook.js';
 
 const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const TEST_BASE_COMMIT = 'a'.repeat(40);

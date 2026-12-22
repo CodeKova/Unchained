@@ -191,4 +191,23 @@ describe('spec-autopilot skill and swarm-protocol contract', () => {
     expect(protocol).toContain('max(state, lock)');
     expect(protocol).toContain('seen_fingerprints');
   });
+
+  // @sc-ap-07
+  it('requires reading specs-workspace/roadmap.md and emitting a copyable next-increment handoff block (or explicit none-remaining notice) on all Completion output paths in SKILL.md', () => {
+    const sourceSkill = fs.readFileSync(path.join(SOURCE_SKILL_DIR, 'SKILL.md'), 'utf8');
+    const completionStart = sourceSkill.indexOf('- **Completion output:**');
+    expect(completionStart).toBeGreaterThan(-1);
+    const completionEnd = sourceSkill.indexOf('\n## Non-Negotiable Boundaries', completionStart);
+    expect(completionEnd).toBeGreaterThan(completionStart);
+    const completionSection = sourceSkill.slice(completionStart, completionEnd);
+
+    expect(completionSection).toContain('specs-workspace/roadmap.md');
+    expect(completionSection).toContain('--auto-archive');
+    expect(completionSection).toContain('--no-auto-archive');
+    expect(completionSection).toContain('SOURCE_OF_TRUTH_NOTES');
+    expect(completionSection).toContain('## Active Increment');
+    expect(completionSection).toContain('## Next Increment');
+    expect(completionSection).toMatch(/copyable `text` handoff block/i);
+    expect(completionSection).toMatch(/no next increment remains/i);
+  });
 });

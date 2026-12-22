@@ -6,7 +6,7 @@ import {
   runInitPrompts,
 } from '../src/cli/init-prompt.js';
 import type { PromptInputStream, PromptOutputStream } from '../src/cli/init-prompt.js';
-import { SUPPORTED_AGENTS } from '../src/core/index.js';
+import { SUPPORTED_AGENTS } from '../src/core/config.js';
 
 function createMockTty(): {
   stdin: PassThrough & PromptInputStream;

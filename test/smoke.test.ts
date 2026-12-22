@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readPackageVersion, UNCHAINED_VERSION } from '../src/core/index.js';
+import { readPackageVersion } from '../src/core/version.js';
 import { getCliVersion } from '../src/cli/index.js';
 
+const UNCHAINED_VERSION = readPackageVersion();
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const tempDirs: string[] = [];
 

@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildRoleMicroBrief,
   computeDigestFingerprint,
-  computeFileSha256,
   createFailureDigest,
   estimateTokens,
   FAILURE_DIGEST_MAX_INSTRUCTION_CHARS,
@@ -16,15 +15,16 @@ import {
   FAILURE_DIGEST_MAX_LINES,
   FailureDigestSchema,
   formatSwarmBoardEvent,
-  HandoffSchema,
   redactSwarmSecrets,
   RoleMicroBriefSchema,
   SWARM_BRIEF_MAX_TOKENS,
   SwarmHandoffPacketSchema,
   SwarmProtocolError,
   validateOrSealSwarmPacket,
-} from '../src/core/index.js';
-import type { SwarmHandoffPacket } from '../src/core/index.js';
+} from '../src/core/swarm-protocol.js';
+import { computeFileSha256 } from '../src/core/delta.js';
+import { HandoffSchema } from '../src/core/handoff.js';
+import type { SwarmHandoffPacket } from '../src/core/swarm-protocol.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

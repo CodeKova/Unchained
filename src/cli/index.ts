@@ -5,3 +5,11 @@ export function getCliVersion(): string {
 }
 
 export { runCli } from './main.js';
+export {
+  createDefaultCliRuntime,
+  createProcessCliRuntime,
+  resolveCliRuntime,
+} from './runtime.js';
+export type { CliRuntime, CliWritableStream } from './runtime.js';
+export { CLI_SUBCOMMANDS, isCliSubcommand } from './commands/registry.js';
+export type { CliSubcommand } from './commands/registry.js';

@@ -1,21 +1,20 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runCli } from '../src/cli/index.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ConfigError, loadProjectProfile } from '../src/core/config.js';
 import {
   CLASS_0_INVIOLABLE_PATHS,
-  ConfigError,
   loadHooksConfig,
   loadInvariantsBaseline,
   loadInvariantsManifest,
-  loadProjectProfile,
   loadSkillsLock,
   loadSkillsRegistry,
   resolveInviolableGlobs,
   resolveProtectedGlobs,
   resolveTamperDetectionConfig,
-} from '../src/core/index.js';
+} from '../src/core/governance-schemas.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const tempDirs: string[] = [];
 
@@ -545,33 +544,20 @@ inviolable_paths:
       'utf8',
     );
 
-    const prevCwd = process.cwd();
-    const chunks: string[] = [];
-    const stdoutSpy = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation((chunk: string | Uint8Array) => {
-        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-        return true;
-      });
-
-    try {
-      process.chdir(root);
-      const exitCode = await runCli(['status', '--format', 'json']);
-      expect(exitCode).toBe(2);
-      const parsed = JSON.parse(chunks.join('')) as {
-        ok: boolean;
-        exitCode: number;
-        code: string;
-        errorMessage: string;
-      };
-      expect(parsed.ok).toBe(false);
-      expect(parsed.exitCode).toBe(2);
-      expect(parsed.code).toBe('CONFIG_ERROR');
-      expect(parsed.errorMessage).toContain('unexpected_root_key');
-    } finally {
-      stdoutSpy.mockRestore();
-      process.chdir(prevCwd);
-    }
+    const { exitCode, stdout } = await runCliInProcess(['status', '--format', 'json'], {
+      cwd: root,
+    });
+    expect(exitCode).toBe(2);
+    const parsed = JSON.parse(stdout) as {
+      ok: boolean;
+      exitCode: number;
+      code: string;
+      errorMessage: string;
+    };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.exitCode).toBe(2);
+    expect(parsed.code).toBe('CONFIG_ERROR');
+    expect(parsed.errorMessage).toContain('unexpected_root_key');
   });
 
   it('validates optional project.user_language as BCP-47 and rejects empty or non-BCP-47 values', () => {

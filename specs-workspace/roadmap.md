@@ -15,7 +15,6 @@
 ## Active Increment
 <!-- Horizon: now -->
 
-- `inprocess-cli-harness-and-vitest5-projects` (Tier 2) — Inyectar `CliRuntime` en `src/cli`, migrar 10 suites CLI a in-process (`134 -> <=20` spawns Node), eliminar imports al barrel en `test/` y configurar Vitest 5 `fsModuleCache` + `test.projects` (`unit`/`e2e`). SoT: [roadmap-sot.md#L82-L113](roadmap-sot.md#L82-L113) `L82-L113`
 
 ## Next Increment
 <!-- Horizon: next -->
@@ -47,10 +46,12 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore inprocess-cli-harness-and-vitest5-projects`, antes de `/spec-propose`.
    - Evidencia esperada: confirmación en `src/core/tamper-check.ts` (`isTestFilePath`) de que helpers auxiliares bajo `test/_helpers/` (sin sufijo `.test.ts`) no disparan falsos positivos de ratio mock/aserción ni quedan bloqueados por `test/fixtures/**`.
+   - Resolución `2026-12-22` (`spec-interview` — Opción A): confirmado en `.unchained/invariants.yaml` (`locked_paths_during_apply` solo bloquea `test/steps/**` y `test/fixtures/**`, no `test/_helpers/**`); `src/core/tamper-check.ts` (`isTestFilePath`) permanece estricto sin excepciones ya que `test/_helpers/*.ts` no usa mocks ni `process.exit`.
 5. **Baseline inicial del *ratchet* de cuota E2E en `.unchained/invariants-baseline.json`:**
    - `owner`: Maintainer
    - `trigger`: Al cerrar `inprocess-cli-harness-and-vitest5-projects`, antes de `/spec-propose test-suite-consolidation-and-agile-philosophy`.
    - Evidencia esperada: conteo real de `vitest list --project=e2e` frente a `vitest list` demostrando proporción `<=10%`.
+   - Medición `2026-12-22` (cierre en Windows): `total: 73`, `unit: 65`, `e2e: 8` (`10.96%` — ligeramente sobre `10%`, insumo base para `test-suite-consolidation-and-agile-philosophy`).
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -96,3 +97,4 @@
 - [x] swarm-typed-blackboard-and-failure-digest (archived 2026-12-21)
 - [x] autoroadmap-multilayer-circuit-breaker (archived 2026-12-21)
 - [x] gate-dedup-and-incremental-cache (archived 2026-12-22)
+- [x] inprocess-cli-harness-and-vitest5-projects (archived 2026-12-22)

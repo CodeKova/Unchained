@@ -314,3 +314,13 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       When el humano inicia "spec-migrate" en la raíz del proyecto
       Then la skill exige selección explícita del origen a migrar con resolución de conflictos
       And nunca fusiona silenciosamente reglas contradictorias entre ambas fuentes
+
+  Rule: El orquestador spec-autopilot emite siempre el handoff copyable del siguiente incremento al finalizar
+
+    @sc-ap-07
+    Scenario: Emisión obligatoria del handoff del siguiente incremento en spec-autopilot
+      Given la skill "spec-autopilot" compilada en ".agents/skills/spec-autopilot/SKILL.md"
+      When se audita su sección de salida al finalizar una ejecución exitosa
+      Then exige leer "specs-workspace/roadmap.md" y emitir un bloque "text" copyable del siguiente incremento
+      And indica explícitamente cuándo no quedan incrementos pendientes en el roadmap
+      And ".agents/skills-lock.json" conserva "lockfileVersion" igual a 2 con paridad SHA-256

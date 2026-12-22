@@ -1,13 +1,15 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { initializeWorkspace, syncWorkspace } from '../src/core/index.js';
-import type { DoctorReport } from '../src/core/index.js';
+import type { DoctorReport } from '../src/core/doctor/index.js';
+import { initializeWorkspace } from '../src/core/init.js';
+import { syncWorkspace } from '../src/core/sync.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
-const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];
 const activeServers: http.Server[] = [];
 
@@ -27,23 +29,7 @@ function runDoctorCli(
   args: string[],
   cwd: string,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    execFile(
-      process.execPath,
-      [BIN_PATH, 'doctor', ...args],
-      { cwd, encoding: 'utf8' },
-      (err, stdout, stderr) => {
-        if (!err) {
-          resolve({ exitCode: 0, stdout, stderr });
-          return;
-        }
-        const code = typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
-          ? (err as unknown as { code: number }).code
-          : 1;
-        resolve({ exitCode: code, stdout, stderr });
-      },
-    );
-  });
+  return runCliInProcess(['doctor', ...args], { cwd });
 }
 
 async function startHealthServer(
@@ -93,7 +79,7 @@ afterEach(async () => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });

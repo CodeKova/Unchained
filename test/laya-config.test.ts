@@ -16,7 +16,7 @@ import {
   loadProjectProfile,
   ProjectProfileSchema,
   resolveLayaConfig,
-} from '../src/core/index.js';
+} from '../src/core/config.js';
 
 const tempDirs: string[] = [];
 

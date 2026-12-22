@@ -1,11 +1,12 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { computeFileSha256, computeSha256 } from '../src/core/delta.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
-const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];
 
 function makeTempDir(prefix: string): string {
@@ -14,20 +15,11 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function runCliBin(
+async function runCliBin(
   args: string[],
   cwd: string,
-): { status: number | null; stdout: string; stderr: string } {
-  const res = spawnSync(process.execPath, [BIN_PATH, ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  return {
-    status: res.status,
-    stdout: res.stdout ?? '',
-    stderr: res.stderr ?? '',
-  };
+): Promise<{ status: number; stdout: string; stderr: string }> {
+  return runCliInProcess(args, { cwd });
 }
 
 function git(cwd: string, args: string[], envOverrides?: Record<string, string>): string {
@@ -39,11 +31,11 @@ function git(cwd: string, args: string[], envOverrides?: Record<string, string>)
   }).trim();
 }
 
-function initGitWorkspace(dir: string): void {
+async function initGitWorkspace(dir: string): Promise<void> {
   git(dir, ['init', '-b', 'main']);
   git(dir, ['config', 'user.email', 'test@unchained.local']);
   git(dir, ['config', 'user.name', 'Unchained Test']);
-  const initRes = runCliBin(['init', '--format', 'json'], dir);
+  const initRes = await runCliBin(['init', '--format', 'json'], dir);
   expect(initRes.status).toBe(0);
 }
 
@@ -51,7 +43,7 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
@@ -69,9 +61,9 @@ const SAMPLE_FEATURE = [
 ].join('\n');
 
 describe('unchained archive & drift E2E CLI', () => {
-  it('returns exit 2 with structured JSON on malformed delta.yaml and leaves specs untouched', () => {
+  it('returns exit 2 with structured JSON on malformed delta.yaml and leaves specs untouched', async () => {
     const dir = makeTempDir('unchained-e2e-schema-');
-    initGitWorkspace(dir);
+    await initGitWorkspace(dir);
 
     const specPath = path.join(dir, 'specs-workspace', 'specs', 'payments.feature');
     fs.writeFileSync(specPath, SAMPLE_FEATURE, 'utf8');
@@ -84,7 +76,7 @@ describe('unchained archive & drift E2E CLI', () => {
       'utf8',
     );
 
-    const res = runCliBin(['archive', 'bad-manifest', '--format', 'json'], dir);
+    const res = await runCliBin(['archive', 'bad-manifest', '--format', 'json'], dir);
     expect(res.status).toBe(2);
     const payload = JSON.parse(res.stdout) as { ok: boolean; validationIssues?: unknown[] };
     expect(payload.ok).toBe(false);
@@ -92,9 +84,9 @@ describe('unchained archive & drift E2E CLI', () => {
     expect(fs.readFileSync(specPath, 'utf8')).toBe(SAMPLE_FEATURE);
   });
 
-  it('archives a change in JSON and text modes, and aborts with exit 1 on base_sha256 mismatch', () => {
+  it('archives a change in JSON and text modes, and aborts with exit 1 on base_sha256 mismatch', async () => {
     const dir = makeTempDir('unchained-e2e-archive-');
-    initGitWorkspace(dir);
+    await initGitWorkspace(dir);
 
     const specPath = path.join(dir, 'specs-workspace', 'specs', 'payments.feature');
     fs.writeFileSync(specPath, SAMPLE_FEATURE, 'utf8');
@@ -123,7 +115,7 @@ targets:
       'utf8',
     );
 
-    const staleRes = runCliBin(['archive', 'stale-change', '--format', 'json'], dir);
+    const staleRes = await runCliBin(['archive', 'stale-change', '--format', 'json'], dir);
     expect(staleRes.status).toBe(1);
     const staleJson = JSON.parse(staleRes.stdout) as {
       ok: boolean;
@@ -163,11 +155,11 @@ targets:
       'utf8',
     );
 
-    const dryRes = runCliBin(['archive', 'add-void-charge', '--dry-run', '--format', 'json'], dir);
+    const dryRes = await runCliBin(['archive', 'add-void-charge', '--dry-run', '--format', 'json'], dir);
     expect(dryRes.status).toBe(0);
     expect(fs.readFileSync(specPath, 'utf8')).toBe(SAMPLE_FEATURE);
 
-    const archiveRes = runCliBin(['archive', 'add-void-charge'], dir);
+    const archiveRes = await runCliBin(['archive', 'add-void-charge'], dir);
     expect(archiveRes.status).toBe(0);
     expect(archiveRes.stdout).toContain('Archived "add-void-charge"');
     expect(fs.readFileSync(specPath, 'utf8')).toContain('Scenario: Void pending charge');
@@ -176,12 +168,12 @@ targets:
     );
   });
 
-  it('executes archive and drift cleanly inside an active git worktree', () => {
+  it('executes archive and drift cleanly inside an active git worktree', async () => {
     const mainRepo = makeTempDir('unchained-e2e-wt-main-');
     const wtBase = makeTempDir('unchained-e2e-wt-leaf-');
     const wtDir = path.join(wtBase, 'feature-wt');
 
-    initGitWorkspace(mainRepo);
+    await initGitWorkspace(mainRepo);
     fs.mkdirSync(path.join(mainRepo, 'src'), { recursive: true });
     fs.writeFileSync(path.join(mainRepo, 'src', 'payments.ts'), 'export const v = 1;\n', 'utf8');
     fs.writeFileSync(
@@ -199,7 +191,7 @@ targets:
     git(wtDir, ['add', '.']);
     git(wtDir, ['commit', '-m', 'hotfix: tweak payment version']);
 
-    const driftFail = runCliBin(
+    const driftFail = await runCliBin(
       ['drift', '--base', 'main', '--head', 'HEAD', '--format', 'json'],
       wtDir,
     );
@@ -244,7 +236,7 @@ targets:
       'utf8',
     );
 
-    const archRes = runCliBin(
+    const archRes = await runCliBin(
       ['archive', 'reconcile-payments', '--base-ref', 'main', '--format', 'json'],
       wtDir,
     );
@@ -253,7 +245,7 @@ targets:
     git(wtDir, ['add', '.']);
     git(wtDir, ['commit', '-m', 'docs: reconcile payments delta']);
 
-    const driftPass = runCliBin(
+    const driftPass = await runCliBin(
       ['drift', '--base', 'main', '--head', 'HEAD', '--format', 'json'],
       wtDir,
     );

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  evaluateDeterministicRiskTriage,
-  RiskTriageResultSchema,
-} from '../src/core/index.js';
+import { evaluateDeterministicRiskTriage, RiskTriageResultSchema } from '../src/core/triage.js';
 
 describe('evaluateDeterministicRiskTriage (pure cascade)', () => {
   it('prioritizes Lane 0 when needs-spec-reconcile is active even with <50 lines or Tier 3 paths', () => {

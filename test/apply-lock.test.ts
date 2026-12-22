@@ -2,8 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runCli } from '../src/cli/index.js';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   ApplyLockError,
   ApplyLockV2Schema,
@@ -17,7 +16,8 @@ import {
   resolveProposalRiskTier,
   verifyApplyLock,
   writeApplyLockFileAtomic,
-} from '../src/core/index.js';
+} from '../src/core/apply-lock.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const TEST_BASE_COMMIT = 'a'.repeat(40);
 const tempDirs: string[] = [];
@@ -346,59 +346,44 @@ describe('unchained lock / unlock CLI', () => {
     writeFile(root, '.claude/settings.json', '{"hooks":{}}\n');
     const headSha = initTempGitRepo(root);
 
-    const prevCwd = process.cwd();
-    const chunks: string[] = [];
-    const stdoutSpy = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation((chunk: string | Uint8Array) => {
-        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-        return true;
-      });
-
-    try {
-      process.chdir(root);
-      const lockCode = await runCli(['lock', '--change', 'my-change', '--format', 'json']);
-      expect(lockCode).toBe(0);
-      const lockJson = JSON.parse(chunks.join('')) as {
-        ok: boolean;
-        fileCount: number;
-        lock: {
-          version: number;
-          change_id: string;
-          base_commit: string;
-          risk_tier: number;
-          reconcile_count: number;
-          revert_count: number;
-          seen_fingerprints: string[];
-          post_reconcile_verified: boolean;
-          files: Record<string, string>;
-        };
+    const lockRun = await runCliInProcess(['lock', '--change', 'my-change', '--format', 'json'], {
+      cwd: root,
+    });
+    expect(lockRun.exitCode).toBe(0);
+    const lockJson = JSON.parse(lockRun.stdout) as {
+      ok: boolean;
+      fileCount: number;
+      lock: {
+        version: number;
+        change_id: string;
+        base_commit: string;
+        risk_tier: number;
+        reconcile_count: number;
+        revert_count: number;
+        seen_fingerprints: string[];
+        post_reconcile_verified: boolean;
+        files: Record<string, string>;
       };
-      expect(lockJson.ok).toBe(true);
-      expect(lockJson.lock.version).toBe(2);
-      expect(lockJson.lock.change_id).toBe('my-change');
-      expect(lockJson.lock.base_commit).toBe(headSha);
-      expect(lockJson.lock.risk_tier).toBe(3);
-      expect(lockJson.lock.reconcile_count).toBe(0);
-      expect(lockJson.lock.revert_count).toBe(0);
-      expect(lockJson.lock.seen_fingerprints).toEqual([]);
-      expect(lockJson.lock.post_reconcile_verified).toBe(false);
-      expect(lockJson.fileCount).toBe(3);
-      expect(lockJson.lock.files['test/steps/login.ts']).toMatch(/^[a-f0-9]{64}$/);
+    };
+    expect(lockJson.ok).toBe(true);
+    expect(lockJson.lock.version).toBe(2);
+    expect(lockJson.lock.change_id).toBe('my-change');
+    expect(lockJson.lock.base_commit).toBe(headSha);
+    expect(lockJson.lock.risk_tier).toBe(3);
+    expect(lockJson.lock.reconcile_count).toBe(0);
+    expect(lockJson.lock.revert_count).toBe(0);
+    expect(lockJson.lock.seen_fingerprints).toEqual([]);
+    expect(lockJson.lock.post_reconcile_verified).toBe(false);
+    expect(lockJson.fileCount).toBe(3);
+    expect(lockJson.lock.files['test/steps/login.ts']).toMatch(/^[a-f0-9]{64}$/);
 
-      chunks.length = 0;
-      const unlockCode1 = await runCli(['unlock', '--format', 'json']);
-      expect(unlockCode1).toBe(0);
-      expect((JSON.parse(chunks.join('')) as { removed: boolean }).removed).toBe(true);
+    const unlockRun1 = await runCliInProcess(['unlock', '--format', 'json'], { cwd: root });
+    expect(unlockRun1.exitCode).toBe(0);
+    expect((JSON.parse(unlockRun1.stdout) as { removed: boolean }).removed).toBe(true);
 
-      chunks.length = 0;
-      const unlockCode2 = await runCli(['unlock', '--format', 'json']);
-      expect(unlockCode2).toBe(0);
-      expect((JSON.parse(chunks.join('')) as { removed: boolean }).removed).toBe(false);
-    } finally {
-      stdoutSpy.mockRestore();
-      process.chdir(prevCwd);
-    }
+    const unlockRun2 = await runCliInProcess(['unlock', '--format', 'json'], { cwd: root });
+    expect(unlockRun2.exitCode).toBe(0);
+    expect((JSON.parse(unlockRun2.stdout) as { removed: boolean }).removed).toBe(false);
   });
 
   it('fails closed with GIT_HEAD_UNAVAILABLE when locking outside a Git repo', async () => {
@@ -409,31 +394,18 @@ describe('unchained lock / unlock CLI', () => {
       `testing:\n  step_definitions_globs:\n    - "test/steps/**/*.ts"\n`,
     );
 
-    const prevCwd = process.cwd();
-    const chunks: string[] = [];
-    const stdoutSpy = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation((chunk: string | Uint8Array) => {
-        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-        return true;
-      });
-
-    try {
-      process.chdir(root);
-      const lockCode = await runCli(['lock', '--change', 'no-git', '--format', 'json']);
-      expect(lockCode).toBe(1);
-      const payload = JSON.parse(chunks.join('')) as {
-        ok: boolean;
-        code: string;
-        errorMessage: string;
-      };
-      expect(payload.ok).toBe(false);
-      expect(payload.code).toBe('GIT_HEAD_UNAVAILABLE');
-      expect(fs.existsSync(getApplyLockPath(root))).toBe(false);
-    } finally {
-      stdoutSpy.mockRestore();
-      process.chdir(prevCwd);
-    }
+    const lockRun = await runCliInProcess(['lock', '--change', 'no-git', '--format', 'json'], {
+      cwd: root,
+    });
+    expect(lockRun.exitCode).toBe(1);
+    const payload = JSON.parse(lockRun.stdout) as {
+      ok: boolean;
+      code: string;
+      errorMessage: string;
+    };
+    expect(payload.ok).toBe(false);
+    expect(payload.code).toBe('GIT_HEAD_UNAVAILABLE');
+    expect(fs.existsSync(getApplyLockPath(root))).toBe(false);
   });
 
   it('fails closed on CLI lock when already active and on unlock when POST_RECONCILE_UNVERIFIED', async () => {
@@ -446,46 +418,34 @@ describe('unchained lock / unlock CLI', () => {
     writeFile(root, 'test/steps/login.ts', 'export const s = 1;\n');
     initTempGitRepo(root);
 
-    const prevCwd = process.cwd();
-    const chunks: string[] = [];
-    const stdoutSpy = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation((chunk: string | Uint8Array) => {
-        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-        return true;
+    const firstLock = await runCliInProcess(['lock', '--change', 'c1', '--format', 'json'], {
+      cwd: root,
+    });
+    expect(firstLock.exitCode).toBe(0);
+
+    const secondLock = await runCliInProcess(['lock', '--change', 'c2', '--format', 'json'], {
+      cwd: root,
+    });
+    expect(secondLock.exitCode).toBe(1);
+    const secondLockPayload = JSON.parse(secondLock.stdout) as { ok: boolean; code: string };
+    expect(secondLockPayload.ok).toBe(false);
+    expect(secondLockPayload.code).toBe('LOCK_ALREADY_ACTIVE');
+
+    const lockRead = readApplyLock(root);
+    expect(lockRead.exists).toBe(true);
+    if (lockRead.exists) {
+      writeApplyLockFileAtomic(lockRead.lockPath, {
+        ...lockRead.lock,
+        reconcile_count: 1,
+        post_reconcile_verified: false,
       });
-
-    try {
-      process.chdir(root);
-      expect(await runCli(['lock', '--change', 'c1', '--format', 'json'])).toBe(0);
-
-      chunks.length = 0;
-      const secondLockCode = await runCli(['lock', '--change', 'c2', '--format', 'json']);
-      expect(secondLockCode).toBe(1);
-      const secondLockPayload = JSON.parse(chunks.join('')) as { ok: boolean; code: string };
-      expect(secondLockPayload.ok).toBe(false);
-      expect(secondLockPayload.code).toBe('LOCK_ALREADY_ACTIVE');
-
-      const lockRead = readApplyLock(root);
-      expect(lockRead.exists).toBe(true);
-      if (lockRead.exists) {
-        writeApplyLockFileAtomic(lockRead.lockPath, {
-          ...lockRead.lock,
-          reconcile_count: 1,
-          post_reconcile_verified: false,
-        });
-      }
-
-      chunks.length = 0;
-      const unlockBlocked = await runCli(['unlock', '--format', 'json']);
-      expect(unlockBlocked).toBe(1);
-      const unlockPayload = JSON.parse(chunks.join('')) as { ok: boolean; code: string };
-      expect(unlockPayload.ok).toBe(false);
-      expect(unlockPayload.code).toBe('POST_RECONCILE_UNVERIFIED');
-      expect(fs.existsSync(getApplyLockPath(root))).toBe(true);
-    } finally {
-      stdoutSpy.mockRestore();
-      process.chdir(prevCwd);
     }
+
+    const unlockBlocked = await runCliInProcess(['unlock', '--format', 'json'], { cwd: root });
+    expect(unlockBlocked.exitCode).toBe(1);
+    const unlockPayload = JSON.parse(unlockBlocked.stdout) as { ok: boolean; code: string };
+    expect(unlockPayload.ok).toBe(false);
+    expect(unlockPayload.code).toBe('POST_RECONCILE_UNVERIFIED');
+    expect(fs.existsSync(getApplyLockPath(root))).toBe(true);
   });
 });

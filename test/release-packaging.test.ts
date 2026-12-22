@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { parseNpmPackJson } from '../scripts/smoke-pack.mjs';
-import { readPackageVersion } from '../src/core/index.js';
+import { readPackageVersion } from '../src/core/version.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'unchained.js');

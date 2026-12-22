@@ -73,6 +73,9 @@ jobs:
           fi
           node ./bin/unchained.js drift --base "$BASE_REF" --head HEAD
 
+      - name: Memory check (unchained, advisory)
+        run: node ./bin/unchained.js memory check --format json
+
       - name: Upload built dist artifact
         uses: actions/upload-artifact@v4
         with:

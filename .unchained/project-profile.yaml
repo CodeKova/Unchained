@@ -48,3 +48,8 @@ laya:
     loop2_evals: true
     soft_guidelines: true
     risk_triage: true
+
+memory:
+  enabled: true
+  staleness:
+    fail_ci_on_orphaned_anchors: false

@@ -1,0 +1,100 @@
+schema_version: "1.0"
+roadmap_slug: "open-questions-empirical-closure"
+decisions:
+  - id: "DEC-01"
+    question: "¿Sigue pendiente el registro de Trusted Publisher en npmjs.com (OQ #1)?"
+    decision: "Cerrar OQ #1 sin cambios en el workflow."
+    rationale: "El maintainer confirmó el 2026-12-22 que @codekova/unchained ya está configurado como Trusted Publisher en npmjs.com."
+    alternatives_rejected:
+      - "Mantener OQ #1 abierta como hito manual del próximo release."
+    origin: "human"
+    scope_increments:
+      - "phase-0-5-intent"
+    revisit_trigger: "Solo si un futuro release con tag v* falla por autenticación OIDC en publish.yml."
+  - id: "DEC-02"
+    question: "¿Se exige la prueba E2E negativa real de aislamiento de host en agy 1.6.1 (OQ-IG-01)?"
+    decision: "Incluir la ejecución de la prueba E2E negativa en agy 1.6.1 dentro del alcance (OUT-1) y ajustar guías o contratos según la evidencia obtenida."
+    rationale: "La mitigación actual con encabezado de aislamiento no se validó empíricamente contra el comportamiento real de subagentes en agy 1.6.1."
+    alternatives_rejected:
+      - "Dar OQ-IG-01 por cerrada únicamente con la mitigación textual del prompt."
+    origin: "human"
+    scope_increments:
+      - "OUT-1"
+    revisit_trigger: "Al actualizar agy a una versión que incorpore un flag nativo para excluir reglas de host en subagentes."
+  - id: "DEC-03"
+    question: "¿Se ejecuta la recalibración de umbrales Loop 2 --suite agent y línea base de latencia Goldfish (OQ-IG-02)?"
+    decision: "Conservar OQ-IG-02 abierta en Open Questions fuera de esta iniciativa."
+    rationale: "El maintainer decidió diferir la recalibración de --suite agent y latencia Goldfish para un ciclo posterior."
+    alternatives_rejected:
+      - "Ejecutar el baseline completo de --suite agent dentro de open-questions-empirical-closure."
+      - "Congelar sin medición los umbrales actuales (XY >= 75%, ReqAlign >= 0.75, enmienda CFF > 10%)."
+    origin: "human"
+    scope_increments:
+      - "phase-0-5-intent"
+    revisit_trigger: "Cuando se priorice la calibración empírica de --suite agent tras completar la recolección inicial de datos en este roadmap."
+  - id: "DEC-04"
+    question: "¿Se compara empíricamente el modelo local de embeddings y la dimensión Matryoshka 768 vs 512 (OQ #2)?"
+    decision: "Incluir en alcance (OUT-2) la comparativa empírica local con --suite memory (qwen3-embedding:0.6b vs bge-m3 vs harrier-oss-v1-0.6b; 768 vs 512) y confirmar o actualizar el default según los datos."
+    rationale: "El default actual es provisional y se requiere evidencia reproducible de Recall@5, nDCG@10, tamaño y latencia antes de la evaluación agéntica."
+    alternatives_rejected:
+      - "Congelar qwen3-embedding:0.6b y dimensions: 768 sin evidencia comparativa."
+    origin: "human"
+    scope_increments:
+      - "OUT-2"
+    revisit_trigger: "Al publicar modelos locales de embeddings superiores o cambiar las restricciones de hardware local."
+  - id: "DEC-05"
+    question: "¿Cómo actuar sobre la memoria federada de Unchained y memory check en CI (OQ #4)?"
+    decision: "Activar la memoria federada en el propio repositorio Unchained, poblar notas canónicas reales en .unchained/memory/ y ejecutar memory check en CI en modo consultivo (fail_ci_on_orphaned_anchors: false) (OUT-3)."
+    rationale: "Actualmente hay 0 notas y ci.yml no ejecuta memory check; generar datos reales en modo consultivo permite medir falsos positivos durante el mes previo a la evaluación agéntica sin introducir bloqueos prematuros."
+    alternatives_rejected:
+      - "Activar inmediatamente fail_ci_on_orphaned_anchors en modo bloqueante sin un ciclo real de notas."
+      - "Dejar .unchained/memory/ sin poblar ni integrar memory check en CI."
+    origin: "human"
+    scope_increments:
+      - "OUT-3"
+    revisit_trigger: "Tras completar al menos 1 ciclo real de cambios con notas activas y evaluar la tasa medida de falsos positivos rumbo a la evaluación agéntica."
+  - id: "DEC-06"
+    question: "¿Se incluye el entrenamiento de cabeza calibrada de Laya Capa 1 (OQ-IG-03) en este roadmap?"
+    decision: "Excluir explícitamente Laya y OQ-IG-03 de esta iniciativa (Non-goal)."
+    rationale: "El maintainer pidió excluir Laya por ahora y aún no existen las 40-200 trazas auditadas requeridas para calibración."
+    alternatives_rejected:
+      - "Promover laya-intent-archetype-calibrated-head desde future a next."
+    origin: "human"
+    scope_increments:
+      - "phase-0-5-intent"
+    revisit_trigger: "Cuando existan 40-200 trazas reales/sintéticas auditadas y el maintainer decida reincorporar Laya."
+  - id: "DEC-07"
+    question: "¿Cómo particionar OUT-1..OUT-3 en incrementos now/next y qué Risk Tier asignar?"
+    decision: "Particionar en 3 incrementos independientes de Risk Tier 2: now = federated-memory-self-hosted-ci (OUT-3 / OQ #4); next = agy-host-isolation-negative-e2e (OUT-1 / OQ-IG-01) y memory-embeddings-empirical-benchmark (OUT-2 / OQ #2)."
+    rationale: "Permite empezar a acumular datos reales de .unchained/memory/ en CI de inmediato y aísla dependencias locales (subagente agy 1.6.1 y modelos Ollama locales) en PRs pequeños y reversibles."
+    alternatives_rejected:
+      - "Agrupar OUT-3 y OUT-2 en un único incremento now (retrasaría la recolección de datos en CI)."
+      - "Empaquetar OUT-1, OUT-2 y OUT-3 en un solo incremento Tier 3 de mayor radio de fallo."
+    origin: "human"
+    scope_increments:
+      - "federated-memory-self-hosted-ci"
+      - "agy-host-isolation-negative-e2e"
+      - "memory-embeddings-empirical-benchmark"
+    revisit_trigger: "Si aparece acoplamiento imprevisto entre OUT-1, OUT-2 y OUT-3 antes de promover los ítems de next a now."
+  - id: "DEC-08"
+    question: "¿Cómo ejecutar de forma reproducible la comparativa Matryoshka 768 vs 512 en OUT-2?"
+    decision: "Exponer el flag --vector-dimensions <n> en src/evals/cli.ts (reutilizando MemoryBenchmarkOptions.vectorDimensions ya existente en src/evals/memory-benchmark.ts) y ampliar artifacts_allowed en sot.md con src/evals/** y test/**."
+    rationale: "Garantiza reproducibilidad total vía CLI (pnpm eval:agent --suite memory --vector-dimensions 512|768) sin tocar src/core/ ni incluir src/evals/ en el tarball npm."
+    alternatives_rejected:
+      - "Usar un script efímero fuera de src/ invocando runMemoryBenchmark manualmente."
+      - "Alternar manualmente constantes locales entre corridas."
+    origin: "human"
+    scope_increments:
+      - "memory-embeddings-empirical-benchmark"
+    revisit_trigger: "Si MemoryBenchmarkOptions cambia su firma de configuración de dimensiones o proveedores vectoriales."
+  - id: "DEC-09"
+    question: "¿Dónde y cómo integrar memory check consultivo en .github/workflows/ci.yml (OUT-3)?"
+    decision: "Añadir un paso consultivo en el job static de .github/workflows/ci.yml ejecutando node ./bin/unchained.js memory check --format json con memory.staleness.fail_ci_on_orphaned_anchors: false en .unchained/project-profile.yaml."
+    rationale: "Corre una sola vez por push/PR (sin triplicar en la matriz de verify), produce salida JSON auditable y deja consultivas las anclas huérfanas y obsolescencia mientras se miden falsos positivos (secretos residuales y frontmatter inválido siguen fail-closed con exit 1 por rot-checker.ts)."
+    alternatives_rejected:
+      - "Añadir resumen en $GITHUB_STEP_SUMMARY mediante script shell/Node inline."
+      - "Ejecutar memory check en los 3 sistemas operativos de la matriz verify."
+    origin: "human"
+    scope_increments:
+      - "federated-memory-self-hosted-ci"
+    revisit_trigger: "Si surgen diferencias de comportamiento Windows/macOS en rutas de notas canónicas o tras evaluar la tasa de falsos positivos en la revisión mensual."

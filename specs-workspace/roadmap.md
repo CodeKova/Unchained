@@ -15,7 +15,6 @@
 ## Active Increment
 <!-- Horizon: now -->
 
-- `phase-fail-closed-quarantine-and-rot-guard` — Tier 3 — Compuerta `--phase` obligatoria, cuarentena SQL estricta en `verify`, *Spotlighting* anti-ASI06, protección de ADRs en `apply-lock`/`guard-hook`, `memory check` AST y `memory prune`. SoT: [roadmap-sot.md#L738-L830](roadmap-sot.md#L738-L830) `L738-L830`
 
 ## Next Increment
 <!-- Horizon: next -->
@@ -103,3 +102,4 @@
 - [x] impact-driven-fast-gate-and-digest-cache (archived 2026-12-22)
 - [x] memory-canonical-store-and-note-cli (archived 2026-12-22)
 - [x] federated-master-index-and-fts5-engine (archived 2026-12-22)
+- [x] phase-fail-closed-quarantine-and-rot-guard (archived 2026-12-22)

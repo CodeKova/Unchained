@@ -97,6 +97,7 @@ export type {
   LexicalGetOptions,
   LexicalSearchHit,
   LexicalSearchOptions,
+  MemoryQuarantineFilter,
   MemoryRerankerCandidate,
   MemoryRerankerPort,
   MemoryVectorHit,
@@ -138,6 +139,7 @@ export {
   utf8ByteLength,
 } from './presenter.js';
 export type {
+  FormatMemoryItemTextOptions,
   MemoryExpandedLink,
   PresentedHit,
   PresentedHitExplain,
@@ -204,3 +206,37 @@ export type {
   SearchMemoryOptions,
   SearchMemoryResult,
 } from './router.js';
+export {
+  isChunkQuarantined,
+  normalizeQuarantinePath,
+  parseGitStatusPorcelainPaths,
+  resolveQuarantineFilter,
+} from './quarantine.js';
+export type {
+  GitCommandRunner,
+  ResolveQuarantineOptions,
+} from './quarantine.js';
+export {
+  generateSpotlightingNonce,
+  measureSpotlightingOverheadBytes,
+  SPOTLIGHTING_HEADER,
+  SPOTLIGHTING_TAG_NAME,
+  wrapWithSpotlighting,
+} from './spotlighting.js';
+export type { SpotlightingMeta } from './spotlighting.js';
+export { checkMemoryRot } from './rot-checker.js';
+export type {
+  CheckMemoryRotOptions,
+  CheckMemoryRotResult,
+  CheckMemoryRotSummary,
+  RotFinding,
+  RotFindingCode,
+  RotFindingSeverity,
+} from './rot-checker.js';
+export { pruneMemoryWorkspace } from './prune.js';
+export type {
+  PruneAction,
+  PruneActionKind,
+  PruneMemoryOptions,
+  PruneMemoryResult,
+} from './prune.js';

@@ -10,7 +10,7 @@
       "source": ".agents/skills/codemode-graphify/SKILL.md"
     },
     "spec-apply": {
-      "sha256": "bae9979610ca1665a1ae33eeed571bc5fca97195765cc11ab7cc8183cfd00db7",
+      "sha256": "411b857bb7081efb25e0b7d114fced025612f6a12ab3ae0297e921a0532ee72f",
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
@@ -50,7 +50,7 @@
       "source": "skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "b58efe69b779e7071c1d9f951b9a7f8a2f458084037fa0ce3e2eda50b5012d86",
+      "sha256": "f7fa87615310bf7a039da7ab13abdedff3928131557d99216f0962e53ceb9bad",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {
@@ -62,7 +62,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "05482ec364128914823679ee46c4df5b963b33980d2e24f52953530d50a4b217",
+      "sha256": "4bbfac13b98c82b47664228536e66de4f67041f4548ff16500661b8d8063d470",
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {

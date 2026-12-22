@@ -58,6 +58,7 @@ const WINDOWS_DRIVE_RE = /^[A-Za-z]:/;
 
 export type MemoryStoreErrorCode =
   | 'SECURITY_VIOLATION'
+  | 'QUARANTINE_BLOCKED'
   | 'INVALID_FRONTMATTER'
   | 'NOTE_TOO_LARGE'
   | 'ANCHOR_INVALID'

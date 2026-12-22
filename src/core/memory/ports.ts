@@ -86,6 +86,16 @@ export interface LexicalSearchHit {
   triScore: number;
 }
 
+export interface MemoryQuarantineFilter {
+  readonly mode: 'none' | 'propose-no-impl' | 'verify-strict' | 'strict-git-unavailable';
+  readonly excludeImplNotes: boolean;
+  readonly excludeExternalIngested: boolean;
+  readonly excludeAllNotesAdrs: boolean;
+  readonly excludedPaths: readonly string[];
+  readonly excludedChange: string | null;
+  readonly excludedBranch: string | null;
+}
+
 export interface LexicalSearchOptions {
   query: string;
   phaseMask: number;
@@ -93,11 +103,13 @@ export interface LexicalSearchOptions {
   domain?: string;
   includeArchived?: boolean;
   limit?: number;
+  quarantine?: MemoryQuarantineFilter;
 }
 
 export interface LexicalGetOptions {
   phaseMask?: number;
   includeArchived?: boolean;
+  quarantine?: MemoryQuarantineFilter;
 }
 
 export interface LexicalEngine {
@@ -106,6 +118,7 @@ export interface LexicalEngine {
   search(options: LexicalSearchOptions): LexicalSearchHit[];
   getById(id: string, options?: LexicalGetOptions): FederatedChunk | null;
   getChunkCount(subIndexId?: string): number;
+  vacuum?(): void;
   close(): void;
 }
 

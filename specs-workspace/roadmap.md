@@ -15,7 +15,6 @@
 ## Active Increment
 <!-- Horizon: now -->
 
-- `inprocess-cli-harness-and-vitest5-projects` (Tier 3; estimado Tier 2 elevado por triage determinista) — Inyectar `CliRuntime` en `src/cli`, migrar 10 suites CLI a in-process (`134 -> <=20` spawns Node), eliminar imports al barrel en `test/`, configurar Vitest 5 `fsModuleCache` + `test.projects` (`unit`/`e2e`) y exigir handoff del siguiente incremento en `spec-autopilot`. SoT: [roadmap-sot.md#L82-L113](roadmap-sot.md#L82-L113) `L82-L113`
 
 ## Next Increment
 <!-- Horizon: next -->
@@ -52,6 +51,7 @@
    - `owner`: Maintainer
    - `trigger`: Al cerrar `inprocess-cli-harness-and-vitest5-projects`, antes de `/spec-propose test-suite-consolidation-and-agile-philosophy`.
    - Evidencia esperada: conteo real de `vitest list --project=e2e` frente a `vitest list` demostrando proporción `<=10%`.
+   - Medición `2026-12-22` (cierre en Windows): `total: 73`, `unit: 65`, `e2e: 8` (`10.96%` — ligeramente sobre `10%`, insumo base para `test-suite-consolidation-and-agile-philosophy`).
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -97,3 +97,4 @@
 - [x] swarm-typed-blackboard-and-failure-digest (archived 2026-12-21)
 - [x] autoroadmap-multilayer-circuit-breaker (archived 2026-12-21)
 - [x] gate-dedup-and-incremental-cache (archived 2026-12-22)
+- [x] inprocess-cli-harness-and-vitest5-projects (archived 2026-12-22)

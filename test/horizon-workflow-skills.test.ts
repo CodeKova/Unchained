@@ -60,6 +60,7 @@ function parseFrontmatter(content: string): Record<string, unknown> {
 }
 
 function extractCliSubcommandsFromMain(): Set<string> {
+  expect(CLI_SUBCOMMANDS.length).toBeGreaterThan(0);
   return new Set<string>(CLI_SUBCOMMANDS);
 }
 

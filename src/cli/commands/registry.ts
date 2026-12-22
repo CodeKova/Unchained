@@ -12,6 +12,7 @@ export const CLI_SUBCOMMANDS = [
   'lock',
   'unlock',
   'guard-hook',
+  'gate',
   'impact',
   'tamper-check',
   'tamper-revert',

@@ -19,8 +19,6 @@
 ## Next Increment
 <!-- Horizon: next -->
 
-- `impact-driven-fast-gate-and-digest-cache` (Tier 2) — Implementar `unchained gate --fast` (`<5s` warm) guiado por `src/core/impact.ts` con doble fallback *fail-closed* y caché SHA-256 por contenido. SoT: [roadmap-sot.md#L151-L178](roadmap-sot.md#L151-L178) `L151-L178`
-
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L41`), minimizando consumo de contexto.
 
 ### Open Questions
@@ -99,3 +97,4 @@
 - [x] gate-dedup-and-incremental-cache (archived 2026-12-22)
 - [x] inprocess-cli-harness-and-vitest5-projects (archived 2026-12-22)
 - [x] test-suite-consolidation-and-agile-philosophy (archived 2026-12-22)
+- [x] impact-driven-fast-gate-and-digest-cache (archived 2026-12-22)

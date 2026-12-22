@@ -26,7 +26,8 @@ Implement a proposed change in `specs-workspace/changes/<change-id>/` with activ
 ## 2. ATDD/TDD Loop per Task
 1. Walk through pending tasks in `tasks.md` in order.
 2. Implement the minimal code required to satisfy each acceptance criterion and run each task's `Verify:` command before marking it complete.
-3. Keep `.unchained/.apply-lock.json` active throughout execution and **do not** release it when finished; independent verification (`spec-verify`) is solely responsible for releasing the lock.
+3. **Optional local fast gate:** During local task iteration (when supported by the project's configured runtime), you may run `unchained gate --fast` to execute an incremental, cached subset of impacted checks and tests. It is strictly a local iteration accelerator (never a substitute for full verification): it escalates *fail-closed* to the full gate when manifests, lockfiles, or degraded impact require it, and the Full Gate in `spec-verify`, `spec-archive`, and CI remains intact.
+4. Keep `.unchained/.apply-lock.json` active throughout execution and **do not** release it when finished; independent verification (`spec-verify`) is solely responsible for releasing the lock.
 
 ## 3. Bounded *TestGen-LLM* (`ACH` Filter & Strong Assertions)
 - *TestGen-LLM* is permitted only to add or extend unit or regression tests in paths **outside** `locked_paths_during_apply`.

@@ -203,6 +203,35 @@ Feature: CLI base con linter Gherkin en capas
       Then el comando retorna código de salida cero reiniciando únicamente el consumo de tokens
       And reinicia "turns_used" preservando "seen_fingerprints", "reconcile_count", "revert_count"
 
+    @sc-gate-01
+    Scenario: Ejecución incremental con caché SHA-256 de dos niveles con acierto en segunda corrida
+      Given un cambio acotado en un módulo de "src/core/" con sus pruebas unitarias enlazadas
+      When el desarrollador ejecuta "unchained gate --fast --format json" dos veces consecutivas
+      Then el comando retorna código de salida cero
+      And la primera corrida reporta "mode" en "fast" con "cached" falso sobre las pruebas impactadas
+      And la segunda corrida reporta "cached" verdadero con "impactedTests", "skippedTestsCount", "durationMs"
+
+    @sc-gate-02
+    Scenario: Invalidación inmediata de caché ante edición de entrada sin persistir fallos
+      Given un caché válido en "node_modules/.cache/unchained-gates/" tras una corrida verde
+      When se edita "pnpm-lock.yaml" antes de re-ejecutar "unchained gate --fast --format json"
+      Then el caché se invalida inmediatamente reportando "cached" falso con entradas invalidadas
+      And ante fallo en una etapa retorna código de salida 1 sin guardar caché válido
+
+    @sc-gate-03
+    Scenario: Doble fallback fail-closed hacia Full Gate ante manifiesto, degradación o caché corrupto
+      Given un repositorio con caché JSON corrupto junto a bandera "--no-cache"
+      When el desarrollador ejecuta "unchained gate --fast --format json"
+      Then escala automáticamente reportando "mode" en "full" con "cached" falso con "skippedTestsCount" cero
+      And ejecuta las compuertas completas preservando "INV-ARCH-01" sin debilitar anti-tamper
+
+    @sc-gate-04
+    Scenario: Integración neutral de unchained gate --fast en spec-apply preservando Full Gate
+      Given la skill "skills/spec-apply/SKILL.md" actualizada con el bucle incremental
+      When se valida el contrato de skills con la neutralidad multi-lenguaje del repositorio
+      Then "spec-apply" documenta "unchained gate --fast" sin mencionar "pnpm build" literal
+      And el Full Gate permanece obligatorio en "spec-verify", "spec-archive", CI
+
   Rule: El linter valida estructura local junto con higiene de corpus
 
     @sc-lint-01

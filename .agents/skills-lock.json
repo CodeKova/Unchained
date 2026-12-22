@@ -10,7 +10,7 @@
       "source": ".agents/skills/codemode-graphify/SKILL.md"
     },
     "spec-apply": {
-      "sha256": "6336fba66c8a9b43a14d2b2f391efaa77d6673fe77dd05bec879ee92863c5505",
+      "sha256": "bae9979610ca1665a1ae33eeed571bc5fca97195765cc11ab7cc8183cfd00db7",
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {

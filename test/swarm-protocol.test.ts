@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildRoleMicroBrief,
+  compactBriefToBudget,
   computeDigestFingerprint,
   createFailureDigest,
   estimateTokens,
@@ -15,11 +16,15 @@ import {
   FAILURE_DIGEST_MAX_LINES,
   FailureDigestSchema,
   formatSwarmBoardEvent,
+  INTENT_DIGEST_MAX_TOKENS,
+  IntentDigestSchema,
   redactSwarmSecrets,
   RoleMicroBriefSchema,
   SWARM_BRIEF_MAX_TOKENS,
+  SwarmActorSchema,
   SwarmHandoffPacketSchema,
   SwarmProtocolError,
+  SwarmRoleSchema,
   validateOrSealSwarmPacket,
 } from '../src/core/swarm-protocol.js';
 import { computeFileSha256 } from '../src/core/delta.js';
@@ -839,5 +844,112 @@ describe('synthetic token-savings benchmark', () => {
 
     const savingsRatio = (legacyTokens - typedPayloadTokens) / legacyTokens;
     expect(savingsRatio).toBeGreaterThanOrEqual(0.6);
+  });
+});
+
+describe('goldfish role & IntentDigest extension (@sc-rmap-intent-01)', () => {
+  it('accepts goldfish in SwarmRoleSchema, SwarmActorSchema, and buildRoleMicroBrief', () => {
+    expect(SwarmRoleSchema.safeParse('goldfish').success).toBe(true);
+    expect(SwarmActorSchema.safeParse('goldfish').success).toBe(true);
+
+    const root = makeTempWorkspace();
+    const changeId = 'goldfish-brief-demo';
+    seedProjectWorkspace(root, changeId, { withProposal: true, proposalTier: 3 });
+
+    const sotAbs = writeFile(root, 'specs-workspace/artifacts/demo-slug/sot.md', '# SoT\n\nContent.\n');
+    const sotSha = computeFileSha256(sotAbs);
+    const res = buildRoleMicroBrief({
+      workspaceRoot: root,
+      role: 'goldfish',
+      changeId,
+      intentRef: {
+        path: 'specs-workspace/artifacts/demo-slug/sot.md',
+        sha256: sotSha,
+        line_ranges: ['L1-L3'],
+      },
+      intentDigest: {
+        outcomes: ['OUT-1: Validate intent block deterministically'],
+        non_goals_summary: ['Do not alter SOURCE_OF_TRUTH.md'],
+        falsified_by: ['Tampered SHA-256 hash passes'],
+        artifacts_forbidden: ['specs-workspace/artifacts/**'],
+      },
+    });
+
+    expect(res.brief.schema_version).toBe('1.0');
+    expect(res.brief.role).toBe('goldfish');
+    expect(res.brief.estimated_tokens).toBeLessThan(SWARM_BRIEF_MAX_TOKENS);
+    expect(res.brief.intent_ref?.path).toBe('specs-workspace/artifacts/demo-slug/sot.md');
+    expect(res.brief.intent_digest).toBeDefined();
+    expect(estimateTokens(JSON.stringify(res.brief.intent_digest))).toBeLessThanOrEqual(
+      INTENT_DIGEST_MAX_TOKENS,
+    );
+    expect(RoleMicroBriefSchema.safeParse(res.brief).success).toBe(true);
+  });
+
+  it('rejects oversized or non-strict IntentDigestSchema payloads', () => {
+    const oversized = {
+      outcomes: Array.from({ length: 6 }, (_, i) => `OUT-${i}: ${'verbose '.repeat(20)}`),
+      non_goals_summary: ['Keep invariant untouched'],
+      falsified_by: ['Bypassed check'],
+      artifacts_forbidden: ['specs-workspace/artifacts/**'],
+    };
+    expect(IntentDigestSchema.safeParse(oversized).success).toBe(false);
+
+    const extraField = {
+      outcomes: ['OUT-1: ok'],
+      non_goals_summary: ['none'],
+      falsified_by: ['never'],
+      artifacts_forbidden: [],
+      extra_field: 'nope',
+    };
+    expect(IntentDigestSchema.safeParse(extraField).success).toBe(false);
+  });
+
+  it('trims oversized intent_digest to <= 140 tokens in compactBriefToBudget before touching other fields', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'compact-intent-digest';
+    seedProjectWorkspace(root, changeId, { withProposal: true, proposalTier: 2 });
+
+    const baseRes = buildRoleMicroBrief({
+      workspaceRoot: root,
+      role: 'verify',
+      changeId,
+    });
+    const originalMustBeTrue = [...baseRes.brief.must_be_true];
+    const originalProtectedGlobs = [...baseRes.brief.protected_globs];
+
+    const oversizedDigest = {
+      outcomes: Array.from(
+        { length: 8 },
+        (_, i) => `OUT-${i + 1}: Deterministic verification outcome with long explanatory text number ${i + 1}.`,
+      ),
+      non_goals_summary: Array.from(
+        { length: 6 },
+        (_, i) => `Non-goal ${i + 1}: Do not expand scope beyond assigned lane boundaries.`,
+      ),
+      falsified_by: Array.from(
+        { length: 5 },
+        (_, i) => `Condition ${i + 1}: Gate accepts mutated artifact hash without raising error.`,
+      ),
+      artifacts_forbidden: Array.from(
+        { length: 5 },
+        (_, i) => `specs-workspace/artifacts/slug-${i + 1}/**`,
+      ),
+    };
+    expect(estimateTokens(JSON.stringify(oversizedDigest))).toBeGreaterThan(INTENT_DIGEST_MAX_TOKENS);
+
+    const compacted = compactBriefToBudget({
+      ...baseRes.brief,
+      intent_digest: oversizedDigest,
+    });
+
+    expect(compacted.intent_digest).toBeDefined();
+    expect(estimateTokens(JSON.stringify(compacted.intent_digest))).toBeLessThanOrEqual(
+      INTENT_DIGEST_MAX_TOKENS,
+    );
+    expect(compacted.estimated_tokens).toBeLessThan(SWARM_BRIEF_MAX_TOKENS);
+    expect(compacted.must_be_true).toEqual(originalMustBeTrue);
+    expect(compacted.protected_globs).toEqual(originalProtectedGlobs);
+    expect(RoleMicroBriefSchema.safeParse(compacted).success).toBe(true);
   });
 });

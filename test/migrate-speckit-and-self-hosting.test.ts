@@ -27,6 +27,7 @@ const CANONICAL_FEATURES = [
   'memory-phase-quarantine-and-rot-guard.feature',
   'opt-in-vector-sidecar-and-wrrf-rerank.feature',
   'memory-evals-and-loop2-calibration.feature',
+  'roadmap-slug-artifacts-and-resolve-gate.feature',
 ] as const;
 
 const tempDirs: string[] = [];

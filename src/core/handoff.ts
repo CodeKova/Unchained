@@ -9,6 +9,7 @@ import {
 } from './apply-lock.js';
 import { loadProjectProfile } from './config.js';
 import { loadDeltaFile } from './delta.js';
+import { countPendingRoadmapIncrements, parseActiveRoadmapArtifact } from './roadmap.js';
 import { RiskTriageResultSchema } from './triage.js';
 import { getGitDiffStatus, inspectWorkspace } from './workspace.js';
 
@@ -184,6 +185,23 @@ function isImplementationFile(relPosixPath: string): boolean {
   return true;
 }
 
+function detectRoadmapReadyToCompleteSlug(workspaceRoot: string): string | null {
+  const roadmapPath = path.join(workspaceRoot, 'specs-workspace', 'roadmap.md');
+  if (!fs.existsSync(roadmapPath)) {
+    return null;
+  }
+  try {
+    const content = fs.readFileSync(roadmapPath, 'utf8');
+    const active = parseActiveRoadmapArtifact(content);
+    if (active === null) {
+      return null;
+    }
+    return countPendingRoadmapIncrements(content) === 0 ? active.slug : null;
+  } catch {
+    return null;
+  }
+}
+
 export function computeNextStepHandoff(options: ComputeHandoffOptions = {}): HandoffResult {
   const info = inspectWorkspace(options.workspaceRoot ?? process.cwd());
   const root = info.root;
@@ -320,6 +338,13 @@ export function computeNextStepHandoff(options: ComputeHandoffOptions = {}): Han
     }
 
     const isHotfixBranch = branch !== null && branch.startsWith('hotfix/');
+    const readyToCompleteSlug = detectRoadmapReadyToCompleteSlug(root);
+    const idleCommands = isHotfixBranch
+      ? ['unchained drift --format json']
+      : ['unchained status'];
+    if (readyToCompleteSlug !== null) {
+      idleCommands.push(`unchained roadmap-complete --slug ${readyToCompleteSlug}`);
+    }
     return HandoffSchema.parse({
       schema_version: '1.0',
       phase: 'idle',
@@ -330,7 +355,7 @@ export function computeNextStepHandoff(options: ComputeHandoffOptions = {}): Han
       artifacts: { ...EMPTY_ARTIFACTS, features: [] },
       tasks: { ...EMPTY_TASKS },
       next_skill: isHotfixBranch ? '/spec-reconcile' : '/spec-propose',
-      commands: isHotfixBranch ? ['unchained drift --format json'] : ['unchained status'],
+      commands: idleCommands,
       blockers,
     });
   } else if (activeChanges.length === 1) {

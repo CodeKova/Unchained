@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -124,6 +126,55 @@ export function syncRoadmapFile(
   return { roadmapPath, updated: false, created: false };
 }
 
+export const INTENT_MAX_TOKENS = 140;
+
+export const IntentOutcomeSchema = z
+  .object({
+    id: z.string().regex(/^OUT-\d+$/),
+    observable: z.string().min(1),
+  })
+  .strict();
+
+export const IntentNonGoalSchema = z
+  .object({
+    rule: z.string().min(1),
+    because: z.string().min(1),
+  })
+  .strict();
+
+export const IntentAuthorityBoundariesSchema = z
+  .object({
+    objective: z.string().min(1),
+    artifacts_allowed: z.array(z.string().min(1)),
+    artifacts_forbidden: z.array(z.string().min(1)),
+    release_actions: z.enum(['forbidden', 'human_only']),
+  })
+  .strict();
+
+export const IntentBlockSchema = z
+  .object({
+    status: z.enum(['draft', 'human_authorized']),
+    authorized_by: z.literal('human').optional(),
+    problem_actor: z.string().min(1),
+    outcomes: z.array(IntentOutcomeSchema).min(1).max(3),
+    non_goals: z.array(IntentNonGoalSchema).min(1),
+    falsified_by: z.array(z.string().min(1)).min(1),
+    authority_boundaries: IntentAuthorityBoundariesSchema.optional(),
+    solution_hypotheses_deferred: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+
+export type IntentOutcome = z.infer<typeof IntentOutcomeSchema>;
+export type IntentNonGoal = z.infer<typeof IntentNonGoalSchema>;
+export type IntentAuthorityBoundaries = z.infer<typeof IntentAuthorityBoundariesSchema>;
+export type IntentBlock = z.infer<typeof IntentBlockSchema>;
+
+export interface ActiveRoadmapArtifact {
+  slug: string;
+  artifactDir: string;
+  sotPath: string;
+}
+
 export interface SotAnchor {
   kind: 'increment' | 'section';
   id: string;
@@ -135,7 +186,12 @@ export type RoadmapIndexFindingCode =
   | 'ANCHOR_MISSING'
   | 'ANCHOR_DUPLICATE'
   | 'ANCHOR_UNCLOSED'
-  | 'RANGE_STALE';
+  | 'RANGE_STALE'
+  | 'INTENT_SECTION_MISSING'
+  | 'INTENT_CONTRACT_INCOMPLETE'
+  | 'INTENT_BECAUSE_MISSING'
+  | 'INTENT_NOT_AUTHORIZED'
+  | 'INTENT_BUDGET_EXCEEDED';
 
 export interface RoadmapIndexFinding {
   code: RoadmapIndexFindingCode;
@@ -145,13 +201,82 @@ export interface RoadmapIndexFinding {
   actual?: string;
 }
 
+const ACTIVE_ROADMAP_ARTIFACT_RE =
+  /^Active Roadmap Artifact:\s*`?(specs-workspace\/artifacts\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?)`?\s*$/m;
 const SOT_OPEN_RE = /^\s*<!--\s*sot:(increment|section)\s+id="([^"]+)"\s*-->\s*$/;
 const SOT_CLOSE_RE = /^\s*<!--\s*\/sot:(increment|section)\s*-->\s*$/;
 const ROADMAP_BULLET_RE = /^\s*[-*]\s+`([^`]+)`/;
+const PENDING_INCREMENT_BULLET_RE =
+  /^\s*[-*]\s+(?:\[\s\]\s+)?`([^`]+)`(?:\s|$|[(:—-])/;
 const ROADMAP_SOT_REF_RE =
-  /SoT:\s*\[roadmap-sot\.md#L(\d+)-L(\d+)\]\(roadmap-sot\.md#L(\d+)-L(\d+)\)(\s*`L(\d+)-L(\d+)`)?/;
+  /SoT:\s*\[(artifacts\/[a-z0-9-]+\/sot\.md|roadmap-sot\.md)#L(\d+)-L(\d+)\]\((artifacts\/[a-z0-9-]+\/sot\.md|roadmap-sot\.md)#L(\d+)-L(\d+)\)(\s*`L(\d+)-L(\d+)`)?/;
 const RANGE_TOKEN_RE = /L(\d+)-L(\d+)/g;
+const YAML_FENCE_RE = /```ya?ml[ \t]*\r?\n([\s\S]*?)\r?\n```/gi;
 const SHARED_ARCH_ID = 'shared-architecture';
+
+export function canonicalizeLf(content: string): string {
+  return content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
+
+export function estimateIntentTokens(yamlText: string): number {
+  const normalized = canonicalizeLf(yamlText);
+  return Math.ceil(Buffer.byteLength(normalized, 'utf8') / 4);
+}
+
+export function parseActiveRoadmapArtifact(roadmapContent: string): ActiveRoadmapArtifact | null {
+  const normalized = canonicalizeLf(roadmapContent);
+  const match = ACTIVE_ROADMAP_ARTIFACT_RE.exec(normalized);
+  if (match === null) return null;
+  const slug = match[2] ?? '';
+  if (slug.length === 0) return null;
+  const artifactDir = `specs-workspace/artifacts/${slug}`;
+  return {
+    slug,
+    artifactDir,
+    sotPath: `${artifactDir}/sot.md`,
+  };
+}
+
+export function resolveActiveRoadmapSotPath(
+  workspaceRoot: string,
+  roadmapContent: string,
+  explicitSotPath?: string,
+): string {
+  if (explicitSotPath !== undefined && explicitSotPath.trim().length > 0) {
+    return path.resolve(workspaceRoot, explicitSotPath.trim());
+  }
+  const active = parseActiveRoadmapArtifact(roadmapContent);
+  if (active !== null) {
+    return path.resolve(workspaceRoot, active.sotPath);
+  }
+  return path.resolve(workspaceRoot, 'specs-workspace', 'roadmap-sot.md');
+}
+
+export function countPendingRoadmapIncrements(roadmapContent: string): number {
+  const lines = splitLines(roadmapContent);
+  const pendingH2Re = /^##\s+(?:Active Increment|Next Increment)\b/i;
+  const anyH2Re = /^##\s+/;
+  const subHeadingRe = /^###+\s+/;
+  let inPendingSection = false;
+  let inSubSection = false;
+  let count = 0;
+
+  for (const line of lines) {
+    if (anyH2Re.test(line)) {
+      inPendingSection = pendingH2Re.test(line);
+      inSubSection = false;
+      continue;
+    }
+    if (subHeadingRe.test(line)) {
+      inSubSection = true;
+      continue;
+    }
+    if (inPendingSection && !inSubSection && PENDING_INCREMENT_BULLET_RE.test(line)) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 function splitLines(content: string): string[] {
   return content.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
@@ -263,8 +388,17 @@ function rewriteRefLine(line: string, ref: RoadmapRef, range: string): string {
   }
   return line.replace(
     ROADMAP_SOT_REF_RE,
-    (_m, _a, _b, _c, _d, tail: string | undefined) =>
-      `SoT: [roadmap-sot.md#${range}](roadmap-sot.md#${range})${tail !== undefined ? ` \`${range}\`` : ''}`,
+    (
+      _m,
+      targetText: string,
+      _a,
+      _b,
+      _targetHref: string,
+      _c,
+      _d,
+      tail: string | undefined,
+    ) =>
+      `SoT: [${targetText}#${range}](${targetText}#${range})${tail !== undefined ? ` \`${range}\`` : ''}`,
   );
 }
 
@@ -274,8 +408,8 @@ function currentRanges(line: string, ref: RoadmapRef): string[] {
   }
   const m = ROADMAP_SOT_REF_RE.exec(line);
   if (m === null) return [];
-  const out = [formatRange(Number(m[1]), Number(m[2])), formatRange(Number(m[3]), Number(m[4]))];
-  if (m[6] !== undefined && m[7] !== undefined) out.push(formatRange(Number(m[6]), Number(m[7])));
+  const out = [formatRange(Number(m[2]), Number(m[3])), formatRange(Number(m[5]), Number(m[6]))];
+  if (m[8] !== undefined && m[9] !== undefined) out.push(formatRange(Number(m[8]), Number(m[9])));
   return out;
 }
 
@@ -328,9 +462,174 @@ function analyzeRoadmapIndex(
 export function validateRoadmapIndex(
   roadmapContent: string,
   sotContent: string,
+  options?: { validateIntents?: boolean },
 ): { ok: boolean; findings: RoadmapIndexFinding[] } {
   const { structural, stale } = analyzeRoadmapIndex(roadmapContent, sotContent);
   const findings = [...structural, ...stale];
+  if (options?.validateIntents === true) {
+    findings.push(...validateRoadmapIntents(roadmapContent, sotContent).findings);
+  }
+  return { ok: findings.length === 0, findings };
+}
+
+export function extractIntentYamlFromBody(body: string): string | null {
+  const normalized = canonicalizeLf(body);
+  YAML_FENCE_RE.lastIndex = 0;
+  let match: RegExpExecArray | null = YAML_FENCE_RE.exec(normalized);
+  while (match !== null) {
+    const raw = (match[1] ?? '').trim();
+    if (/^intent\s*:/m.test(raw)) {
+      return raw;
+    }
+    match = YAML_FENCE_RE.exec(normalized);
+  }
+  return null;
+}
+
+export interface ExtractedIncrementIntent {
+  id: string;
+  yaml: string;
+  startLine: number;
+  endLine: number;
+  estimatedTokens: number;
+  parsed: IntentBlock | null;
+}
+
+export function extractIncrementIntentBlock(
+  sotContent: string,
+  incrementId: string,
+): ExtractedIncrementIntent | null {
+  const { anchors } = parseSotAnchors(sotContent);
+  const anchor = anchors.find((a) => a.kind === 'increment' && a.id === incrementId);
+  if (anchor === undefined) return null;
+  const lines = splitLines(sotContent);
+  const body = lines.slice(anchor.start, anchor.end - 1).join('\n');
+  const yaml = extractIntentYamlFromBody(body);
+  if (yaml === null) return null;
+  const validation = validateIntentBlockYaml(incrementId, yaml, { enforceBudget: false });
+  return {
+    id: incrementId,
+    yaml,
+    startLine: anchor.start,
+    endLine: anchor.end,
+    estimatedTokens: validation.estimatedTokens,
+    parsed: validation.intent ?? null,
+  };
+}
+
+export function validateIntentBlockYaml(
+  id: string,
+  yamlText: string,
+  options?: { enforceBudget?: boolean },
+): {
+  ok: boolean;
+  intent?: IntentBlock;
+  findings: RoadmapIndexFinding[];
+  estimatedTokens: number;
+} {
+  const normalized = canonicalizeLf(yamlText).trim();
+  const estimatedTokens = estimateIntentTokens(normalized);
+  const findings: RoadmapIndexFinding[] = [];
+  const enforceBudget = options?.enforceBudget ?? true;
+
+  let rawDoc: unknown;
+  try {
+    rawDoc = parseYaml(normalized);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    findings.push({
+      code: 'INTENT_CONTRACT_INCOMPLETE',
+      id,
+      message: `Invalid YAML in intent block for "${id}": ${msg}`,
+    });
+    return { ok: false, findings, estimatedTokens };
+  }
+
+  const intentObj: unknown =
+    rawDoc !== null && typeof rawDoc === 'object' && 'intent' in rawDoc
+      ? (rawDoc as Record<string, unknown>)['intent']
+      : rawDoc;
+
+  if (intentObj !== null && typeof intentObj === 'object' && !Array.isArray(intentObj)) {
+    const nonGoals = (intentObj as Record<string, unknown>)['non_goals'];
+    if (Array.isArray(nonGoals)) {
+      for (let i = 0; i < nonGoals.length; i += 1) {
+        const entry = nonGoals[i] as unknown;
+        if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const because = (entry as Record<string, unknown>)['because'];
+        if (typeof because !== 'string' || because.trim().length === 0) {
+          findings.push({
+            code: 'INTENT_BECAUSE_MISSING',
+            id,
+            message: `non_goals[${String(i)}] in "${id}" is missing a non-empty "because" clause.`,
+          });
+        }
+      }
+    }
+  }
+
+  const parsed = IntentBlockSchema.safeParse(intentObj);
+  if (!parsed.success) {
+    const detail = parsed.error.issues
+      .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
+      .join('; ');
+    findings.push({
+      code: 'INTENT_CONTRACT_INCOMPLETE',
+      id,
+      message: `Intent contract for "${id}" is incomplete or invalid: ${detail}`,
+    });
+  } else if (parsed.data.status !== 'human_authorized' || parsed.data.authorized_by !== 'human') {
+    findings.push({
+      code: 'INTENT_NOT_AUTHORIZED',
+      id,
+      message: `Intent for "${id}" must have status "human_authorized" and authorized_by "human".`,
+    });
+  }
+
+  if (enforceBudget && estimatedTokens > INTENT_MAX_TOKENS) {
+    findings.push({
+      code: 'INTENT_BUDGET_EXCEEDED',
+      id,
+      message: `Intent block for "${id}" exceeds ${String(INTENT_MAX_TOKENS)} estimated tokens (got ${String(estimatedTokens)}).`,
+      expected: `<=${String(INTENT_MAX_TOKENS)}`,
+      actual: String(estimatedTokens),
+    });
+  }
+
+  return {
+    ok: findings.length === 0,
+    ...(parsed.success ? { intent: parsed.data } : {}),
+    findings,
+    estimatedTokens,
+  };
+}
+
+export function validateRoadmapIntents(
+  roadmapContent: string,
+  sotContent: string,
+): { ok: boolean; findings: RoadmapIndexFinding[] } {
+  const { anchors } = parseSotAnchors(sotContent);
+  const roadmapLines = splitLines(roadmapContent);
+  const sotLines = splitLines(sotContent);
+  const findings: RoadmapIndexFinding[] = [];
+
+  for (const ref of roadmapLineRefs(roadmapLines)) {
+    if (ref.kind !== 'increment') continue;
+    const anchor = anchors.find((a) => a.kind === 'increment' && a.id === ref.id);
+    if (anchor === undefined) continue;
+    const body = sotLines.slice(anchor.start, anchor.end - 1).join('\n');
+    const yamlBlock = extractIntentYamlFromBody(body);
+    if (yamlBlock === null) {
+      findings.push({
+        code: 'INTENT_SECTION_MISSING',
+        id: ref.id,
+        message: `Increment "${ref.id}" in Active/Next lacks a fenced YAML "intent:" block inside its sot:increment anchor.`,
+      });
+      continue;
+    }
+    findings.push(...validateIntentBlockYaml(ref.id, yamlBlock).findings);
+  }
+
   return { ok: findings.length === 0, findings };
 }
 

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   ApplyLockError,
   ApplyLockV2Schema,
+  computeCanonicalLfSha256,
   createApplyLock,
   getApplyLockPath,
   matchesGlob,
@@ -330,6 +331,90 @@ describe('apply-lock core', () => {
     });
     expect(removeApplyLock(root).removed).toBe(true);
     expect(fs.existsSync(created.lockPath)).toBe(false);
+  });
+
+  it('seals intent_ref (canonical LF sha256) and artifacts_forbidden from active roadmap sot.md', () => {
+    const root = createTempWorkspace();
+    const intentYamlLf = [
+      'intent:',
+      '  status: human_authorized',
+      '  authorized_by: human',
+      '  problem_actor: "Operator running apply-lock"',
+      '  outcomes:',
+      '    - id: OUT-01',
+      '      observable: "Intent hash is sealed in lockfile."',
+      '  non_goals:',
+      '    - rule: "Do not touch release manifests"',
+      '      because: "Release actions stay human-only."',
+      '  falsified_by:',
+      '    - "Lockfile omits intent_ref when intent block exists."',
+      '  authority_boundaries:',
+      '    objective: "Seal intent safely"',
+      '    artifacts_allowed:',
+      '      - "src/core/**"',
+      '    artifacts_forbidden:',
+      '      - "docs/release/**"',
+      '      - "SOURCE_OF_TRUTH.md"',
+      '    release_actions: human_only',
+    ].join('\n');
+
+    writeFile(
+      root,
+      'specs-workspace/roadmap.md',
+      '# Roadmap\n\nActive Roadmap Artifact: `specs-workspace/artifacts/demo-slug/`\n',
+    );
+    writeFile(
+      root,
+      'specs-workspace/artifacts/demo-slug/sot.md',
+      [
+        '<!-- sot:increment id="inc-demo" -->',
+        '```yaml',
+        intentYamlLf,
+        '```',
+        '<!-- /sot:increment -->',
+        '',
+      ].join('\r\n'),
+    );
+
+    const created = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'inc-demo',
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: ['specs-workspace/artifacts/**'],
+    });
+
+    const expectedSha = computeCanonicalLfSha256(intentYamlLf);
+    expect(created.lock.intent_ref).toEqual({
+      path: 'specs-workspace/artifacts/demo-slug/sot.md',
+      sha256: expectedSha,
+      increment_id: 'inc-demo',
+    });
+    expect(created.lock.artifacts_forbidden).toEqual(['docs/release/**', 'SOURCE_OF_TRUTH.md']);
+
+    // Schema rejects traversal or unknown keys in intent_ref
+    expect(
+      ApplyLockV2Schema.safeParse({
+        ...created.lock,
+        intent_ref: { ...created.lock.intent_ref, path: '../escape.md' },
+      }).success,
+    ).toBe(false);
+    expect(
+      ApplyLockV2Schema.safeParse({
+        ...created.lock,
+        intent_ref: { ...created.lock.intent_ref, extra: true },
+      }).success,
+    ).toBe(false);
+
+    // Without matching intent block, additive fields stay undefined
+    removeApplyLock(root);
+    const noIntent = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'other-change',
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: [],
+    });
+    expect(noIntent.lock.intent_ref).toBeUndefined();
+    expect(noIntent.lock.artifacts_forbidden).toBeUndefined();
   });
 });
 

@@ -7,6 +7,8 @@ import {
   buildImpactMap,
   buildRoleMicroBrief,
   checkInvariants,
+  checkRoadmapResolve,
+  completeRoadmap,
   computeNextStepHandoff,
   ConfigError,
   createApplyLock,
@@ -37,12 +39,14 @@ import {
   removeApplyLock,
   resetSwarmBudget,
   resolveContextualSkills,
+  resolveActiveRoadmapSotPath,
   resolveLayaConfig,
   reindexRoadmapContent,
   resolveProtectedGlobs,
   resolveStepCatalog,
   runGuardHookFromStdin,
   runTamperCheck,
+  sealRoadmapResolve,
   SkillCompileError,
   SkillResolveError,
   SUPPORTED_AGENTS,
@@ -750,6 +754,9 @@ function printHelp(runtime: CliRuntime): void {
     '  unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]',
     '  unchained drift [--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]',
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
+    '  unchained roadmap-resolve --check --slug <slug> [--verify-commit-order] [--format text|json]',
+    '  unchained roadmap-resolve --seal --slug <slug> --approver <id> --confirm-human [--summary-ack <txt>] [--allow-autopilot] [--allow-autoroadmap] [--format text|json]',
+    '  unchained roadmap-complete --slug <slug> [--dry-run] [--format text|json]',
     '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
     '  unchained swarm <brief|packet|digest|budget-check|budget-reset> [options] [--format text|json]',
     '  unchained memory <note|index|search|get|check|prune> [options] [--format text|json]',
@@ -2231,7 +2238,7 @@ function handleRoadmapIndex(args: readonly string[], runtime: CliRuntime): numbe
   let reindex = false;
   let json = false;
   let roadmapPath = path.join('specs-workspace', 'roadmap.md');
-  let sotPath = path.join('specs-workspace', 'roadmap-sot.md');
+  let sotPath: string | undefined;
   let usageError: string | undefined;
 
   for (let i = 0; i < args.length && usageError === undefined; i += 1) {
@@ -2277,11 +2284,11 @@ function handleRoadmapIndex(args: readonly string[], runtime: CliRuntime): numbe
   if (usageError !== undefined) return fail(usageError);
 
   const absRoadmap = path.resolve(runtime.cwd, roadmapPath);
-  const absSot = path.resolve(runtime.cwd, sotPath);
   let roadmapContent: string;
   let sotContent: string;
   try {
     roadmapContent = fs.readFileSync(absRoadmap, 'utf8');
+    const absSot = resolveActiveRoadmapSotPath(runtime.cwd, roadmapContent, sotPath);
     sotContent = fs.readFileSync(absSot, 'utf8');
   } catch (err) {
     return fail(`Cannot read roadmap files: ${err instanceof Error ? err.message : String(err)}`);
@@ -2326,6 +2333,239 @@ function handleRoadmapIndex(args: readonly string[], runtime: CliRuntime): numbe
     }
   }
   return ok ? 0 : 1;
+}
+
+function handleRoadmapResolve(args: readonly string[], runtime: CliRuntime): number {
+  let check = false;
+  let seal = false;
+  let slug: string | undefined;
+  let verifyCommitOrder = false;
+  let approver: string | undefined;
+  let confirmHuman = false;
+  let summaryAck: string | undefined;
+  let allowAutopilot = false;
+  let allowAutoroadmap = false;
+  let hasAllowAutopilot = false;
+  let hasAllowAutoroadmap = false;
+  let riskTier: 2 | 3 | 4 | undefined;
+  let dryRun = false;
+  let json = false;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length && usageError === undefined; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--check') {
+      check = true;
+    } else if (arg === '--seal') {
+      seal = true;
+    } else if (arg === '--verify-commit-order') {
+      verifyCommitOrder = true;
+    } else if (arg === '--confirm-human') {
+      confirmHuman = true;
+    } else if (arg === '--allow-autopilot') {
+      allowAutopilot = true;
+      hasAllowAutopilot = true;
+    } else if (arg === '--allow-autoroadmap') {
+      allowAutoroadmap = true;
+      hasAllowAutoroadmap = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--slug' || arg.startsWith('--slug=')) {
+      const parsed = readFlagValue(args, i, '--slug');
+      if (parsed.value === undefined) usageError = parsed.error ?? 'Missing value for --slug';
+      else slug = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--approver' || arg.startsWith('--approver=')) {
+      const parsed = readFlagValue(args, i, '--approver');
+      if (parsed.value === undefined) usageError = parsed.error ?? 'Missing value for --approver';
+      else approver = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--summary-ack' || arg.startsWith('--summary-ack=')) {
+      const parsed = readFlagValue(args, i, '--summary-ack');
+      if (parsed.value === undefined) usageError = parsed.error ?? 'Missing value for --summary-ack';
+      else summaryAck = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--risk-tier' || arg.startsWith('--risk-tier=')) {
+      const parsed = readFlagValue(args, i, '--risk-tier');
+      if (parsed.value === undefined) {
+        usageError = parsed.error ?? 'Missing value for --risk-tier';
+      } else if (parsed.value === '2' || parsed.value === '3' || parsed.value === '4') {
+        riskTier = Number(parsed.value) as 2 | 3 | 4;
+      } else {
+        usageError = `Invalid --risk-tier value "${parsed.value}". Expected 2, 3, or 4.`;
+      }
+      i = parsed.nextIndex;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readFlagValue(args, i, '--format');
+      if (parsed.value === 'json') json = true;
+      else if (parsed.value !== 'text') {
+        usageError = `Invalid --format value: ${parsed.value ?? '(missing)'}`;
+      }
+      i = parsed.nextIndex;
+    } else {
+      usageError = `Unknown argument for roadmap-resolve: ${arg}`;
+    }
+  }
+
+  if (usageError === undefined && check === seal) {
+    usageError = 'Specify exactly one of --check or --seal for roadmap-resolve.';
+  }
+  if (usageError === undefined && (slug === undefined || slug.trim().length === 0)) {
+    usageError = 'Missing required flag --slug for roadmap-resolve.';
+  }
+
+  const mode = seal ? 'seal' : 'check';
+  const fail = (message: string): number => {
+    if (json) {
+      runtime.stdout.write(
+        `${JSON.stringify({ ok: false, mode, slug: slug ?? '', findings: [], errorMessage: message }, null, 2)}\n`,
+      );
+    } else {
+      runtime.stderr.write(`${message}\n`);
+    }
+    return 2;
+  };
+  if (usageError !== undefined || slug === undefined) {
+    return fail(usageError ?? 'Missing required flag --slug for roadmap-resolve.');
+  }
+
+  if (check) {
+    const result = checkRoadmapResolve({
+      workspaceRoot: runtime.cwd,
+      slug,
+      ...(verifyCommitOrder ? { verifyCommitOrder: true } : {}),
+    });
+    if (json) {
+      runtime.stdout.write(
+        `${JSON.stringify(
+          {
+            ok: result.ok,
+            mode: 'check',
+            slug: result.slug,
+            contractPath: result.contractPath,
+            findings: result.findings,
+            durationMs: result.durationMs,
+            ...(result.contract !== undefined ? { contract: result.contract } : {}),
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else if (result.ok) {
+      runtime.stdout.write(
+        `roadmap-resolve: OK (slug=${result.slug}, ${result.durationMs.toFixed(1)}ms).\n`,
+      );
+    } else {
+      for (const f of result.findings) {
+        runtime.stderr.write(`[${f.code}] ${f.message}\n`);
+      }
+    }
+    return result.ok ? 0 : 1;
+  }
+
+  const result = sealRoadmapResolve({
+    workspaceRoot: runtime.cwd,
+    slug,
+    approver: approver ?? '',
+    confirmHuman,
+    ...(summaryAck !== undefined ? { summaryAck } : {}),
+    ...(riskTier !== undefined ? { riskTier } : {}),
+    ...(hasAllowAutopilot ? { allowAutopilot } : {}),
+    ...(hasAllowAutoroadmap ? { allowAutoroadmap } : {}),
+    ...(dryRun ? { dryRun: true } : {}),
+  });
+  if (json) {
+    runtime.stdout.write(
+      `${JSON.stringify(
+        {
+          ok: result.ok,
+          mode: 'seal',
+          slug: result.slug,
+          contractPath: result.contractPath,
+          findings: result.findings,
+          durationMs: result.durationMs,
+          ...(result.contract !== undefined ? { contract: result.contract } : {}),
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else if (result.ok) {
+    runtime.stdout.write(
+      `roadmap-resolve: sealed ${result.contractPath} (slug=${result.slug}, ${result.durationMs.toFixed(1)}ms).\n`,
+    );
+  } else {
+    for (const f of result.findings) {
+      runtime.stderr.write(`[${f.code}] ${f.message}\n`);
+    }
+  }
+  return result.ok ? 0 : 1;
+}
+
+function handleRoadmapComplete(args: readonly string[], runtime: CliRuntime): number {
+  let slug: string | undefined;
+  let dryRun = false;
+  let json = false;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length && usageError === undefined; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--slug' || arg.startsWith('--slug=')) {
+      const parsed = readFlagValue(args, i, '--slug');
+      if (parsed.value === undefined) usageError = parsed.error ?? 'Missing value for --slug';
+      else slug = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readFlagValue(args, i, '--format');
+      if (parsed.value === 'json') json = true;
+      else if (parsed.value !== 'text') {
+        usageError = `Invalid --format value: ${parsed.value ?? '(missing)'}`;
+      }
+      i = parsed.nextIndex;
+    } else {
+      usageError = `Unknown argument for roadmap-complete: ${arg}`;
+    }
+  }
+
+  if (usageError === undefined && (slug === undefined || slug.trim().length === 0)) {
+    usageError = 'Missing required flag --slug for roadmap-complete.';
+  }
+
+  const fail = (message: string): number => {
+    if (json) {
+      runtime.stdout.write(
+        `${JSON.stringify({ ok: false, dryRun, slug: slug ?? '', roadmapUpdated: false, errors: [message] }, null, 2)}\n`,
+      );
+    } else {
+      runtime.stderr.write(`${message}\n`);
+    }
+    return 2;
+  };
+  if (usageError !== undefined || slug === undefined) {
+    return fail(usageError ?? 'Missing required flag --slug for roadmap-complete.');
+  }
+
+  const result = completeRoadmap({
+    workspaceRoot: runtime.cwd,
+    slug,
+    dryRun,
+  });
+  if (json) {
+    runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else if (result.ok) {
+    runtime.stdout.write(
+      dryRun
+        ? `roadmap-complete: dry-run OK (${result.slug} -> ${result.targetDir}).\n`
+        : `roadmap-complete: completed ${result.slug} -> ${result.targetDir}${result.roadmapUpdated ? ' (roadmap.md updated)' : ''}.\n`,
+    );
+  } else {
+    for (const err of result.errors) {
+      runtime.stderr.write(`roadmap-complete: ${err}\n`);
+    }
+  }
+  return result.ok ? 0 : 1;
 }
 
 function resolveDefaultTasksPath(cwd: string): { path?: string; error?: string } {
@@ -2970,6 +3210,12 @@ export async function runCli(
   }
   if (command === 'roadmap-index') {
     return handleRoadmapIndex(argv.slice(1), runtime);
+  }
+  if (command === 'roadmap-resolve') {
+    return handleRoadmapResolve(argv.slice(1), runtime);
+  }
+  if (command === 'roadmap-complete') {
+    return handleRoadmapComplete(argv.slice(1), runtime);
   }
   if (command === 'check-plan') {
     return handleCheckPlan(argv.slice(1), runtime);

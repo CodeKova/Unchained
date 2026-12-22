@@ -20,6 +20,7 @@ import { DEFAULT_RECONCILE_LIMIT, DEFAULT_REVERT_LIMIT } from './lock-governance
 
 export const SWARM_TMP_RELATIVE_DIR = '.unchained/.swarm-tmp';
 export const SWARM_BRIEF_MAX_TOKENS = 600;
+export const INTENT_DIGEST_MAX_TOKENS = 140;
 export const FAILURE_DIGEST_MAX_LINES = 25;
 export const FAILURE_DIGEST_MAX_LINE_CHARS = 160;
 export const FAILURE_DIGEST_MAX_ITEMS = 15;
@@ -85,7 +86,14 @@ const SafeRelativePosixPathSchema = z
     message: 'must be a safe relative POSIX path inside the workspace (no "..", leading "/", or "\\")',
   });
 
-export const SwarmRoleSchema = z.enum(['proposer', 'applier', 'lverif', 'verify', 'archiver']);
+export const SwarmRoleSchema = z.enum([
+  'proposer',
+  'applier',
+  'lverif',
+  'verify',
+  'archiver',
+  'goldfish',
+]);
 export type SwarmRole = z.infer<typeof SwarmRoleSchema>;
 
 export const SwarmActorSchema = z.enum([
@@ -97,6 +105,7 @@ export const SwarmActorSchema = z.enum([
   'verify',
   'archiver',
   'featfix',
+  'goldfish',
 ]);
 export type SwarmActor = z.infer<typeof SwarmActorSchema>;
 
@@ -231,6 +240,19 @@ export const RoleMicroBriefBudgetSchema = z
   .strict();
 export type RoleMicroBriefBudget = z.infer<typeof RoleMicroBriefBudgetSchema>;
 
+export const IntentDigestSchema = z
+  .object({
+    outcomes: z.array(z.string().min(1)),
+    non_goals_summary: z.array(z.string().min(1)),
+    falsified_by: z.array(z.string().min(1)),
+    artifacts_forbidden: z.array(z.string().min(1)),
+  })
+  .strict()
+  .refine((digest) => estimateTokens(JSON.stringify(digest)) <= INTENT_DIGEST_MAX_TOKENS, {
+    message: `intent_digest exceeds ${INTENT_DIGEST_MAX_TOKENS} estimated tokens`,
+  });
+export type IntentDigest = z.infer<typeof IntentDigestSchema>;
+
 export const RoleMicroBriefSchema = z
   .object({
     schema_version: z.literal('1.0'),
@@ -244,6 +266,8 @@ export const RoleMicroBriefSchema = z
     budget: RoleMicroBriefBudgetSchema,
     latest_packet_ref: ArtifactRefSchema.nullable(),
     latest_digest_ref: ArtifactRefSchema.nullable(),
+    intent_ref: ArtifactRefSchema.optional(),
+    intent_digest: IntentDigestSchema.optional(),
   })
   .strict();
 export type RoleMicroBrief = z.infer<typeof RoleMicroBriefSchema>;
@@ -513,6 +537,8 @@ export interface BuildRoleMicroBriefOptions {
   role: SwarmRole;
   changeId: string;
   outPath?: string;
+  intentRef?: ArtifactRef;
+  intentDigest?: IntentDigest;
 }
 
 export interface BuildRoleMicroBriefResult {
@@ -522,7 +548,74 @@ export interface BuildRoleMicroBriefResult {
   brief: RoleMicroBrief;
 }
 
-function compactBriefToBudget(brief: RoleMicroBrief): RoleMicroBrief {
+export function compactIntentDigest(
+  digest: IntentDigest,
+  maxTokens: number = INTENT_DIGEST_MAX_TOKENS,
+): IntentDigest {
+  let candidate: IntentDigest = {
+    outcomes: [...digest.outcomes],
+    non_goals_summary: [...digest.non_goals_summary],
+    falsified_by: [...digest.falsified_by],
+    artifacts_forbidden: [...digest.artifacts_forbidden],
+  };
+  if (estimateTokens(JSON.stringify(candidate)) <= maxTokens) {
+    return candidate;
+  }
+
+  // Pass 1: truncate each item while preserving array cardinality.
+  const itemCaps = [100, 72, 48, 32, 20, 14];
+  for (const cap of itemCaps) {
+    candidate = {
+      outcomes: digest.outcomes.map((item) => truncateLine(item, cap)),
+      non_goals_summary: digest.non_goals_summary.map((item) => truncateLine(item, cap)),
+      falsified_by: digest.falsified_by.map((item) => truncateLine(item, cap)),
+      artifacts_forbidden: digest.artifacts_forbidden.map((item) => truncateLine(item, cap)),
+    };
+    if (estimateTokens(JSON.stringify(candidate)) <= maxTokens) {
+      return candidate;
+    }
+  }
+
+  // Pass 2: cap array lengths while keeping concise representative entries.
+  const countCaps = [4, 3, 2, 1];
+  for (const maxItems of countCaps) {
+    for (const strCap of [32, 18]) {
+      candidate = {
+        outcomes: digest.outcomes.slice(0, maxItems).map((item) => truncateLine(item, strCap)),
+        non_goals_summary: digest.non_goals_summary
+          .slice(0, maxItems)
+          .map((item) => truncateLine(item, strCap)),
+        falsified_by: digest.falsified_by
+          .slice(0, maxItems)
+          .map((item) => truncateLine(item, strCap)),
+        artifacts_forbidden: digest.artifacts_forbidden
+          .slice(0, maxItems)
+          .map((item) => truncateLine(item, strCap)),
+      };
+      if (estimateTokens(JSON.stringify(candidate)) <= maxTokens) {
+        return candidate;
+      }
+    }
+  }
+
+  // Pass 3: drop trailing entries from least-critical arrays until within budget.
+  const dropOrder: Array<keyof IntentDigest> = [
+    'non_goals_summary',
+    'falsified_by',
+    'outcomes',
+    'artifacts_forbidden',
+  ];
+  for (const key of dropOrder) {
+    candidate = { ...candidate, [key]: [] };
+    if (estimateTokens(JSON.stringify(candidate)) <= maxTokens) {
+      return candidate;
+    }
+  }
+
+  return candidate;
+}
+
+export function compactBriefToBudget(brief: RoleMicroBrief): RoleMicroBrief {
   const compute = (candidate: RoleMicroBrief): number => {
     const draft: RoleMicroBrief = { ...candidate, estimated_tokens: 0 };
     const initial = estimateTokens(JSON.stringify(draft));
@@ -531,6 +624,18 @@ function compactBriefToBudget(brief: RoleMicroBrief): RoleMicroBrief {
   };
 
   let current: RoleMicroBrief = { ...brief };
+
+  // Pass 0: always trim intent_digest to <= INTENT_DIGEST_MAX_TOKENS before touching other fields.
+  if (
+    current.intent_digest !== undefined &&
+    estimateTokens(JSON.stringify(current.intent_digest)) > INTENT_DIGEST_MAX_TOKENS
+  ) {
+    current = {
+      ...current,
+      intent_digest: compactIntentDigest(current.intent_digest, INTENT_DIGEST_MAX_TOKENS),
+    };
+  }
+
   current.estimated_tokens = compute(current);
   if (current.estimated_tokens < SWARM_BRIEF_MAX_TOKENS) {
     return current;
@@ -603,7 +708,7 @@ export function buildRoleMicroBrief(
   if (!roleParse.success) {
     throw new SwarmProtocolError(
       'INVALID_ARGUMENT',
-      `Invalid role "${options.role}". Expected one of: proposer, applier, lverif, verify, archiver.`,
+      `Invalid role "${options.role}". Expected one of: proposer, applier, lverif, verify, archiver, goldfish.`,
       2,
     );
   }
@@ -707,6 +812,8 @@ export function buildRoleMicroBrief(
     },
     latest_packet_ref: latestPacketRef,
     latest_digest_ref: latestDigestRef,
+    ...(options.intentRef !== undefined ? { intent_ref: options.intentRef } : {}),
+    ...(options.intentDigest !== undefined ? { intent_digest: options.intentDigest } : {}),
   };
 
   const compacted = compactBriefToBudget(rawBrief);

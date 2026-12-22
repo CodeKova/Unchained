@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { formatZodIssues } from './config.js';
+import {
+  canonicalizeLf,
+  extractIncrementIntentBlock,
+  parseActiveRoadmapArtifact,
+} from './roadmap.js';
 
 export const APPLY_LOCK_RELATIVE_PATH = '.unchained/.apply-lock.json';
 
@@ -102,6 +107,18 @@ export const ApplyLockV1Schema = z
   .strict()
   .superRefine(validateApplyLockCommon);
 
+export const ApplyLockIntentRefSchema = z
+  .object({
+    path: z.string().min(1).refine(isSafeRelativePosixPath, {
+      message: '"intent_ref.path" must be a safe relative POSIX path',
+    }),
+    sha256: z.string().regex(SHA256_HEX_RE),
+    increment_id: z.string().min(1),
+  })
+  .strict();
+
+export type ApplyLockIntentRef = z.infer<typeof ApplyLockIntentRefSchema>;
+
 export const ApplyLockV2Schema = z
   .object({
     version: z.literal(2),
@@ -116,6 +133,8 @@ export const ApplyLockV2Schema = z
     migrated_from_v1: z.boolean().optional(),
     locked_globs: z.array(z.string().min(1)),
     files: z.record(z.string(), z.string().regex(SHA256_HEX_RE)),
+    intent_ref: ApplyLockIntentRefSchema.optional(),
+    artifacts_forbidden: z.array(z.string().min(1)).optional(),
   })
   .strict()
   .superRefine(validateApplyLockCommon);
@@ -269,9 +288,63 @@ export function normalizeWorkspaceRelativePath(
   return toPosixPath(rel);
 }
 
+export function computeCanonicalLfSha256(content: string): string {
+  return crypto.createHash('sha256').update(canonicalizeLf(content), 'utf8').digest('hex');
+}
+
 export function computeFileSha256(filePath: string): string {
   const bytes = fs.readFileSync(filePath);
   return crypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+function resolveIntentSealForChange(
+  rootAbs: string,
+  changeId: string,
+): { intentRef: ApplyLockIntentRef; artifactsForbidden?: string[] } | null {
+  const roadmapPath = path.join(rootAbs, 'specs-workspace', 'roadmap.md');
+  if (!fs.existsSync(roadmapPath)) {
+    return null;
+  }
+
+  let roadmapContent: string;
+  try {
+    roadmapContent = fs.readFileSync(roadmapPath, 'utf8');
+  } catch {
+    return null;
+  }
+
+  const active = parseActiveRoadmapArtifact(roadmapContent);
+  if (active === null) {
+    return null;
+  }
+
+  const sotAbs = path.join(rootAbs, ...active.sotPath.split('/'));
+  if (!fs.existsSync(sotAbs)) {
+    return null;
+  }
+
+  let sotContent: string;
+  try {
+    sotContent = fs.readFileSync(sotAbs, 'utf8');
+  } catch {
+    return null;
+  }
+
+  const extracted = extractIncrementIntentBlock(sotContent, changeId);
+  if (extracted === null) {
+    return null;
+  }
+
+  const intentRef: ApplyLockIntentRef = {
+    path: active.sotPath,
+    sha256: computeCanonicalLfSha256(extracted.yaml),
+    increment_id: changeId,
+  };
+  const forbidden = extracted.parsed?.authority_boundaries?.artifacts_forbidden;
+  if (forbidden !== undefined && forbidden.length > 0) {
+    return { intentRef, artifactsForbidden: [...forbidden] };
+  }
+  return { intentRef };
 }
 
 function computeFileSha256Raw(filePath: string): string {
@@ -472,7 +545,15 @@ export function createApplyLock(options: CreateApplyLockOptions): CreateApplyLoc
     files,
   };
   if (options.changeId !== undefined && options.changeId.trim().length > 0) {
-    rawLock.change_id = options.changeId.trim();
+    const cleanChangeId = options.changeId.trim();
+    rawLock.change_id = cleanChangeId;
+    const intentSeal = resolveIntentSealForChange(rootAbs, cleanChangeId);
+    if (intentSeal !== null) {
+      rawLock.intent_ref = intentSeal.intentRef;
+      if (intentSeal.artifactsForbidden !== undefined) {
+        rawLock.artifacts_forbidden = intentSeal.artifactsForbidden;
+      }
+    }
   }
 
   const lock = validateApplyLockObject(rawLock, lockPath);

@@ -1,6 +1,6 @@
 schema_version: "1.0"
 roadmap_slug: open-questions-empirical-closure
-lifecycle_status: resolved
+lifecycle_status: implemented
 risk_tier: 3
 artifacts:
   intent_brief:
@@ -56,3 +56,10 @@ autonomous_authorization:
   allow_autopilot: true
   allow_autoroadmap: true
   open_questions_policy: anchored_only
+closure:
+  completed_at: 2026-12-22T19:37:44.616Z
+  completed_increments:
+    - federated-memory-self-hosted-ci
+    - agy-host-isolation-negative-e2e
+    - memory-embeddings-empirical-benchmark
+  final_commit: "0000000000000000000000000000000000000000"

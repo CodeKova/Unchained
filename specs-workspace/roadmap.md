@@ -1,10 +1,10 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-closure/`
+Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-closure_implemented/`
 
 > **Estado:** `@codekova/unchained@1.2.0` en `main` (`96e1b8e`, `0` cambios activos); los ciclos previos (Optimización DX, Gates y Suite Lean, *Memoria Potenciadora e Índice Principal Federado*, y *Gobernanza Pre-Código de Intención y Auditoría Fresca*) quedaron 100% archivados en `## Completed`. Nueva iniciativa activa (Fase 3 completada el 2026-12-22, pendiente sellado humano `roadmap-resolve --seal`): **Cierre Empírico de Open Questions (`open-questions-empirical-closure`)**.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/open-questions-empirical-closure/sot.md`](artifacts/open-questions-empirical-closure/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -23,7 +23,7 @@ Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-clo
 
 _(Sin incrementos pendientes en `next`; tras cerrar `memory-embeddings-empirical-benchmark`, evaluar cierre atómico de `open-questions-empirical-closure`.)_
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/open-questions-empirical-closure/sot.md`](artifacts/open-questions-empirical-closure/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida (`L62-L87`), minimizando consumo de contexto.
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida (`L9-L578`), minimizando consumo de contexto.
 
 
 ### Open Questions

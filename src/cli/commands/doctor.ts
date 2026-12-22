@@ -1,10 +1,19 @@
 import {
   aggregateDoctorChecks,
+  inspectMemoryHealth,
   loadProjectProfile,
   resolveLayaConfig,
+  resolveMemoryConfig,
+  resolveWorkspaceRoot,
   runLocalDoctorChecks,
 } from '../../core/index.js';
-import type { DoctorCheckResult, DoctorReport, ResolvedLayaConfig } from '../../core/index.js';
+import type {
+  DoctorCheckResult,
+  DoctorReport,
+  Fts5ProbeOverride,
+  InspectMemoryHealthOptions,
+  ResolvedLayaConfig,
+} from '../../core/index.js';
 import { createLayaClient } from '../../integrations/laya/index.js';
 import type { LayaClient, LayaClientDependencies } from '../../integrations/laya/index.js';
 import type { CliWritableStream } from '../runtime.js';
@@ -27,10 +36,13 @@ export interface HandleDoctorOptions {
     deps?: LayaClientDependencies,
   ) => LayaClient;
   layaDeps?: LayaClientDependencies;
+  fts5ProbeOverride?: Fts5ProbeOverride;
 }
 
 const LAYA_REMEDIATION =
   "Iniciar el sidecar local con 'scripts/laya-sidecar.ps1' (o '.sh') o desactivar Laya en '.unchained/project-profile.yaml'.";
+
+const MEMORY_REMEDIATION = 'unchained memory index';
 
 export function parseDoctorArgs(args: readonly string[]): ParsedDoctorArgs {
   let format: DoctorOutputFormat = 'text';
@@ -122,7 +134,8 @@ export async function handleDoctor(
   const profilePassed = checks.some((c) => c.id === 'project-profile' && c.status === 'pass');
 
   if (gitPassed && profilePassed) {
-    const loaded = loadProjectProfile(cwd);
+    const workspaceRoot = resolveWorkspaceRoot(cwd);
+    const loaded = loadProjectProfile(workspaceRoot);
     const layaConfig = resolveLayaConfig(loaded.profile);
 
     if (layaConfig.enabled) {
@@ -151,6 +164,39 @@ export async function handleDoctor(
           status: 'warn',
           message: `Error al sondear sidecar Laya: ${message}`,
           remediation: LAYA_REMEDIATION,
+        });
+      }
+    }
+
+    const memoryConfig = resolveMemoryConfig(loaded.profile);
+    if (memoryConfig.enabled) {
+      try {
+        const healthOpts: InspectMemoryHealthOptions = {
+          canonicalDir: memoryConfig.canonical_dir,
+          cacheDir: memoryConfig.cache_dir,
+        };
+        if (options.fts5ProbeOverride !== undefined) {
+          healthOpts.fts5ProbeOverride = options.fts5ProbeOverride;
+        }
+        const health = inspectMemoryHealth(workspaceRoot, healthOpts);
+        if (health.manifestExists) {
+          const memoryCheck: DoctorCheckResult = {
+            id: 'memory-index',
+            status: health.status,
+            message: health.message,
+          };
+          if (health.remediation !== undefined) {
+            memoryCheck.remediation = health.remediation;
+          }
+          checks.push(memoryCheck);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        checks.push({
+          id: 'memory-index',
+          status: 'warn',
+          message: `Error inspecting memory index: ${message}`,
+          remediation: MEMORY_REMEDIATION,
         });
       }
     }

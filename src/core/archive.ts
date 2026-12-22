@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ApplyLockError, readApplyLock } from './apply-lock.js';
-import { loadProjectProfile } from './config.js';
+import { loadProjectProfile, resolveMemoryConfig } from './config.js';
 import { DeltaValidationError, loadDeltaFile } from './delta.js';
 import type { SchemaValidationIssue } from './delta.js';
 import { checkGitMergeTreeConflicts, GitMergeCheckError } from './git-merge-check.js';
 import { lintParsedFeature } from './linter.js';
+import { indexMemoryWorkspace } from './memory/router.js';
 import { formatArchiveDate, syncRoadmapFile } from './roadmap.js';
 import { applyTargetSpanMerge } from './span-merge.js';
 import type { AppliedSpanEdit, SpanMergeConflict, SpanMergeSuccess } from './span-merge.js';
@@ -47,6 +48,7 @@ export interface ArchiveChangeResult {
   validationIssues?: SchemaValidationIssue[];
   archivedDir?: string;
   roadmapUpdated?: boolean;
+  memoryIndexRefreshed?: boolean;
   verifyAuditSummaryMarkdown?: string;
   errorMessage?: string;
 }
@@ -324,6 +326,22 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
   const roadmapPath = path.join(options.workspaceRoot, 'specs-workspace', 'roadmap.md');
   const roadmapSync = syncRoadmapFile(roadmapPath, options.changeId, archiveDate);
 
+  const memoryConfig = resolveMemoryConfig(profile);
+  let memoryIndexRefreshed: boolean | undefined;
+  if (memoryConfig.enabled) {
+    try {
+      indexMemoryWorkspace(options.workspaceRoot, {
+        cacheDir: memoryConfig.cache_dir,
+        canonicalDir: memoryConfig.canonical_dir,
+        ...(options.now !== undefined ? { now: options.now } : {}),
+      });
+      memoryIndexRefreshed = true;
+    } catch {
+      // Degradable: never fail an already-archived change if the lexical cache refresh fails.
+      memoryIndexRefreshed = false;
+    }
+  }
+
   return {
     ok: true,
     exitCode: 0,
@@ -334,6 +352,7 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
     lintViolations: allLintViolations,
     archivedDir,
     roadmapUpdated: roadmapSync.updated,
+    ...(memoryIndexRefreshed !== undefined ? { memoryIndexRefreshed } : {}),
     ...(verifyAuditSummaryMarkdown !== undefined ? { verifyAuditSummaryMarkdown } : {}),
   };
 }

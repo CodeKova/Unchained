@@ -491,7 +491,7 @@ Los 15 comandos base (más subcomandos `laya`, `15+` puntos de entrada en total)
 npx unchained --version
 npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--laya|--no-laya] [--laya-model <laya|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text|json]
 npx unchained status [--format json]
-npx unchained doctor [--format text|json] [--strict] # Diagnóstico unificado (exit 0=ok, 1=fail/warn estricto, 2=flags inválidos; JSON: { ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] })
+npx unchained doctor [--format text|json] [--strict] # Diagnóstico unificado (exit 0=ok, 1=fail/warn estricto, 2=flags inválidos; JSON: { ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] }; incluye memory-index cuando existe master-index.json (lexical_backend, modo WAL y frescura))
 
 # Sidecar local opcional de Laya (opt-in, solo loopback 127.0.0.1, timeout 180s, LAYA_EXTRA_MODELS y autodetección NVIDIA/CUDA en 2 capas)
 npx unchained laya setup [--venv <path>] [--model <laya|laya-multilingual>] [--laya-version <ver>] [--skip-model-download] [--force] [--format text|json]
@@ -533,8 +533,11 @@ npx unchained check-invariants [--ratchet] [--format text|json]
 npx unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
 npx unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]
 
-# Memoria canónica del proyecto (Markdown versionado en Git, cero llamadas LLM ocultas, escaneo fail-closed de secretos/Unicode)
+# Memoria canónica del proyecto e Índice Principal Federado (Markdown versionado en Git + caché FTS5/BM25 por worktree, cero llamadas LLM ocultas)
 npx unchained memory note --type <adr|decision|gotcha|domain|incident|impl-note> --title <texto> --summary <texto> --phase <explore|propose|apply|verify|archive|reconcile> [--body-file <ruta|->] [--domain <slug>] [--anchor <ruta>...] [--supersedes <id>...] [--trust <human_verified|agent_captured|external_ingested>] [--redact] [--format text|json]
+npx unchained memory index [--sub-index <id>] [--rebuild] [--check] [--format text|json] # Construye/refresca o verifica en solo lectura master-index.json (exit 0=fresco, 1=desfasado/ausente en --check, 2=flags inválidos)
+npx unchained memory search <query> --phase <phase> [--change <id>] [--domain <d>] [--sub-index <id>] [--limit <n=8>] [--budget-tokens <n=1800>] [--include-archived] [--explain] [--format text|json] # Búsqueda enrutada de 0 tokens (exit 2 fail-closed si falta --phase; techo <=16 KiB UTF-8)
+npx unchained memory get <id> --phase <phase> [--change <id>] [--expand-links] [--format text|json] # Lectura L2 completa aplicando --phase (expansión de enlaces de 1 salto en notes-adrs)
 
 # Defensa anti-reward-hacking en 3 capas y análisis de impacto
 npx unchained lock [--change <id>] [--format text|json]
@@ -559,6 +562,9 @@ Unchained almacena decisiones arquitectónicas, trampas técnicas (*gotchas*) y 
 - **Cero llamadas LLM ocultas e independencia de `laya.enabled`:** `memory:` tiene `enabled: true` por defecto, mientras que `vector.enabled` y `rerank.enabled` tienen `false` por defecto independientemente de `laya.enabled`. `vector.base_url` solo acepta *hosts* *loopback* (`127.0.0.1`, `localhost`, `::1`).
 - **Retrocompatibilidad:** los archivos `.unchained/project-profile.yaml` v2.0 existentes sin bloque `memory:` siguen siendo 100% válidos.
 - **Hooks guiados de captura:** `/spec-explore` (sugerencia de solo lectura), `/spec-verify` (estrictamente post-`unchained unlock`) y `/spec-archive` sugieren como máximo 1–2 comandos explícitos `unchained memory note` solo ante una trampa real, decisión Tier `>= 3` o hallazgo reutilizable.
+- **Índice Principal Federado (`unchained memory index|search|get`):** Federa seis sub-índices (`specs-living`, `notes-adrs`, `steps-catalog`, `roadmap-queue`, `code-impact`, `archive-hist`) en una caché aislada por *worktree* bajo `.unchained/.cache/memory/` (`master-index.json` + `lexical.sqlite` en modo WAL con `node:sqlite` FTS5 nativo). Si `ENABLE_FTS5` no está disponible en tiempo de ejecución, degrada automáticamente y sin excepciones a BM25 puro en TypeScript (`lexical_backend: ts-bm25-fallback`, `lexical-fallback.json`).
+- **Visibilidad por fase *fail-closed* y presupuestos:** `memory search` y `memory get` exigen `--phase <phase>` (`exit 2` si falta), excluyen `archived`/`superseded` por defecto en `search` salvo `--include-archived` y respetan tanto `--budget-tokens` (default `1800`) como el techo duro de `16 KiB` UTF-8. `memory index --check` es estrictamente de solo lectura.
+- **Diagnóstico `memory-index` en `unchained doctor`:** Cuando `memory.enabled` es `true` y existe `master-index.json`, `unchained doctor` reporta `memory-index` con el `lexical_backend` activo (`node-sqlite-fts5` o `ts-bm25-fallback`), `journal_mode` de SQLite, total de fragmentos y frescura (`pass` si está fresco, `warn` con remediación `unchained memory index` si está desfasado o corrupto). En un workspace nuevo aún sin indexar, el chequeo se omite para no hacer fallar `--strict`.
 
 ```yaml
 memory:

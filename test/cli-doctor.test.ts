@@ -4,8 +4,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { handleDoctor } from '../src/cli/commands/doctor.js';
 import type { DoctorReport } from '../src/core/doctor/index.js';
 import { initializeWorkspace } from '../src/core/init.js';
+import { indexMemoryWorkspace } from '../src/core/memory/router.js';
 import { syncWorkspace } from '../src/core/sync.js';
 import { runCliInProcess } from './_helpers/cli-harness.js';
 import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
@@ -199,5 +201,131 @@ describe('unchained doctor CLI (@sc-doctor-01..@sc-doctor-05)', () => {
     expect(badFormatRes.exitCode).toBe(2);
     expect(badFormatRes.stdout).toBe('');
     expect(badFormatRes.stderr).toContain('yaml');
+  });
+});
+
+function createBufferedWriter(): { write: (chunk: string) => boolean; text: () => string } {
+  let buffer = '';
+  return {
+    write: (chunk: string) => {
+      buffer += chunk;
+      return true;
+    },
+    text: () => buffer,
+  };
+}
+
+function appendMemorySection(dir: string, enabled: boolean): void {
+  const profilePath = path.join(dir, '.unchained', 'project-profile.yaml');
+  const existing = fs.readFileSync(profilePath, 'utf8');
+  fs.writeFileSync(profilePath, `${existing.trimEnd()}\nmemory:\n  enabled: ${String(enabled)}\n`, 'utf8');
+}
+
+describe('unchained doctor memory-index check (@sc-mem-fallback-01)', () => {
+  it('reports memory-index pass with active FTS5 backend and WAL journal mode once indexed', async () => {
+    const dir = createTempDir('unchained-cli-doctor-mem-fts5-');
+    initGitRepo(dir);
+    initializeWorkspace({
+      workspaceRoot: dir,
+      interactive: false,
+      agents: ['antigravity'],
+      laya: { enabled: false },
+    });
+    syncWorkspace({ workspaceRoot: dir, updateLock: true });
+
+    const indexed = indexMemoryWorkspace(dir);
+    expect(indexed.manifest.lexical_backend).toBe('node-sqlite-fts5');
+
+    const res = await runDoctorCli(['--strict', '--format', 'json'], dir);
+    expect(res.exitCode).toBe(0);
+
+    const report = JSON.parse(res.stdout) as DoctorReport;
+    expect(report.ok).toBe(true);
+    const memCheck = report.checks.find((c) => c.id === 'memory-index');
+    expect(memCheck?.status).toBe('pass');
+    expect(memCheck?.message).toContain('backend=node-sqlite-fts5');
+    expect(memCheck?.message).toContain('journal=wal');
+  });
+
+  it('warns with remediation when master-index.json is stale and fails under --strict', async () => {
+    const dir = createTempDir('unchained-cli-doctor-mem-stale-');
+    initGitRepo(dir);
+    initializeWorkspace({
+      workspaceRoot: dir,
+      interactive: false,
+      agents: ['antigravity'],
+      laya: { enabled: false },
+    });
+    syncWorkspace({ workspaceRoot: dir, updateLock: true });
+
+    indexMemoryWorkspace(dir);
+
+    const roadmapPath = path.join(dir, 'specs-workspace', 'roadmap.md');
+    const prev = fs.readFileSync(roadmapPath, 'utf8');
+    fs.writeFileSync(roadmapPath, `${prev}\n- Added item after indexing.\n`, 'utf8');
+
+    const normalRes = await runDoctorCli(['--format', 'json'], dir);
+    expect(normalRes.exitCode).toBe(0);
+    const normalReport = JSON.parse(normalRes.stdout) as DoctorReport;
+    const memWarn = normalReport.checks.find((c) => c.id === 'memory-index');
+    expect(memWarn?.status).toBe('warn');
+    expect(memWarn?.remediation).toBe('unchained memory index');
+
+    const strictRes = await runDoctorCli(['--strict', '--format', 'json'], dir);
+    expect(strictRes.exitCode).toBe(1);
+    const strictReport = JSON.parse(strictRes.stdout) as DoctorReport;
+    expect(strictReport.ok).toBe(false);
+  });
+
+  it('@sc-mem-fallback-01: reports ts-bm25-fallback backend when ENABLE_FTS5 probe reports unavailable', async () => {
+    const dir = createTempDir('unchained-cli-doctor-mem-fallback-');
+    initGitRepo(dir);
+    initializeWorkspace({
+      workspaceRoot: dir,
+      interactive: false,
+      agents: ['antigravity'],
+      laya: { enabled: false },
+    });
+    syncWorkspace({ workspaceRoot: dir, updateLock: true });
+
+    const fts5ProbeOverride = () => ({ available: false, reason: 'no such module: fts5' });
+    const indexed = indexMemoryWorkspace(dir, { fts5ProbeOverride });
+    expect(indexed.manifest.lexical_backend).toBe('ts-bm25-fallback');
+    expect(indexed.fts5Available).toBe(false);
+
+    const stdout = createBufferedWriter();
+    const stderr = createBufferedWriter();
+    const exitCode = await handleDoctor(['--format', 'json'], {
+      cwd: dir,
+      stdout,
+      stderr,
+      fts5ProbeOverride,
+    });
+    expect(exitCode).toBe(0);
+    expect(stderr.text()).toBe('');
+
+    const report = JSON.parse(stdout.text()) as DoctorReport;
+    const memCheck = report.checks.find((c) => c.id === 'memory-index');
+    expect(memCheck?.status).toBe('pass');
+    expect(memCheck?.message).toContain('backend=ts-bm25-fallback');
+  });
+
+  it('omits memory-index check when memory.enabled is false even if master-index.json exists', async () => {
+    const dir = createTempDir('unchained-cli-doctor-mem-disabled-');
+    initGitRepo(dir);
+    initializeWorkspace({
+      workspaceRoot: dir,
+      interactive: false,
+      agents: ['antigravity'],
+      laya: { enabled: false },
+    });
+    appendMemorySection(dir, false);
+    syncWorkspace({ workspaceRoot: dir, updateLock: true });
+    indexMemoryWorkspace(dir);
+
+    const res = await runDoctorCli(['--format', 'json'], dir);
+    expect(res.exitCode).toBe(0);
+    const report = JSON.parse(res.stdout) as DoctorReport;
+    expect(report.checks.some((c) => c.id === 'memory-index')).toBe(false);
   });
 });

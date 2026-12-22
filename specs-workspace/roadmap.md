@@ -21,7 +21,7 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L578`), minimizando consumo de contexto.
 
-- `memory-evals-and-loop2-calibration` — Tier 2 — Suite determinista Loop 1 *offline* (`>=40` consultas doradas bilingües) y benchmark bajo demanda Loop 2 (`dist-evals/`, fuera del *tarball* npm) para calibrar wRRF, modelos de *embeddings* y reranking. SoT: [roadmap-sot.md#L915-L973](roadmap-sot.md#L915-L973) `L915-L973`
+*(Sin incrementos pendientes en `next`; evaluar nuevas promociones desde `## Future Possibilities` tras cerrar el incremento activo.)*
 
 ### Open Questions
 
@@ -45,10 +45,12 @@
    - `owner`: Maintainer
    - `trigger`: Tras operar `memory check` en modo consultivo durante al menos 1 ciclo completo después de `phase-fail-closed-quarantine-and-rot-guard`.
    - Evidencia esperada: tasa medida de falsos positivos de `orphaned-anchor` y `stale-signature` antes de decidir si activar el bloqueo estricto en el CI del propio repo.
+   - **Resolución provisional (2026-12-22 — Opción A):** `memory-evals-and-loop2-calibration` mantiene `memory check` en modo consultivo (sin activar `fail_ci_on_orphaned_anchors` todavía) hasta recopilar un ciclo completo de falsos positivos reales.
 5. **Calibración empírica wRRF vs combinación convexa TM2C2 (`alpha` en `[0.6, 0.8]`):**
    - `owner`: Maintainer
    - `trigger`: Durante `memory-evals-and-loop2-calibration` una vez disponible el corpus dorado bilingüe (`>=40` consultas).
    - Evidencia esperada: reporte JSON de Loop 2 desglosado por clase (`exact-anchor`, `code-symbol`, `conceptual-bilingual`, `adversarial-quarantine`) sin regresiones `>5` puntos en `exact-anchor`.
+   - **Resolución cerrada (2026-12-22 — Opción A):** `memory-evals-and-loop2-calibration` implementa la comparativa reproducible Loop 2 entre wRRF y combinación convexa TM2C2 (`alpha` en `[0.6, 0.8]`) con desglose por las cuatro clases y alerta automática ante caídas `>5` puntos en `exact-anchor`, conservando wRRF como estrategia por defecto en producción hasta validar evidencia empírica.
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -105,3 +107,4 @@
 - [x] federated-master-index-and-fts5-engine (archived 2026-12-22)
 - [x] phase-fail-closed-quarantine-and-rot-guard (archived 2026-12-22)
 - [x] opt-in-vector-sidecar-and-wrrf-rerank (archived 2026-12-22)
+- [x] memory-evals-and-loop2-calibration (archived 2026-12-22)

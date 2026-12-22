@@ -18,8 +18,8 @@ Why does Unchained separate **Loop 1** from **Loop 2**, and what does it mean to
 
 | Loop | Command / Artifact | Nature | Execution | Blocks PR CI |
 | :--- | :--- | :--- | :--- | :--- |
-| **Loop 1 — Software Tests** | `pnpm test`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% deterministic (0 LLM calls) | Automatic on every commit and PR | **Yes (100%)** |
-| **Loop 2 — Agent Evals** | `evals/agent-evals.yaml` (6 reproducible tasks `T1`–`T6`) + internal runner (`pnpm build:evals`, `pnpm eval:agent`) | Stochastic (`pass@k`, token and step budgets) | On-demand (when changing prompts/skills or models; internal to this repo, outside the public `unchained` CLI in `1.0.x`) | **No** |
+| **Loop 1 — Software Tests** | `pnpm test`, `test/memory-evals.test.ts`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% deterministic (0 LLM calls) | Automatic on every commit and PR | **Yes (100%)** |
+| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (6 reproducible tasks `T1`–`T6`) + internal runner (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Stochastic (`pass@k`, token and step budgets) / comparative retrieval benchmark | On-demand (when changing prompts/skills, models, or memory retrieval; internal to this repo, outside the public `unchained` CLI in `1.0.x`) | **No** |
 
 ## 2. On-Demand Execution of Agent Evals (`T1`–`T6`)
 
@@ -60,6 +60,19 @@ Supported CLI flags (`src/evals/cli.ts`):
    - **Token budget**: total tokens consumed vs. `token_budget.max_total_tokens`.
    - **Step budget**: tool calls vs. `step_budget.max_tool_calls`.
 3. Compare against the previous baseline before promoting changes to `skills/` or `.unchained/project-guidelines.md`.
+
+### Dual Memory Evaluation Suite (`test/memory-evals.test.ts` & `--suite memory`)
+Federated memory evaluation follows the same dual-loop split over the bilingual golden corpus in `test/fixtures/memory-golden-corpus/{chunks,queries}.json` (44 queries balanced across 4 classes: `exact-anchor`, `code-symbol`, `conceptual-bilingual`, and `adversarial-quarantine`):
+
+- **Loop 1 — Deterministic Offline Suite (`test/memory-evals.test.ts`):** runs 100% offline inside `pnpm test` in `<3 s`, verifying `Recall@5` and `MRR` floors, `0` quarantine leaks in `verify`, *Spotlighting*, secret redaction, and packaging hygiene.
+  ```bash
+  pnpm exec vitest run test/memory-evals.test.ts
+  ```
+- **Loop 2 — On-Demand Retrieval & Calibration Benchmark (`pnpm eval:agent --suite memory`):** compiled exclusively into `dist-evals/` (strictly excluded from the published npm tarball along with `src/evals/` and `evals/results/`, verified by `pnpm test:pack`). Compares: (i) FTS5 lexical baseline, (ii) Int8 hybrid (`qwen3-embedding:0.6b`, `bge-m3`, `harrier-oss-v1-0.6b` with clean degradation), (iii) Laya vs. `/v1/rerank` reranking, and (iv) offline TM2C2 simulation (`alpha` in `[0.6, 0.8]`). Emits a secret-redacted JSON report under `evals/results/` broken down by the 4 query classes (`Recall@5`, `nDCG@10`, `MRR`, p50/p95 latency) and triggers an automatic alert if `exact-anchor` drops by more than `5` points.
+  ```bash
+  pnpm build:evals
+  pnpm eval:agent --suite memory --dry-run --format json
+  ```
 
 ## 3. Laya One-Shot Calibration & Live GPU Finetuning Benchmark
 

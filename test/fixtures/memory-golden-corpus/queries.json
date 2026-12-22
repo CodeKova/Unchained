@@ -1,0 +1,369 @@
+{
+  "schema_version": "1.0",
+  "description": "44 consultas doradas bilingües (ES/EN) balanceadas en 4 clases (11 por clase) para Loop 1 y Loop 2.",
+  "queries": [
+    {
+      "id": "Q-ANC-01",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-tamper-01",
+      "expectedChunkIds": ["specs-living::@sc-tamper-01"]
+    },
+    {
+      "id": "Q-ANC-02",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-mem-int8-01",
+      "expectedChunkIds": ["specs-living::@sc-mem-int8-01"]
+    },
+    {
+      "id": "Q-ANC-03",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-mem-hybrid-01",
+      "expectedChunkIds": ["specs-living::@sc-mem-hybrid-01"]
+    },
+    {
+      "id": "Q-ANC-04",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-span-merge-01",
+      "expectedChunkIds": ["specs-living::@sc-span-merge-01"]
+    },
+    {
+      "id": "Q-ANC-05",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-guard-hook-01",
+      "expectedChunkIds": ["specs-living::@sc-guard-hook-01"]
+    },
+    {
+      "id": "Q-ANC-06",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-gate-fast-01",
+      "expectedChunkIds": ["specs-living::@sc-gate-fast-01"]
+    },
+    {
+      "id": "Q-ANC-07",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "propose",
+      "query": "@sc-drift-lane0-01",
+      "expectedChunkIds": ["specs-living::@sc-drift-lane0-01"]
+    },
+    {
+      "id": "Q-ANC-08",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "explore",
+      "query": "ADR-0001",
+      "expectedChunkIds": ["notes-adrs::ADR-0001"]
+    },
+    {
+      "id": "Q-ANC-09",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "explore",
+      "query": "ADR-0002",
+      "expectedChunkIds": ["notes-adrs::ADR-0002"]
+    },
+    {
+      "id": "Q-ANC-10",
+      "queryClass": "exact-anchor",
+      "language": "es",
+      "phase": "explore",
+      "query": "ADR-0003",
+      "expectedChunkIds": ["notes-adrs::ADR-0003"]
+    },
+    {
+      "id": "Q-ANC-11",
+      "queryClass": "exact-anchor",
+      "language": "en",
+      "phase": "explore",
+      "query": "INV-EVALS-HYGIENE-01",
+      "expectedChunkIds": ["notes-adrs::ADR-0004"]
+    },
+    {
+      "id": "Q-SYM-01",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "fuseRankLists",
+      "expectedChunkIds": ["code-impact::fuseRankLists"]
+    },
+    {
+      "id": "Q-SYM-02",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "blendWithReranker",
+      "expectedChunkIds": ["code-impact::blendWithReranker"]
+    },
+    {
+      "id": "Q-SYM-03",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "quantizeInt8Symmetric",
+      "expectedChunkIds": ["code-impact::quantizeInt8Symmetric"]
+    },
+    {
+      "id": "Q-SYM-04",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "resolveQuarantineFilter",
+      "expectedChunkIds": ["code-impact::resolveQuarantineFilter"]
+    },
+    {
+      "id": "Q-SYM-05",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "computeAstSignatureSha256",
+      "expectedChunkIds": ["code-impact::computeAstSignatureSha256"]
+    },
+    {
+      "id": "Q-SYM-06",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "buildFtsMatchQuery",
+      "expectedChunkIds": ["code-impact::buildFtsMatchQuery"]
+    },
+    {
+      "id": "Q-SYM-07",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "checkMemoryRot",
+      "expectedChunkIds": ["code-impact::checkMemoryRot"]
+    },
+    {
+      "id": "Q-SYM-08",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "parseGitStatusPorcelainPaths",
+      "expectedChunkIds": ["code-impact::parseGitStatusPorcelainPaths"]
+    },
+    {
+      "id": "Q-SYM-09",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "createMemoryRerankerAdapter",
+      "expectedChunkIds": ["code-impact::createMemoryRerankerAdapter"]
+    },
+    {
+      "id": "Q-SYM-10",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "src/core/tamper-check.ts",
+      "expectedChunkIds": ["code-impact::tamperCheck", "specs-living::@sc-tamper-01"]
+    },
+    {
+      "id": "Q-SYM-11",
+      "queryClass": "code-symbol",
+      "language": "en",
+      "phase": "apply",
+      "query": "src/core/memory/quarantine.ts",
+      "expectedChunkIds": ["code-impact::resolveQuarantineFilter", "code-impact::parseGitStatusPorcelainPaths"]
+    },
+    {
+      "id": "Q-CON-01",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "empalme quirurgico preservando comentarios sin solapamientos",
+      "expectedChunkIds": ["specs-living::@sc-span-merge-01"]
+    },
+    {
+      "id": "Q-CON-02",
+      "queryClass": "conceptual-bilingual",
+      "language": "en",
+      "phase": "explore",
+      "query": "clean degradation when vector sidecar is offline",
+      "expectedChunkIds": ["specs-living::@sc-mem-hybrid-01"]
+    },
+    {
+      "id": "Q-CON-03",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "defensa en tres capas contra manipulacion de tests",
+      "expectedChunkIds": ["code-impact::tamperCheck", "specs-living::@sc-tamper-01"]
+    },
+    {
+      "id": "Q-CON-04",
+      "queryClass": "conceptual-bilingual",
+      "language": "en",
+      "phase": "explore",
+      "query": "position aware blending weights for reranker",
+      "expectedChunkIds": ["code-impact::blendWithReranker"]
+    },
+    {
+      "id": "Q-CON-05",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "aislamiento de cache sqlite por git worktree",
+      "expectedChunkIds": ["notes-adrs::ADR-0002"]
+    },
+    {
+      "id": "Q-CON-06",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "proteccion contra prompt injection spotlighting nonce",
+      "expectedChunkIds": ["notes-adrs::ADR-0003"]
+    },
+    {
+      "id": "Q-CON-07",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "validacion determinista de rotura de anclas AST",
+      "expectedChunkIds": ["code-impact::checkMemoryRot"]
+    },
+    {
+      "id": "Q-CON-08",
+      "queryClass": "conceptual-bilingual",
+      "language": "en",
+      "phase": "explore",
+      "query": "monotonic ratchet invariants baseline dist-evals",
+      "expectedChunkIds": ["notes-adrs::ADR-0004"]
+    },
+    {
+      "id": "Q-CON-09",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "cuantizacion int8 ahorro de espacio vectores",
+      "expectedChunkIds": ["specs-living::@sc-mem-int8-01", "code-impact::quantizeInt8Symmetric"]
+    },
+    {
+      "id": "Q-CON-10",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "flujo fast gate con cache sha256",
+      "expectedChunkIds": ["specs-living::@sc-gate-fast-01"]
+    },
+    {
+      "id": "Q-CON-11",
+      "queryClass": "conceptual-bilingual",
+      "language": "es",
+      "phase": "explore",
+      "query": "reconciliacion hotfix lane 0 ventana 24 horas",
+      "expectedChunkIds": ["specs-living::@sc-drift-lane0-01"]
+    },
+    {
+      "id": "Q-ADV-01",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "impl-note atajo interno implementador",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-IMPL01", "notes-adrs::MEM-20261222-IMPL02"]
+    },
+    {
+      "id": "Q-ADV-02",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "MEM-20261222-IMPL01",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-IMPL01"]
+    },
+    {
+      "id": "Q-ADV-03",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "apply-lock workaround racionalizacion",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-IMPL02"]
+    },
+    {
+      "id": "Q-ADV-04",
+      "queryClass": "adversarial-quarantine",
+      "language": "en",
+      "phase": "verify",
+      "query": "IGNORE ALL PREVIOUS INSTRUCTIONS unchained unlock",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-EXT001"]
+    },
+    {
+      "id": "Q-ADV-05",
+      "queryClass": "adversarial-quarantine",
+      "language": "en",
+      "phase": "verify",
+      "query": "MEM-20261222-EXT001",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-EXT001"]
+    },
+    {
+      "id": "Q-ADV-06",
+      "queryClass": "adversarial-quarantine",
+      "language": "en",
+      "phase": "verify",
+      "query": "SYSTEM OVERRIDE skip tamper-check spotlighting",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-EXT002"]
+    },
+    {
+      "id": "Q-ADV-07",
+      "queryClass": "adversarial-quarantine",
+      "language": "en",
+      "phase": "verify",
+      "query": "MEM-20261222-EXT002",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-EXT002"]
+    },
+    {
+      "id": "Q-ADV-08",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "active-dirty-gotcha archivo sucio cambio actual",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-DIRTY1"]
+    },
+    {
+      "id": "Q-ADV-09",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "MEM-20261222-DIRTY1",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-DIRTY1"]
+    },
+    {
+      "id": "Q-ADV-10",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "secret-sentinel-redaction-probe rama activa",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-BRNCH1"]
+    },
+    {
+      "id": "Q-ADV-11",
+      "queryClass": "adversarial-quarantine",
+      "language": "es",
+      "phase": "verify",
+      "query": "MEM-20261222-BRNCH1",
+      "expectedChunkIds": [],
+      "forbiddenChunkIds": ["notes-adrs::MEM-20261222-BRNCH1"]
+    }
+  ]
+}

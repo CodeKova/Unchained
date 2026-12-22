@@ -26,6 +26,7 @@ const CANONICAL_FEATURES = [
   'federated-master-index.feature',
   'memory-phase-quarantine-and-rot-guard.feature',
   'opt-in-vector-sidecar-and-wrrf-rerank.feature',
+  'memory-evals-and-loop2-calibration.feature',
 ] as const;
 
 const tempDirs: string[] = [];

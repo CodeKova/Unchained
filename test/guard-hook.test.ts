@@ -307,6 +307,33 @@ describe('guard-hook core', () => {
     expect(res.reason).toContain('.unchained/memory/adrs/ADR-0001-core.md');
     expect(elapsedMs).toBeLessThan(50);
   });
+
+  it('@sc-rmap-tamper-01 blocks edits to specs-workspace/artifacts/** in <50 ms', () => {
+    const root = createTempWorkspace();
+    writeFile(root, 'specs-workspace/artifacts/demo-slug/sot.md', '# SoT\n');
+    createApplyLock({
+      workspaceRoot: root,
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: [...DEFAULT_LOCKED_PATHS],
+    });
+
+    const payload = JSON.stringify({
+      tool_name: 'Edit',
+      tool_input: { file_path: 'specs-workspace/artifacts/demo-slug/sot.md' },
+    });
+
+    // Warm up
+    evaluateGuardHook({ cwd: root, rawStdin: payload });
+
+    const start = performance.now();
+    const res = evaluateGuardHook({ cwd: root, rawStdin: payload });
+    const elapsedMs = performance.now() - start;
+
+    expect(res.allow).toBe(false);
+    expect(res.exitCode).toBe(2);
+    expect(res.reason).toContain('specs-workspace/artifacts/demo-slug/sot.md');
+    expect(elapsedMs).toBeLessThan(50);
+  });
 });
 
 describe('unchained guard-hook CLI E2E', () => {

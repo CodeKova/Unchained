@@ -7,7 +7,12 @@ import type { SchemaValidationIssue } from './delta.js';
 import { checkGitMergeTreeConflicts, GitMergeCheckError } from './git-merge-check.js';
 import { lintParsedFeature } from './linter.js';
 import { indexMemoryWorkspace } from './memory/router.js';
-import { formatArchiveDate, syncRoadmapFile } from './roadmap.js';
+import {
+  countPendingRoadmapIncrements,
+  formatArchiveDate,
+  parseActiveRoadmapArtifact,
+  syncRoadmapFile,
+} from './roadmap.js';
 import { applyTargetSpanMerge } from './span-merge.js';
 import type { AppliedSpanEdit, SpanMergeConflict, SpanMergeSuccess } from './span-merge.js';
 import type { LintViolation } from './types.js';
@@ -48,6 +53,7 @@ export interface ArchiveChangeResult {
   validationIssues?: SchemaValidationIssue[];
   archivedDir?: string;
   roadmapUpdated?: boolean;
+  roadmapReadyToComplete?: string;
   memoryIndexRefreshed?: boolean;
   verifyAuditSummaryMarkdown?: string;
   errorMessage?: string;
@@ -326,6 +332,15 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
   const roadmapPath = path.join(options.workspaceRoot, 'specs-workspace', 'roadmap.md');
   const roadmapSync = syncRoadmapFile(roadmapPath, options.changeId, archiveDate);
 
+  let roadmapReadyToComplete: string | undefined;
+  if (fs.existsSync(roadmapPath)) {
+    const updatedRoadmap = fs.readFileSync(roadmapPath, 'utf8');
+    const activeArtifact = parseActiveRoadmapArtifact(updatedRoadmap);
+    if (activeArtifact !== null && countPendingRoadmapIncrements(updatedRoadmap) === 0) {
+      roadmapReadyToComplete = activeArtifact.slug;
+    }
+  }
+
   const memoryConfig = resolveMemoryConfig(profile);
   let memoryIndexRefreshed: boolean | undefined;
   if (memoryConfig.enabled) {
@@ -352,6 +367,7 @@ export function archiveChange(options: ArchiveChangeOptions): ArchiveChangeResul
     lintViolations: allLintViolations,
     archivedDir,
     roadmapUpdated: roadmapSync.updated,
+    ...(roadmapReadyToComplete !== undefined ? { roadmapReadyToComplete } : {}),
     ...(memoryIndexRefreshed !== undefined ? { memoryIndexRefreshed } : {}),
     ...(verifyAuditSummaryMarkdown !== undefined ? { verifyAuditSummaryMarkdown } : {}),
   };

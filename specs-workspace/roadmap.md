@@ -1,8 +1,10 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-> **Estado:** `@codekova/unchained@1.2.0` en `main` con `0` cambios activos; el ciclo previo (Optimización DX, Gates y Suite Lean) quedó 100% archivado en `## Completed`. Nueva iniciativa activa: **Memoria Potenciadora e Índice Principal Federado (Rondas 1–4: `1A–5A`)** (3 incrementos en `now`, 2 en `next`).
+Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-governance/`
+
+> **Estado:** `@codekova/unchained@1.2.0` en `main` (`19ce845`, `0` cambios activos); los ciclos previos (Optimización DX, Gates y Suite Lean, y *Memoria Potenciadora e Índice Principal Federado*) quedaron 100% archivados en `## Completed`. Nueva iniciativa activa: **Gobernanza Pre-Código de Intención y Auditoría Fresca (`intent-and-egm-roadmap-governance`)** (1 incremento en `now`, 2 en `next`, 2 en `future`).
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`roadmap-sot.md`](roadmap-sot.md) (arquitectura compartida `shared-architecture` en [`roadmap-sot.md#L9-L578`](roadmap-sot.md#L9-L578) `L9-L578`; separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencia histórica anterior en [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -19,38 +21,46 @@
 ## Next Increment
 <!-- Horizon: next -->
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L578`), minimizando consumo de contexto.
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y las secciones compartidas (`L1-L392`), minimizando consumo de contexto.
 
-*(Sin incrementos pendientes en `next`; evaluar nuevas promociones desde `## Future Possibilities` tras cerrar el incremento activo.)*
+- `adaptive-intent-interview-and-egm-skills`: **Protocolo adaptativo de intención, Goldfish pre-código directo y fin de Opción A ciega:** reimplementar bajo `MIT` `skills/spec-roadmap/references/egm-intent-and-personas.md` y actualizar `spec-roadmap`, `spec-interview`, `spec-explore`, `spec-propose`, `spec-verify`, `spec-archive`, `spec-autopilot` y `spec-autoroadmap` (preservando exactos `16` directorios en `skills/`), imponiendo flujo ZPD/EVOI + Crítico de Premisas + CFF *premortem* + `/clear`, exclusividad de `/spec-roadmap` sobre `sot.md`, despacho Goldfish directo sin sintetizador anidado, formalizador de razonamiento alto en `spec-propose`, política `anchored_only` en `spec-autoroadmap` y sincronización de `AGENTS.md` (`16` skills). Depende de: `roadmap-slug-artifacts-and-resolve-gate`. SoT: [artifacts/intent-and-egm-roadmap-governance/sot.md#L481-L497](artifacts/intent-and-egm-roadmap-governance/sot.md#L481-L497) `L481-L497`
+- `goldfish-circuit-breaker-evals-and-bilingual-docs`: **Presupuesto Goldfish en Circuit Breaker, detección `S4`/`S5`, evals Loop 2 y paridad bilingüe:** contabilizar rondas/tokens Goldfish por Risk Tier y detectar *churn* `S4`/`S5` vía `seen_fingerprints` (BLAKE2b) en `src/core/swarm-circuit-breaker.ts`; agregar tareas `T7`/`T8` a `evals/agent-evals.yaml` y simuladores de 4 arquetipos en `src/evals/`; sanear artefactos legacy (`roadmap-laya.md`, `roadmap.md.ignoredontreadthisfile`) y sincronizar los 5 espejos de `docs/spanish/`. Depende de: `roadmap-slug-artifacts-and-resolve-gate`, `adaptive-intent-interview-and-egm-skills`. SoT: [artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516](artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516) `L501-L516`
 
 ### Open Questions
 
-> **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean (línea base de ESLint `--concurrency`, caché de `dependency-cruiser`, exclusión de `test/_helpers/` y *ratchet* de cuota E2E) quedaron cerradas y sus 4 incrementos archivados en `## Completed` el 2026-12-22. La iniciativa actual parte de las decisiones bloqueadas de las Rondas 1–4 (`1A–5A`).
+> **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean quedaron cerradas el 2026-12-22. Del ciclo *Memoria Potenciadora*, **OQ #3** (estrategia de reranking System 1) y **OQ #5** (calibración empírica wRRF vs TM2C2) quedaron cerradas como provisionales/implementadas al archivar `opt-in-vector-sidecar-and-wrrf-rerank` y `memory-evals-and-loop2-calibration`. Se conservan abajo **OQ #1**, **OQ #2** y **OQ #4** vigentes.
 
-1. **Registro de Trusted Publisher en npmjs.com:**
+- **OQ-IG-01 — Fuga de instrucciones de host (`AGENTS.md`/`GEMINI.md`) en subagentes de Antigravity CLI (issue #237):** verificar si las versiones vigentes de `agy` (`>=1.5.29` / PR `#715`) permiten excluir instrucciones de host en subagentes Goldfish o si se requiere un encabezado de aislamiento explícito en el prompt de `comprehension`.
+  - `owner`: Maintainer
+  - `trigger`: durante `/spec-explore adaptive-intent-interview-and-egm-skills` (antes de sellar P.5 para Tier 3–4).
+  - Evidencia esperada: prueba E2E de aislamiento de subagente `comprehension` en Antigravity CLI registrando ausencia de lectura implícita de `AGENTS.md`/`GEMINI.md`.
+- **OQ-IG-02 — Recalibración de umbrales Loop 2 (`XY >= 75%`, `ReqAlign >= 0.75`, enmienda CFF `>10%`) y línea base de latencia Goldfish:** fijar umbrales definitivos tras medir el baseline real en Unchained (comparando `2×5` previo vs. protocolo adaptativo y `1` revisor fresco vs. `3–4` lentes).
+  - `owner`: Maintainer
+  - `trigger`: al completar `goldfish-circuit-breaker-evals-and-bilingual-docs`.
+  - Evidencia esperada: reporte JSON reproducible de `pnpm eval:agent --suite agent` guardado en `evals/results/` + primera auditoría mensual Lean.
+- **OQ-IG-03 — Volumen de trazas para activar `Laya` Capa 1 en perfilado de arquetipos:** confirmar que existan `40–200` trazas reales/sintéticas auditadas antes de habilitar entrenamiento de cabeza calibrada (evitando degradación *zero-shot* y colapso de prior).
+  - `owner`: Maintainer
+  - `trigger`: antes de promover `laya-intent-archetype-calibrated-head` de `Future` a `Next Increment`.
+  - Evidencia esperada: dataset versionado bajo `evals/datasets/` con validación *held-out* logrando `ECE < 0.05` y precisión `>= 90%` en casos no abstenidos.
+- **OQ-IG-04 — Disposición de archivos legacy (`roadmap-laya.md`, `roadmap.md.ignoredontreadthisfile`, `Memoria Potenciadora e Índice Principal Federado.md`):** confirmar tras inspección literal si `roadmap-laya.md` se consolida en `artifacts/laya-integration_implemented/`, si `roadmap.md.ignoredontreadthisfile` se elimina y si `Memoria Potenciadora...md` permanece en `artifacts/` o pasa a `artifacts/memoria-potenciadora_implemented/`.
+  - `owner`: Maintainer
+  - `trigger`: durante `/spec-explore` previo a `goldfish-circuit-breaker-evals-and-bilingual-docs`.
+  - Evidencia esperada: auditoría de referencias cruzadas con `rg` sobre el repositorio y `unchained roadmap-index --check` en verde.
+
+1. **Registro de Trusted Publisher en npmjs.com (OQ #1 heredada):**
    - `owner`: Maintainer
    - `trigger`: Antes de hacer `git push` del primer tag de release con Trusted Publisher tras `release-1-1-and-tag-publish`.
    - Evidencia esperada: `.github/workflows/publish.yml` configurado como Trusted Publisher para `@codekova/unchained` en npmjs.com.
-2. **Selección del modelo local de *embeddings* por defecto y dimensión Matryoshka (`768` vs `512`):**
+2. **Selección del modelo local de *embeddings* por defecto y dimensión Matryoshka (`768` vs `512`) (OQ #2 heredada):**
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore opt-in-vector-sidecar-and-wrrf-rerank` y validación empírica en `memory-evals-and-loop2-calibration`.
    - Evidencia esperada: comparación en Loop 2 (`qwen3-embedding:0.6b` vs `bge-m3` vs `harrier-oss-v1-0.6b`) reportando `Recall@5`, `nDCG@10`, tamaño en `vectors.sqlite` y latencia p95 en hardware local.
-   - **Resolución provisional (2026-12-22 — Opción A):** Se mantiene `qwen3-embedding:0.6b` y `dimensions: 768` (ya definidos en `src/core/config.ts` y `<=772 B` Int8+scale en `@sc-mem-int8-01`) para `opt-in-vector-sidecar-and-wrrf-rerank`; la comparativa empírica `768` vs `512` y modelos alternativos queda diferida a `memory-evals-and-loop2-calibration` (Loop 2).
-3. **Estrategia de reranking System 1 (`laya-serve /v1/systemone` vs `/v1/rerank`) y presupuesto de latencia p95 sobre Top-20:**
-   - `owner`: Maintainer
-   - `trigger`: Antes de `/spec-propose opt-in-vector-sidecar-and-wrrf-rerank`.
-   - Evidencia esperada: decisión cerrada de endpoint/contrato y presupuesto `timeout_ms` demostrando degradación limpia a orden wRRF cuando el reranker no responde.
-   - **Resolución cerrada (2026-12-22 — Opción A provisional hasta calibración Loop 2):** `provider: "laya"` reutiliza `/v1/systemone` en un único POST *batched* vía `classifyNoul()` (`<=20` propiedades `<= LAYA_NOUL_MAX_PROPERTIES=32`) con `timeout_ms: 1200`; `provider: "http-rerank"` soporta `/v1/rerank` *loopback* opcional; ante timeout, error o `laya.enabled: false` degrada limpiamente al orden wRRF.
-4. **Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted*:**
+   - **Resolución provisional (2026-12-22 — Opción A):** Se mantiene `qwen3-embedding:0.6b` y `dimensions: 768` (ya definidos en `src/core/config.ts` y `<=772 B` Int8+scale en `@sc-mem-int8-01`); la comparativa empírica `768` vs `512` y modelos alternativos queda diferida a Loop 2 (`--suite memory`).
+4. **Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted* (OQ #4 heredada):**
    - `owner`: Maintainer
    - `trigger`: Tras operar `memory check` en modo consultivo durante al menos 1 ciclo completo después de `phase-fail-closed-quarantine-and-rot-guard`.
    - Evidencia esperada: tasa medida de falsos positivos de `orphaned-anchor` y `stale-signature` antes de decidir si activar el bloqueo estricto en el CI del propio repo.
    - **Resolución provisional (2026-12-22 — Opción A):** `memory-evals-and-loop2-calibration` mantiene `memory check` en modo consultivo (sin activar `fail_ci_on_orphaned_anchors` todavía) hasta recopilar un ciclo completo de falsos positivos reales.
-5. **Calibración empírica wRRF vs combinación convexa TM2C2 (`alpha` en `[0.6, 0.8]`):**
-   - `owner`: Maintainer
-   - `trigger`: Durante `memory-evals-and-loop2-calibration` una vez disponible el corpus dorado bilingüe (`>=40` consultas).
-   - Evidencia esperada: reporte JSON de Loop 2 desglosado por clase (`exact-anchor`, `code-symbol`, `conceptual-bilingual`, `adversarial-quarantine`) sin regresiones `>5` puntos en `exact-anchor`.
-   - **Resolución cerrada (2026-12-22 — Opción A):** `memory-evals-and-loop2-calibration` implementa la comparativa reproducible Loop 2 entre wRRF y combinación convexa TM2C2 (`alpha` en `[0.6, 0.8]`) con desglose por las cuatro clases y alerta automática ante caídas `>5` puntos en `exact-anchor`, conservando wRRF como estrategia por defecto en producción hasta validar evidencia empírica.
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -69,6 +79,8 @@
 - **`external-docs-federated-subindex`:** sub-índice opt-in `external-docs` para colecciones curadas de documentación externa versionada localmente, con `trust_level: external_ingested`, *Spotlighting* reforzado y exclusión por defecto en `--phase verify`.
 - **`tm2c2-convex-fusion-calibration`:** modo opt-in de combinación convexa normalizada (TM2C2) con calibración periódica de `alpha` para repos con `>=100` consultas etiquetadas en Loop 2 y *ratchet* anti-regresión en `exact-anchor`.
 - **`dora-lean-archive-metrics`:** métricas DORA y Lean (*lead time*, tasa de retrabajo, archivado el mismo día y reconciliación `<24h`) calculadas sobre `specs-workspace/changes/archive/` cuando existan `>=20` cambios archivados.
+- **Perfilado de arquetipos y detección XY calibrada en `Laya` Capa 1 (`laya-intent-archetype-calibrated-head`):** entrenar cabeza ligera opt-in (`agent.fit()` + `agent.calibrate()`) en `src/integrations/laya/` para clasificar los 4 arquetipos de prompt y detectar *intent theater* con abstención calibrada (`ECE < 0.05`, precisión `>= 90%`).
+- **Descubrimiento brownfield `Peanuts & Hay` y auditoría semántica `roadmap-drift` (`egm-bootstrap-and-semantic-roadmap-drift`):** incorporar guías opt-in para contratos bottom-up (`Interface`/`Invariants`/`Side Effects` con compuerta `>15` subdirs y modo secuencial en Antigravity) y auditoría semántica consultiva `sot.md` vs. código con evidencia dual (`doc:línea + código:línea`) previa a `roadmap-complete` en Tier 4.
 
 ## Completed
 
@@ -108,3 +120,4 @@
 - [x] phase-fail-closed-quarantine-and-rot-guard (archived 2026-12-22)
 - [x] opt-in-vector-sidecar-and-wrrf-rerank (archived 2026-12-22)
 - [x] memory-evals-and-loop2-calibration (archived 2026-12-22)
+- [x] roadmap-slug-artifacts-and-resolve-gate (archived 2026-12-22)

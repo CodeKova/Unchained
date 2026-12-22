@@ -5,6 +5,8 @@ export const CLI_SUBCOMMANDS = [
   'archive',
   'drift',
   'roadmap-index',
+  'roadmap-resolve',
+  'roadmap-complete',
   'check-plan',
   'swarm',
   'check-invariants',

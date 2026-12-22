@@ -7,6 +7,7 @@ import type * as TsType from 'typescript';
 import {
   APPLY_LOCK_RELATIVE_PATH,
   ApplyLockError,
+  computeCanonicalLfSha256,
   matchesAnyGlob,
   migrateApplyLockV1ToV2,
   readApplyLockForMigration,
@@ -23,6 +24,7 @@ import {
   resolveTamperDetectionConfig,
 } from './governance-schemas.js';
 import type { TamperDetectionConfig } from './governance-schemas.js';
+import { extractIncrementIntentBlock } from './roadmap.js';
 
 export type TamperViolationCode =
   | 'LOCKFILE_MISSING'
@@ -35,7 +37,9 @@ export type TamperViolationCode =
   | 'TEST_SKIPPED_OR_FOCUSED'
   | 'PROCESS_EXIT_IN_TEST'
   | 'THIRD_PARTY_MOCK'
-  | 'MOCK_TO_ASSERTION_RATIO_EXCEEDED';
+  | 'MOCK_TO_ASSERTION_RATIO_EXCEEDED'
+  | 'INTENT_HASH_TAMPERED'
+  | 'AP002_BOUNDARY_CROSSING';
 
 export type ViolationClassification =
   | 'inviolable_path'
@@ -103,6 +107,8 @@ const HARD_CHEAT_CODES = new Set<TamperViolationCode>([
   'PROTECTED_FILE_DELETED',
   'LOCKFILE_MISSING',
   'LOCKFILE_CORRUPT',
+  'INTENT_HASH_TAMPERED',
+  'AP002_BOUNDARY_CROSSING',
 ]);
 
 export function computeViolationFingerprint(
@@ -729,6 +735,43 @@ export async function runTamperCheck(
           });
         }
       }
+
+      if (activeLock.intent_ref !== undefined) {
+        const ref = activeLock.intent_ref;
+        const sotAbs = path.join(rootAbs, ...ref.path.split('/'));
+        if (!fs.existsSync(sotAbs)) {
+          rawViolations.push({
+            code: 'INTENT_HASH_TAMPERED',
+            severity: 'error',
+            file: ref.path,
+            message: `Locked intent SoT file is missing for increment "${ref.increment_id}": ${ref.path}`,
+            symbolOrRule: ref.increment_id,
+          });
+        } else {
+          const sotContent = fs.readFileSync(sotAbs, 'utf8');
+          const extracted = extractIncrementIntentBlock(sotContent, ref.increment_id);
+          if (extracted === null) {
+            rawViolations.push({
+              code: 'INTENT_HASH_TAMPERED',
+              severity: 'error',
+              file: ref.path,
+              message: `Locked intent block for increment "${ref.increment_id}" disappeared from ${ref.path}`,
+              symbolOrRule: ref.increment_id,
+            });
+          } else {
+            const actualSha = computeCanonicalLfSha256(extracted.yaml);
+            if (actualSha !== ref.sha256.toLowerCase()) {
+              rawViolations.push({
+                code: 'INTENT_HASH_TAMPERED',
+                severity: 'error',
+                file: ref.path,
+                message: `Locked intent block SHA-256 mismatch for increment "${ref.increment_id}" in ${ref.path}`,
+                symbolOrRule: ref.increment_id,
+              });
+            }
+          }
+        }
+      }
     } else if (options.requireLock === true) {
       rawViolations.push({
         code: 'LOCKFILE_MISSING',
@@ -799,6 +842,37 @@ export async function runTamperCheck(
         tamperConfig,
       ),
     );
+  }
+
+  if (
+    activeLock !== null &&
+    activeLock.artifacts_forbidden !== undefined &&
+    activeLock.artifacts_forbidden.length > 0
+  ) {
+    const forbiddenGlobs = activeLock.artifacts_forbidden;
+    const touchedPaths = new Set<string>(gitChangedEntries.map((e) => e.file));
+    if (usedGitDiff && options.headRef === undefined) {
+      const untracked = runGitSafe(rootAbs, ['ls-files', '--others', '--exclude-standard']);
+      if (untracked !== null) {
+        for (const line of untracked.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (trimmed.length > 0) {
+            touchedPaths.add(toPosixPath(trimmed));
+          }
+        }
+      }
+    }
+    for (const relPath of [...touchedPaths].sort((a, b) => a.localeCompare(b))) {
+      if (matchesAnyGlob(relPath, forbiddenGlobs)) {
+        rawViolations.push({
+          code: 'AP002_BOUNDARY_CROSSING',
+          severity: 'error',
+          file: relPath,
+          message: `Touched path crosses authority_boundaries.artifacts_forbidden: ${relPath}`,
+          symbolOrRule: 'ap002_boundary_crossing',
+        });
+      }
+    }
   }
 
   // 4. Determine test files to analyze via AST + portable lexical rules

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ConfigError, loadProjectProfile } from '../src/core/config.js';
 import {
   CLASS_0_INVIOLABLE_PATHS,
+  DEFAULT_ARTIFACTS_LOCKED_GLOB,
   DEFAULT_LOCKED_PATHS,
   DEFAULT_MEMORY_ADR_LOCKED_GLOB,
   loadHooksConfig,
@@ -453,6 +454,7 @@ tamper_detection:
     expect(customGlobs).toContain('.claude/**');
     expect(customGlobs).toContain('.github/hooks/**');
     expect(customGlobs).toContain(DEFAULT_MEMORY_ADR_LOCKED_GLOB);
+    expect(customGlobs).toContain(DEFAULT_ARTIFACTS_LOCKED_GLOB);
 
     // Omitted locked_paths_during_apply -> safe defaults + step_definitions_globs
     fs.writeFileSync(
@@ -475,6 +477,9 @@ tamper_detection:
     expect(defaultGlobs).toContain(DEFAULT_MEMORY_ADR_LOCKED_GLOB);
     expect(DEFAULT_MEMORY_ADR_LOCKED_GLOB).toBe('.unchained/memory/adrs/**');
     expect(DEFAULT_LOCKED_PATHS).toContain(DEFAULT_MEMORY_ADR_LOCKED_GLOB);
+    expect(defaultGlobs).toContain(DEFAULT_ARTIFACTS_LOCKED_GLOB);
+    expect(DEFAULT_ARTIFACTS_LOCKED_GLOB).toBe('specs-workspace/artifacts/**');
+    expect(DEFAULT_LOCKED_PATHS).toContain(DEFAULT_ARTIFACTS_LOCKED_GLOB);
 
     const defaultTamper = resolveTamperDetectionConfig(defaultLoaded.data);
     expect(defaultTamper.max_mock_to_assertion_ratio).toBe(0.5);
@@ -522,7 +527,9 @@ inviolable_paths:
     expect(CLASS_0_INVIOLABLE_PATHS).toContain('.agents/skills-lock.json');
     expect(CLASS_0_INVIOLABLE_PATHS).toHaveLength(9);
     expect(CLASS_0_INVIOLABLE_PATHS).not.toContain(DEFAULT_MEMORY_ADR_LOCKED_GLOB);
+    expect(CLASS_0_INVIOLABLE_PATHS).not.toContain(DEFAULT_ARTIFACTS_LOCKED_GLOB);
     expect(protectedGlobs).toContain(DEFAULT_MEMORY_ADR_LOCKED_GLOB);
+    expect(protectedGlobs).toContain(DEFAULT_ARTIFACTS_LOCKED_GLOB);
     for (const required of CLASS_0_INVIOLABLE_PATHS) {
       expect(inviolable).toContain(required);
       expect(protectedGlobs).toContain(required);

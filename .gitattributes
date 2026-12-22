@@ -5,3 +5,5 @@ skills/**/*.md text eol=lf
 bin/*.js text eol=lf
 scripts/*.sh text eol=lf
 .unchained/memory/**/*.md text eol=lf
+specs-workspace/artifacts/**/*.md text eol=lf
+specs-workspace/artifacts/**/*.yaml text eol=lf

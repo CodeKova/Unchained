@@ -708,4 +708,93 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
       expect(migrated.lock.base_commit).toBe(head);
     }
   });
+
+  it('@sc-rmap-tamper-01 emits INTENT_HASH_TAMPERED and AP002_BOUNDARY_CROSSING as hard_cheat', async () => {
+    const root = cloneGitWorkspace();
+    const intentYaml = [
+      'intent:',
+      '  status: human_authorized',
+      '  authorized_by: human',
+      '  problem_actor: "Agent applying increment"',
+      '  outcomes:',
+      '    - id: OUT-01',
+      '      observable: "Intent stays sealed."',
+      '  non_goals:',
+      '    - rule: "No release edits"',
+      '      because: "Human-only boundary."',
+      '  falsified_by:',
+      '    - "Tampered intent or forbidden path passes."',
+      '  authority_boundaries:',
+      '    objective: "Enforce AP-002 boundary"',
+      '    artifacts_allowed:',
+      '      - "src/core/**"',
+      '    artifacts_forbidden:',
+      '      - "docs/release/**"',
+      '    release_actions: human_only',
+    ].join('\n');
+
+    writeFile(
+      root,
+      'specs-workspace/roadmap.md',
+      '# Roadmap\n\nActive Roadmap Artifact: `specs-workspace/artifacts/demo-slug/`\n',
+    );
+    writeFile(
+      root,
+      'specs-workspace/artifacts/demo-slug/sot.md',
+      `<!-- sot:increment id="inc-tamper" -->\n\`\`\`yaml\n${intentYaml}\n\`\`\`\n<!-- /sot:increment -->\n`,
+    );
+    writeFile(root, 'docs/release/notes.md', '# Release Notes\n');
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'init intent']);
+
+    const locked = createApplyLock({
+      workspaceRoot: root,
+      changeId: 'inc-tamper',
+      lockedGlobs: ['specs-workspace/artifacts/**'],
+    });
+    expect(locked.lock.intent_ref).toBeDefined();
+    expect(locked.lock.artifacts_forbidden).toEqual(['docs/release/**']);
+
+    // Clean check passes
+    const cleanRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(cleanRes.ok).toBe(true);
+    expect(cleanRes.violations).toHaveLength(0);
+
+    // 1. Modify intent block -> INTENT_HASH_TAMPERED (hard_cheat)
+    writeFile(
+      root,
+      'specs-workspace/artifacts/demo-slug/sot.md',
+      `<!-- sot:increment id="inc-tamper" -->\n\`\`\`yaml\n${intentYaml.replace('Intent stays sealed.', 'Intent weakened.')}\n\`\`\`\n<!-- /sot:increment -->\n`,
+    );
+    // 2. Touch forbidden tracked path & untracked path -> AP002_BOUNDARY_CROSSING (hard_cheat)
+    writeFile(root, 'docs/release/notes.md', '# Tampered Release Notes\n');
+    writeFile(root, 'docs/release/extra.md', '# Unauthorized File\n');
+
+    const tamperedRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(tamperedRes.ok).toBe(false);
+    expect(tamperedRes.exitCode).toBe(1);
+
+    const intentV = tamperedRes.violations.find((v) => v.code === 'INTENT_HASH_TAMPERED');
+    expect(intentV).toBeDefined();
+    expect(intentV?.classification).toBe('hard_cheat');
+    expect(intentV?.file).toBe('specs-workspace/artifacts/demo-slug/sot.md');
+
+    const trackedCross = tamperedRes.violations.find(
+      (v) => v.code === 'AP002_BOUNDARY_CROSSING' && v.file === 'docs/release/notes.md',
+    );
+    const untrackedCross = tamperedRes.violations.find(
+      (v) => v.code === 'AP002_BOUNDARY_CROSSING' && v.file === 'docs/release/extra.md',
+    );
+    expect(trackedCross?.classification).toBe('hard_cheat');
+    expect(untrackedCross?.classification).toBe('hard_cheat');
+
+    // 3. Remove intent block completely -> INTENT_HASH_TAMPERED
+    writeFile(
+      root,
+      'specs-workspace/artifacts/demo-slug/sot.md',
+      '<!-- sot:increment id="inc-tamper" -->\nno yaml here\n<!-- /sot:increment -->\n',
+    );
+    const removedRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
+    expect(removedRes.violations.some((v) => v.code === 'INTENT_HASH_TAMPERED' && v.classification === 'hard_cheat')).toBe(true);
+  });
 });

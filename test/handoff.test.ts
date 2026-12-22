@@ -339,4 +339,65 @@ describe('computeNextStepHandoff', () => {
       fs.rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  it('suggests unchained roadmap-complete --slug <slug> when idle and active roadmap has zero pending increments', () => {
+    const repo = createBaseRepo({ branch: 'main' });
+    try {
+      fs.writeFileSync(
+        path.join(repo, 'specs-workspace', 'roadmap.md'),
+        [
+          '# Roadmap',
+          '',
+          'Active Roadmap Artifact: `specs-workspace/artifacts/billing-v2/`',
+          '',
+          '## Active Increment',
+          '',
+          '## Next Increment',
+          '',
+          '## Completed',
+          '',
+          '- [x] `final-slice` (archived 2026-12-22)',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const result = computeNextStepHandoff({ workspaceRoot: repo });
+      expect(HandoffSchema.safeParse(result).success).toBe(true);
+      expect(result.phase).toBe('idle');
+      expect(result.commands).toContain('unchained status');
+      expect(result.commands).toContain('unchained roadmap-complete --slug billing-v2');
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('does not suggest roadmap-complete when active roadmap still has pending increments', () => {
+    const repo = createBaseRepo({ branch: 'main' });
+    try {
+      fs.writeFileSync(
+        path.join(repo, 'specs-workspace', 'roadmap.md'),
+        [
+          '# Roadmap',
+          '',
+          'Active Roadmap Artifact: `specs-workspace/artifacts/billing-v2/`',
+          '',
+          '## Active Increment',
+          '',
+          '- `remaining-slice` — still pending',
+          '',
+          '## Completed',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const result = computeNextStepHandoff({ workspaceRoot: repo });
+      expect(HandoffSchema.safeParse(result).success).toBe(true);
+      expect(result.phase).toBe('idle');
+      expect(result.commands).toEqual(['unchained status']);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });

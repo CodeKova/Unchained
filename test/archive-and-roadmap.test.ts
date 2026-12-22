@@ -517,4 +517,88 @@ targets:
     expect(fs.existsSync(path.join(archivedDir, 'delta.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(archivedDir, 'verify-audit.json'))).toBe(false);
   });
+
+  it('sets roadmapReadyToComplete when archiving leaves zero pending increments for an active slug', () => {
+    const root = makeTempWorkspace();
+    const specPath = path.join(root, 'specs-workspace', 'specs', 'billing.feature');
+    fs.writeFileSync(specPath, VALID_FEATURE, 'utf8');
+
+    const roadmapPath = path.join(root, 'specs-workspace', 'roadmap.md');
+    fs.writeFileSync(
+      roadmapPath,
+      [
+        '# Roadmap',
+        '',
+        'Active Roadmap Artifact: `specs-workspace/artifacts/billing-v2/`',
+        '',
+        '## Active Increment',
+        '',
+        '- `final-billing-slice` — last pending increment',
+        '',
+        '## Next Increment',
+        '',
+        '## Completed',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const changeId = 'final-billing-slice';
+    const changeDir = path.join(root, 'specs-workspace', 'changes', changeId);
+    writeValidDelta(changeDir, changeId);
+
+    const result = archiveChange({
+      workspaceRoot: root,
+      changeId,
+      now: new Date('2026-12-22T12:00:00Z'),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(result.roadmapUpdated).toBe(true);
+    expect(result.roadmapReadyToComplete).toBe('billing-v2');
+  });
+
+  it('omits roadmapReadyToComplete when pending increments remain in Active/Next', () => {
+    const root = makeTempWorkspace();
+    const specPath = path.join(root, 'specs-workspace', 'specs', 'billing.feature');
+    fs.writeFileSync(specPath, VALID_FEATURE, 'utf8');
+
+    const roadmapPath = path.join(root, 'specs-workspace', 'roadmap.md');
+    fs.writeFileSync(
+      roadmapPath,
+      [
+        '# Roadmap',
+        '',
+        'Active Roadmap Artifact: `specs-workspace/artifacts/billing-v2/`',
+        '',
+        '## Active Increment',
+        '',
+        '- `first-billing-slice` — first increment',
+        '',
+        '## Next Increment',
+        '',
+        '- `second-billing-slice` — still pending',
+        '',
+        '## Completed',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const changeId = 'first-billing-slice';
+    const changeDir = path.join(root, 'specs-workspace', 'changes', changeId);
+    writeValidDelta(changeDir, changeId);
+
+    const result = archiveChange({
+      workspaceRoot: root,
+      changeId,
+      now: new Date('2026-12-22T12:00:00Z'),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(result.roadmapUpdated).toBe(true);
+    expect(result.roadmapReadyToComplete).toBeUndefined();
+  });
 });

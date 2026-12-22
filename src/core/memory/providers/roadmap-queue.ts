@@ -14,6 +14,9 @@ import {
 
 export const ROADMAP_QUEUE_ID = 'roadmap-queue' as const;
 const ROADMAP_REL_PATH = 'specs-workspace/roadmap.md' as const;
+const ARTIFACTS_REL_DIR = 'specs-workspace/artifacts' as const;
+const ARTIFACT_DOC_NAMES = ['sot.md', 'intent-brief.md'] as const;
+const SLUG_DIR_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const ALLOWED_PHASES: readonly MemoryPhase[] = [
   'explore',
@@ -29,7 +32,7 @@ const BULLET_START_RE = /^[-*]\s+(.+)$/;
 const NUMBERED_START_RE = /^\d+\.\s+(.+)$/;
 const BACKTICK_TOKEN_RE = /`([^`]+)`/g;
 const SCENARIO_TAG_RE = /@sc-[a-z0-9-]+/gi;
-const SOT_REF_RE = /roadmap-sot\.md#L\d+-L\d+/g;
+const SOT_REF_RE = /(?:artifacts\/[a-z0-9-]+\/sot\.md|roadmap-sot\.md)#L\d+-L\d+/g;
 
 interface RoadmapItem {
   title: string;
@@ -149,141 +152,251 @@ function parseRoadmapItems(sectionBody: string, sectionLineStart: number): Roadm
   return items;
 }
 
+function listArtifactDocFiles(
+  workspaceRoot: string,
+): Array<{ slug: string; docName: (typeof ARTIFACT_DOC_NAMES)[number]; relPosix: string; absPath: string }> {
+  const artifactsAbs = path.resolve(workspaceRoot, ARTIFACTS_REL_DIR);
+  if (!fs.existsSync(artifactsAbs)) {
+    return [];
+  }
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(artifactsAbs, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const results: Array<{
+    slug: string;
+    docName: (typeof ARTIFACT_DOC_NAMES)[number];
+    relPosix: string;
+    absPath: string;
+  }> = [];
+
+  const slugDirs = entries
+    .filter((entry) => entry.isDirectory() && entry.name !== 'archive' && SLUG_DIR_RE.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  for (const slug of slugDirs) {
+    for (const docName of ARTIFACT_DOC_NAMES) {
+      const relPosix = `${ARTIFACTS_REL_DIR}/${slug}/${docName}`;
+      const absPath = path.resolve(workspaceRoot, relPosix);
+      if (fs.existsSync(absPath)) {
+        try {
+          if (fs.statSync(absPath).isFile()) {
+            results.push({ slug, docName, relPosix, absPath });
+          }
+        } catch {
+          // Ignore unreadable entries.
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+function extractArtifactDocChunks(
+  slug: string,
+  docName: (typeof ARTIFACT_DOC_NAMES)[number],
+  relPosix: string,
+  absPath: string,
+): FederatedChunk[] {
+  const stat = fs.statSync(absPath);
+  const updatedAt = new Date(stat.mtimeMs).toISOString();
+  const rawContent = normalizeLf(fs.readFileSync(absPath, 'utf8'));
+  if (rawContent.trim().length === 0) {
+    return [];
+  }
+
+  const docKind = docName === 'sot.md' ? 'sot' : 'intent-brief';
+  const sections = splitMarkdownByH2(rawContent, 1);
+  const chunks: FederatedChunk[] = [];
+
+  for (const section of sections) {
+    const bodyRaw = section.body.trim();
+    if (bodyRaw.length === 0) {
+      continue;
+    }
+    const heading = section.heading ?? `${slug} ${docKind}`;
+    const sectionSlug = slugifySection(heading);
+    const docId = `roadmap:artifact:${slug}:${docKind}:${sectionSlug}`;
+    chunks.push({
+      chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId),
+      subIndexId: ROADMAP_QUEUE_ID,
+      docId,
+      noteType: 'domain',
+      domain: 'roadmap',
+      status: 'active',
+      trustLevel: 'human_verified',
+      sourcePath: relPosix,
+      lineStart: section.lineStart,
+      lineEnd: section.lineEnd,
+      sourceBranch: null,
+      sourceChange: null,
+      phaseMask: PHASE_MASK,
+      anchorsText: extractAnchors(bodyRaw),
+      title: `${slug} (${docKind}): ${heading}`,
+      tagsSymbolsRaw: `roadmap artifact ${slug} ${docKind} ${sectionSlug}`,
+      summary: buildSummary(bodyRaw),
+      bodyRaw,
+      contentSha256: computeSha256(bodyRaw),
+      updatedAt,
+    });
+  }
+
+  return chunks;
+}
+
 export const roadmapQueueProvider: SubIndexProvider = {
   id: ROADMAP_QUEUE_ID,
   kind: 'roadmap-queue',
-  rootGlobs: [ROADMAP_REL_PATH],
+  rootGlobs: [
+    ROADMAP_REL_PATH,
+    `${ARTIFACTS_REL_DIR}/*/sot.md`,
+    `${ARTIFACTS_REL_DIR}/*/intent-brief.md`,
+  ],
   allowedPhases: ALLOWED_PHASES,
   idPrefixes: ['roadmap:'],
 
   computeTreeDigest(workspaceRoot: string): string {
+    const files: string[] = [];
     const absPath = path.resolve(workspaceRoot, ROADMAP_REL_PATH);
-    if (!fs.existsSync(absPath)) {
-      return computeTreeDigest(workspaceRoot, []);
+    if (fs.existsSync(absPath)) {
+      files.push(ROADMAP_REL_PATH);
     }
-    return computeTreeDigest(workspaceRoot, [ROADMAP_REL_PATH]);
+    for (const artifactDoc of listArtifactDocFiles(workspaceRoot)) {
+      files.push(artifactDoc.relPosix);
+    }
+    return computeTreeDigest(workspaceRoot, files);
   },
 
   extractChunks(workspaceRoot: string): FederatedChunk[] {
-    const absPath = path.resolve(workspaceRoot, ROADMAP_REL_PATH);
-    if (!fs.existsSync(absPath)) {
-      return [];
-    }
-
-    const stat = fs.statSync(absPath);
-    if (!stat.isFile()) {
-      return [];
-    }
-
-    const updatedAt = new Date(stat.mtimeMs).toISOString();
-    const rawContent = normalizeLf(fs.readFileSync(absPath, 'utf8'));
-    if (rawContent.trim().length === 0) {
-      return [];
-    }
-
-    const sections = splitMarkdownByH2(rawContent, 1);
     const chunks: FederatedChunk[] = [];
+    const absPath = path.resolve(workspaceRoot, ROADMAP_REL_PATH);
+    const artifactDocs = listArtifactDocFiles(workspaceRoot);
 
-    for (let sIdx = 0; sIdx < sections.length; sIdx += 1) {
-      const section = sections[sIdx];
-      if (section === undefined) {
-        continue;
-      }
+    if (fs.existsSync(absPath) && fs.statSync(absPath).isFile()) {
+      const stat = fs.statSync(absPath);
+      const updatedAt = new Date(stat.mtimeMs).toISOString();
+      const rawContent = normalizeLf(fs.readFileSync(absPath, 'utf8'));
+      if (rawContent.trim().length > 0) {
+        const sections = splitMarkdownByH2(rawContent, 1);
 
-      const heading = section.heading ?? 'Roadmap Overview';
-      const sectionSlug = slugifySection(heading);
-      const docId = `roadmap:${sectionSlug}`;
+        for (let sIdx = 0; sIdx < sections.length; sIdx += 1) {
+          const section = sections[sIdx];
+          if (section === undefined) {
+            continue;
+          }
 
-      if (section.heading === null || isCompletedSection(heading)) {
-        const bodyRaw = section.body.trim();
-        if (bodyRaw.length === 0) {
-          continue;
+          const heading = section.heading ?? 'Roadmap Overview';
+          const sectionSlug = slugifySection(heading);
+          const docId = `roadmap:${sectionSlug}`;
+
+          if (section.heading === null || isCompletedSection(heading)) {
+            const bodyRaw = section.body.trim();
+            if (bodyRaw.length === 0) {
+              continue;
+            }
+            chunks.push({
+              chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId),
+              subIndexId: ROADMAP_QUEUE_ID,
+              docId,
+              noteType: 'domain',
+              domain: 'roadmap',
+              status: 'active',
+              trustLevel: 'human_verified',
+              sourcePath: ROADMAP_REL_PATH,
+              lineStart: section.lineStart,
+              lineEnd: section.lineEnd,
+              sourceBranch: null,
+              sourceChange: null,
+              phaseMask: PHASE_MASK,
+              anchorsText: extractAnchors(bodyRaw),
+              title: heading,
+              tagsSymbolsRaw: `roadmap ${sectionSlug}`,
+              summary: buildSummary(bodyRaw),
+              bodyRaw,
+              contentSha256: computeSha256(bodyRaw),
+              updatedAt,
+            });
+            continue;
+          }
+
+          const items = parseRoadmapItems(section.body, section.lineStart);
+          if (items.length === 0) {
+            const bodyRaw = section.body.trim();
+            if (bodyRaw.length === 0) {
+              continue;
+            }
+            chunks.push({
+              chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId),
+              subIndexId: ROADMAP_QUEUE_ID,
+              docId,
+              noteType: 'domain',
+              domain: 'roadmap',
+              status: 'active',
+              trustLevel: 'human_verified',
+              sourcePath: ROADMAP_REL_PATH,
+              lineStart: section.lineStart,
+              lineEnd: section.lineEnd,
+              sourceBranch: null,
+              sourceChange: null,
+              phaseMask: PHASE_MASK,
+              anchorsText: extractAnchors(bodyRaw),
+              title: heading,
+              tagsSymbolsRaw: `roadmap ${sectionSlug}`,
+              summary: buildSummary(bodyRaw),
+              bodyRaw,
+              contentSha256: computeSha256(bodyRaw),
+              updatedAt,
+            });
+            continue;
+          }
+
+          for (let iIdx = 0; iIdx < items.length; iIdx += 1) {
+            const item = items[iIdx];
+            if (item === undefined) {
+              continue;
+            }
+            const bodyRaw = item.body;
+            chunks.push({
+              chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId, iIdx + 1),
+              subIndexId: ROADMAP_QUEUE_ID,
+              docId,
+              noteType: 'domain',
+              domain: 'roadmap',
+              status: 'active',
+              trustLevel: 'human_verified',
+              sourcePath: ROADMAP_REL_PATH,
+              lineStart: item.lineStart,
+              lineEnd: item.lineEnd,
+              sourceBranch: null,
+              sourceChange: null,
+              phaseMask: PHASE_MASK,
+              anchorsText: extractAnchors(bodyRaw),
+              title: `${heading}: ${item.title}`,
+              tagsSymbolsRaw: `roadmap ${sectionSlug} ${item.title}`,
+              summary: buildSummary(bodyRaw),
+              bodyRaw,
+              contentSha256: computeSha256(bodyRaw),
+              updatedAt,
+            });
+          }
         }
-        chunks.push({
-          chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId),
-          subIndexId: ROADMAP_QUEUE_ID,
-          docId,
-          noteType: 'domain',
-          domain: 'roadmap',
-          status: 'active',
-          trustLevel: 'human_verified',
-          sourcePath: ROADMAP_REL_PATH,
-          lineStart: section.lineStart,
-          lineEnd: section.lineEnd,
-          sourceBranch: null,
-          sourceChange: null,
-          phaseMask: PHASE_MASK,
-          anchorsText: extractAnchors(bodyRaw),
-          title: heading,
-          tagsSymbolsRaw: `roadmap ${sectionSlug}`,
-          summary: buildSummary(bodyRaw),
-          bodyRaw,
-          contentSha256: computeSha256(bodyRaw),
-          updatedAt,
-        });
-        continue;
       }
+    }
 
-      const items = parseRoadmapItems(section.body, section.lineStart);
-      if (items.length === 0) {
-        const bodyRaw = section.body.trim();
-        if (bodyRaw.length === 0) {
-          continue;
-        }
-        chunks.push({
-          chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId),
-          subIndexId: ROADMAP_QUEUE_ID,
-          docId,
-          noteType: 'domain',
-          domain: 'roadmap',
-          status: 'active',
-          trustLevel: 'human_verified',
-          sourcePath: ROADMAP_REL_PATH,
-          lineStart: section.lineStart,
-          lineEnd: section.lineEnd,
-          sourceBranch: null,
-          sourceChange: null,
-          phaseMask: PHASE_MASK,
-          anchorsText: extractAnchors(bodyRaw),
-          title: heading,
-          tagsSymbolsRaw: `roadmap ${sectionSlug}`,
-          summary: buildSummary(bodyRaw),
-          bodyRaw,
-          contentSha256: computeSha256(bodyRaw),
-          updatedAt,
-        });
-        continue;
-      }
-
-      for (let iIdx = 0; iIdx < items.length; iIdx += 1) {
-        const item = items[iIdx];
-        if (item === undefined) {
-          continue;
-        }
-        const bodyRaw = item.body;
-        chunks.push({
-          chunkId: buildChunkId(ROADMAP_QUEUE_ID, docId, iIdx + 1),
-          subIndexId: ROADMAP_QUEUE_ID,
-          docId,
-          noteType: 'domain',
-          domain: 'roadmap',
-          status: 'active',
-          trustLevel: 'human_verified',
-          sourcePath: ROADMAP_REL_PATH,
-          lineStart: item.lineStart,
-          lineEnd: item.lineEnd,
-          sourceBranch: null,
-          sourceChange: null,
-          phaseMask: PHASE_MASK,
-          anchorsText: extractAnchors(bodyRaw),
-          title: `${heading}: ${item.title}`,
-          tagsSymbolsRaw: `roadmap ${sectionSlug} ${item.title}`,
-          summary: buildSummary(bodyRaw),
-          bodyRaw,
-          contentSha256: computeSha256(bodyRaw),
-          updatedAt,
-        });
-      }
+    for (const artifactDoc of artifactDocs) {
+      chunks.push(
+        ...extractArtifactDocChunks(
+          artifactDoc.slug,
+          artifactDoc.docName,
+          artifactDoc.relPosix,
+          artifactDoc.absPath,
+        ),
+      );
     }
 
     return chunks;

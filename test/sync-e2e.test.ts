@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runCli } from '../src/cli/main.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const tempDirs: string[] = [];
 
@@ -27,34 +27,8 @@ async function runCliInDir(
   dir: string,
   argv: string[],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  const origCwd = process.cwd();
-  const stdoutChunks: string[] = [];
-  const stderrChunks: string[] = [];
-  const origStdoutWrite = process.stdout.write.bind(process.stdout);
-  const origStderrWrite = process.stderr.write.bind(process.stderr);
-
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    stdoutChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-    return true;
-  }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
-    stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-    return true;
-  }) as typeof process.stderr.write;
-
-  try {
-    process.chdir(dir);
-    const exitCode = await runCli(argv);
-    return {
-      exitCode,
-      stdout: stdoutChunks.join(''),
-      stderr: stderrChunks.join(''),
-    };
-  } finally {
-    process.chdir(origCwd);
-    process.stdout.write = origStdoutWrite;
-    process.stderr.write = origStderrWrite;
-  }
+  const { exitCode, stdout, stderr } = await runCliInProcess(argv, { cwd: dir });
+  return { exitCode, stdout, stderr };
 }
 
 describe('unchained sync E2E', () => {

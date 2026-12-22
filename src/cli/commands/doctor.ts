@@ -7,6 +7,7 @@ import {
 import type { DoctorCheckResult, DoctorReport, ResolvedLayaConfig } from '../../core/index.js';
 import { createLayaClient } from '../../integrations/laya/index.js';
 import type { LayaClient, LayaClientDependencies } from '../../integrations/laya/index.js';
+import type { CliWritableStream } from '../runtime.js';
 
 export type DoctorOutputFormat = 'text' | 'json';
 
@@ -18,6 +19,8 @@ export interface ParsedDoctorArgs {
 
 export interface HandleDoctorOptions {
   cwd?: string;
+  stdout?: CliWritableStream;
+  stderr?: CliWritableStream;
   nodeVersion?: string;
   layaClientFactory?: (
     config: ResolvedLayaConfig,
@@ -102,9 +105,11 @@ export async function handleDoctor(
   args: readonly string[],
   options: HandleDoctorOptions = {},
 ): Promise<number> {
+  const stdout = options.stdout ?? process.stdout;
+  const stderr = options.stderr ?? process.stderr;
   const parsed = parseDoctorArgs(args);
   if (parsed.error !== undefined) {
-    process.stderr.write(`${parsed.error}\n`);
+    stderr.write(`${parsed.error}\n`);
     return 2;
   }
 
@@ -153,9 +158,9 @@ export async function handleDoctor(
 
   const report = aggregateDoctorChecks(checks, parsed.strict);
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    process.stdout.write(formatDoctorReportText(report));
+    stdout.write(formatDoctorReportText(report));
   }
 
   return report.ok ? 0 : 1;

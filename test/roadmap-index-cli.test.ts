@@ -1,15 +1,17 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
-const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];
 
-function run(args: string[], cwd: string): { status: number | null; stdout: string; stderr: string } {
-  const res = spawnSync(process.execPath, [BIN_PATH, ...args], { cwd, encoding: 'utf8' });
-  return { status: res.status, stdout: res.stdout, stderr: res.stderr };
+async function run(
+  args: string[],
+  cwd: string,
+): Promise<{ status: number; stdout: string; stderr: string }> {
+  return runCliInProcess(args, { cwd });
 }
 
 const SOT = [
@@ -43,13 +45,13 @@ function setup(roadmap: string, sot: string = SOT): { dir: string; rm: string } 
 }
 
 afterEach(() => {
-  for (const d of tempDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of tempDirs.splice(0)) removeDirWithRetry(d);
 });
 
 describe('unchained roadmap-index CLI', () => {
-  it('--check exits 0 with ok report when in sync', () => {
+  it('--check exits 0 with ok report when in sync', async () => {
     const { dir } = setup(roadmapWith('L3-L5'));
-    const res = run(['roadmap-index', '--check', '--format', 'json'], dir);
+    const res = await run(['roadmap-index', '--check', '--format', 'json'], dir);
     expect(res.status).toBe(0);
     const out = JSON.parse(res.stdout) as { ok: boolean; findings: unknown[]; mode: string };
     expect(out.ok).toBe(true);
@@ -57,9 +59,9 @@ describe('unchained roadmap-index CLI', () => {
     expect(out.mode).toBe('check');
   });
 
-  it('--check defaults and exits 1 with RANGE_STALE', () => {
+  it('--check defaults and exits 1 with RANGE_STALE', async () => {
     const { dir } = setup(roadmapWith('L1-L2'));
-    const res = run(['roadmap-index', '--format', 'json'], dir);
+    const res = await run(['roadmap-index', '--format', 'json'], dir);
     expect(res.status).toBe(1);
     const out = JSON.parse(res.stdout) as {
       findings: { code: string; expected: string; actual: string }[];
@@ -67,20 +69,20 @@ describe('unchained roadmap-index CLI', () => {
     expect(out.findings[0]).toMatchObject({ code: 'RANGE_STALE', expected: 'L3-L5', actual: 'L1-L2' });
   });
 
-  it('--reindex fixes the range and a later --check passes', () => {
+  it('--reindex fixes the range and a later --check passes', async () => {
     const { dir, rm } = setup(roadmapWith('L1-L2'));
-    const res = run(['roadmap-index', '--reindex', '--format', 'json'], dir);
+    const res = await run(['roadmap-index', '--reindex', '--format', 'json'], dir);
     expect(res.status).toBe(0);
     expect((JSON.parse(res.stdout) as { changed: boolean }).changed).toBe(true);
     expect(fs.readFileSync(rm, 'utf8')).toBe(roadmapWith('L3-L5'));
-    expect(run(['roadmap-index', '--check'], dir).status).toBe(0);
+    expect((await run(['roadmap-index', '--check'], dir)).status).toBe(0);
   });
 
-  it('--reindex exits 1 without writing on duplicate and missing anchors', () => {
+  it('--reindex exits 1 without writing on duplicate and missing anchors', async () => {
     const dupSot = `${SOT}<!-- sot:increment id="alpha" -->\nx\n<!-- /sot:increment -->\n`;
     const original = `${roadmapWith('L1-L2')}- \`beta\` (Orden 2 | SoT: [roadmap-sot.md#L1-L2](roadmap-sot.md#L1-L2) \`L1-L2\`) — y\n`;
     const { dir, rm } = setup(original, dupSot);
-    const res = run(['roadmap-index', '--reindex', '--format', 'json'], dir);
+    const res = await run(['roadmap-index', '--reindex', '--format', 'json'], dir);
     expect(res.status).toBe(1);
     const codes = (JSON.parse(res.stdout) as { findings: { code: string }[] }).findings.map((f) => f.code);
     expect(codes).toContain('ANCHOR_DUPLICATE');
@@ -88,22 +90,22 @@ describe('unchained roadmap-index CLI', () => {
     expect(fs.readFileSync(rm, 'utf8')).toBe(original);
   });
 
-  it('exits 2 for --check with --reindex before touching files', () => {
+  it('exits 2 for --check with --reindex before touching files', async () => {
     const { dir, rm } = setup(roadmapWith('L1-L2'));
-    const res = run(['roadmap-index', '--check', '--reindex'], dir);
+    const res = await run(['roadmap-index', '--check', '--reindex'], dir);
     expect(res.status).toBe(2);
     expect(fs.readFileSync(rm, 'utf8')).toBe(roadmapWith('L1-L2'));
   });
 
-  it('exits 2 for missing files and unknown flags', () => {
+  it('exits 2 for missing files and unknown flags', async () => {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-rindex-'));
     tempDirs.push(empty);
-    expect(run(['roadmap-index', '--check'], empty).status).toBe(2);
-    expect(run(['roadmap-index', '--bogus'], empty).status).toBe(2);
+    expect((await run(['roadmap-index', '--check'], empty)).status).toBe(2);
+    expect((await run(['roadmap-index', '--bogus'], empty)).status).toBe(2);
   });
 
-  it('lists roadmap-index in help', () => {
-    const res = run(['--help'], process.cwd());
+  it('lists roadmap-index in help', async () => {
+    const res = await run(['--help'], process.cwd());
     expect(res.stdout).toContain('unchained roadmap-index');
   });
 });

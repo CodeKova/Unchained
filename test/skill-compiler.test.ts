@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { compileSkills, SkillCompileError } from '../src/core/index.js';
+import { compileSkills, SkillCompileError } from '../src/core/skill-compiler.js';
 
 const tempDirs: string[] = [];
 

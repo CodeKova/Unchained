@@ -3,13 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  aggregateDoctorChecks,
-  initializeWorkspace,
-  runLocalDoctorChecks,
-  syncWorkspace,
-} from '../src/core/index.js';
-import type { DoctorCheckResult } from '../src/core/index.js';
+import { aggregateDoctorChecks, runLocalDoctorChecks } from '../src/core/doctor/index.js';
+import { initializeWorkspace } from '../src/core/init.js';
+import { syncWorkspace } from '../src/core/sync.js';
+import type { DoctorCheckResult } from '../src/core/doctor/index.js';
 
 const tempDirs: string[] = [];
 

@@ -4,28 +4,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { APPLY_LOCK_RELATIVE_PATH, writeApplyLockFileAtomic } from '../src/core/apply-lock.js';
 import {
-  APPLY_LOCK_RELATIVE_PATH,
   buildRoleMicroBrief,
-  computeFileSha256,
   DEFAULT_GATE_RETRIES_LIMIT,
-  DEFAULT_SWARM_BUDGET_BY_TIER,
   estimateTokens,
-  evaluateSwarmBudget,
-  formatVerifyAuditSummaryMarkdown,
-  getDefaultVerifyAuditPath,
-  getSwarmEscalationPacketPath,
-  getSwarmStatePath,
-  loadVerifyAudit,
-  resetSwarmBudget,
   resolveDefaultGateRetriesLimit,
-  resolveSwarmCircuitBreakerLimits,
-  SwarmCircuitBreakerStateFileSchema,
   SwarmHandoffPacketSchema,
   SwarmProtocolError,
-  writeApplyLockFileAtomic,
-} from '../src/core/index.js';
-import type { ApplyLockV2File, VerifyAuditFile } from '../src/core/index.js';
+} from '../src/core/swarm-protocol.js';
+import { computeFileSha256 } from '../src/core/delta.js';
+import {
+  DEFAULT_SWARM_BUDGET_BY_TIER,
+  evaluateSwarmBudget,
+  getSwarmEscalationPacketPath,
+  getSwarmStatePath,
+  resetSwarmBudget,
+  resolveSwarmCircuitBreakerLimits,
+  SwarmCircuitBreakerStateFileSchema,
+} from '../src/core/swarm-circuit-breaker.js';
+import {
+  formatVerifyAuditSummaryMarkdown,
+  getDefaultVerifyAuditPath,
+  loadVerifyAudit,
+} from '../src/core/verify-audit.js';
+import type { ApplyLockV2File } from '../src/core/apply-lock.js';
+import type { VerifyAuditFile } from '../src/core/verify-audit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -1,11 +1,11 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
-const BIN_PATH = path.join(REPO_ROOT, 'bin', 'unchained.js');
 
 const tempDirs: string[] = [];
 
@@ -15,23 +15,18 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function runBin(args: string[], cwd: string): { status: number | null; stdout: string; stderr: string } {
-  const res = spawnSync(process.execPath, [BIN_PATH, ...args], {
-    cwd,
-    encoding: 'utf8',
-  });
-  return {
-    status: res.status,
-    stdout: res.stdout,
-    stderr: res.stderr,
-  };
+async function runBin(
+  args: string[],
+  cwd: string,
+): Promise<{ status: number; stdout: string; stderr: string }> {
+  return runCliInProcess(args, { cwd });
 }
 
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
@@ -54,10 +49,10 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     ]);
   });
 
-  it('bootstraps 15 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', () => {
+  it('bootstraps 15 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', async () => {
     const tmpDir = makeTempDir('unchained-init-sync-e2e-');
 
-    const initRes = runBin(
+    const initRes = await runBin(
       ['init', '--agent', 'antigravity', '--script', 'ps', '--non-interactive'],
       tmpDir,
     );
@@ -80,7 +75,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       true,
     );
 
-    const syncRes = runBin(['sync', '--update-lock'], tmpDir);
+    const syncRes = await runBin(['sync', '--update-lock'], tmpDir);
     expect(syncRes.status).toBe(0);
 
     const lockPath = path.join(tmpDir, '.agents', 'skills-lock.json');
@@ -123,10 +118,10 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     );
   });
 
-  it('installs spec-init only in selected agent skill directories for claude,cursor', () => {
+  it('installs spec-init only in selected agent skill directories for claude,cursor', async () => {
     const tmpDir = makeTempDir('unchained-init-agents-e2e-');
 
-    const initRes = runBin(
+    const initRes = await runBin(
       ['init', '--agent', 'claude,cursor', '--script', 'sh', '--non-interactive'],
       tmpDir,
     );
@@ -142,14 +137,18 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     );
   });
 
-  it('refreshes base skills under --force with SHA-256 report while preserving custom registry entries, overrides, wires, and compiled skills', () => {
+  it('refreshes base skills under --force with SHA-256 report while preserving custom registry entries, overrides, wires, and compiled skills', async () => {
     const tmpDir = makeTempDir('unchained-init-force-e2e-');
 
     expect(
-      runBin(['init', '--agent', 'antigravity', '--script', 'ps', '--non-interactive'], tmpDir)
-        .status,
+      (
+        await runBin(
+          ['init', '--agent', 'antigravity', '--script', 'ps', '--non-interactive'],
+          tmpDir,
+        )
+      ).status,
     ).toBe(0);
-    expect(runBin(['sync', '--update-lock'], tmpDir).status).toBe(0);
+    expect((await runBin(['sync', '--update-lock'], tmpDir)).status).toBe(0);
 
     const registryPath = path.join(tmpDir, '.unchained', 'skills-registry.yaml');
     fs.appendFileSync(
@@ -178,7 +177,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       'utf8',
     );
 
-    const forceRes = runBin(
+    const forceRes = await runBin(
       ['init', '--force', '--agent', 'antigravity', '--format', 'json'],
       tmpDir,
     );
@@ -206,14 +205,14 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     expect(fs.readFileSync(compiledApplyPath, 'utf8')).toBe(compiledBefore);
   });
 
-  it('detects .specify/ and openspec/ non-destructively and scaffolds a valid example.feature with --with-example', () => {
+  it('detects .specify/ and openspec/ non-destructively and scaffolds a valid example.feature with --with-example', async () => {
     const tmpDir = makeTempDir('unchained-init-migrations-e2e-');
     fs.mkdirSync(path.join(tmpDir, '.specify'), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, '.specify', 'keep.txt'), 'speckit', 'utf8');
     fs.mkdirSync(path.join(tmpDir, 'openspec'), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, 'openspec', 'keep.txt'), 'openspec', 'utf8');
 
-    const initRes = runBin(['init', '--with-example', '--format', 'json'], tmpDir);
+    const initRes = await runBin(['init', '--with-example', '--format', 'json'], tmpDir);
     expect(initRes.status).toBe(0);
     const initJson = JSON.parse(initRes.stdout) as {
       ok: boolean;
@@ -227,7 +226,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     expect(fs.readFileSync(path.join(tmpDir, '.specify', 'keep.txt'), 'utf8')).toBe('speckit');
     expect(fs.readFileSync(path.join(tmpDir, 'openspec', 'keep.txt'), 'utf8')).toBe('openspec');
 
-    const lintRes = runBin(['lint', 'specs-workspace/specs', '--corpus', '--format', 'json'], tmpDir);
+    const lintRes = await runBin(['lint', 'specs-workspace/specs', '--corpus', '--format', 'json'], tmpDir);
     expect(lintRes.status).toBe(0);
     const lintJson = JSON.parse(lintRes.stdout) as { errorCount: number };
     expect(lintJson.errorCount).toBe(0);

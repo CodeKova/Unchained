@@ -2,16 +2,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runCli } from '../src/cli/index.js';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
-  computeFileSha256,
   getApplyLockPath,
-  getHumanApprovalPath,
   readApplyLock,
   writeApplyLockFileAtomic,
-} from '../src/core/index.js';
-import type { VerifyAuditFile } from '../src/core/index.js';
+} from '../src/core/apply-lock.js';
+import { computeFileSha256 } from '../src/core/delta.js';
+import { getHumanApprovalPath, type VerifyAuditFile } from '../src/core/verify-audit.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const tempDirs: string[] = [];
 
@@ -119,21 +118,9 @@ function setupBaseWorkspace(changeId: string, riskTier: 2 | 3 | 4): {
 }
 
 async function runCliJson<T>(cwd: string, argv: string[]): Promise<{ code: number; json: T }> {
-  const prevCwd = process.cwd();
-  const chunks: string[] = [];
-  const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
-    chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-    return true;
-  });
-  try {
-    process.chdir(cwd);
-    const code = await runCli([...argv, '--format', 'json']);
-    const raw = chunks.join('').trim();
-    return { code, json: JSON.parse(raw) as T };
-  } finally {
-    spy.mockRestore();
-    process.chdir(prevCwd);
-  }
+  const { exitCode, stdout } = await runCliInProcess([...argv, '--format', 'json'], { cwd });
+  const raw = stdout.trim();
+  return { code: exitCode, json: JSON.parse(raw) as T };
 }
 
 afterEach(() => {

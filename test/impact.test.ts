@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runCli } from '../src/cli/index.js';
-import { buildImpactMap } from '../src/core/index.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { buildImpactMap } from '../src/core/impact.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const tempDirs: string[] = [];
 
@@ -126,48 +126,25 @@ targets:
       "import { cfg } from '../src/core/config.js';\nconsole.log(cfg);\n",
     );
 
-    const prevCwd = process.cwd();
-    const chunks: string[] = [];
-    const stdoutSpy = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation((chunk: string | Uint8Array) => {
-        chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-        return true;
-      });
+    const jsonRun = await runCliInProcess(
+      ['impact', '--files', 'src/core/config.ts', '--format', 'json'],
+      { cwd: root },
+    );
+    expect(jsonRun.exitCode).toBe(0);
+    const parsed = JSON.parse(jsonRun.stdout) as {
+      sources: string[];
+      impactedTests: string[];
+    };
+    expect(parsed.sources).toEqual(['src/core/config.ts']);
+    expect(parsed.impactedTests).toEqual(['test/config.test.ts']);
 
-    try {
-      process.chdir(root);
-      const jsonCode = await runCli([
-        'impact',
-        '--files',
-        'src/core/config.ts',
-        '--format',
-        'json',
-      ]);
-      expect(jsonCode).toBe(0);
-      const parsed = JSON.parse(chunks.join('')) as {
-        sources: string[];
-        impactedTests: string[];
-      };
-      expect(parsed.sources).toEqual(['src/core/config.ts']);
-      expect(parsed.impactedTests).toEqual(['test/config.test.ts']);
-
-      chunks.length = 0;
-      const textCode = await runCli([
-        'impact',
-        '--files',
-        'src/core/config.ts',
-        '--format',
-        'text',
-      ]);
-      expect(textCode).toBe(0);
-      const text = chunks.join('');
-      expect(text).toContain('Sources (1):');
-      expect(text).toContain('test/config.test.ts');
-    } finally {
-      stdoutSpy.mockRestore();
-      process.chdir(prevCwd);
-    }
+    const textRun = await runCliInProcess(
+      ['impact', '--files', 'src/core/config.ts', '--format', 'text'],
+      { cwd: root },
+    );
+    expect(textRun.exitCode).toBe(0);
+    expect(textRun.stdout).toContain('Sources (1):');
+    expect(textRun.stdout).toContain('test/config.test.ts');
   });
 
   it('derives changed source files from --base git diff', () => {

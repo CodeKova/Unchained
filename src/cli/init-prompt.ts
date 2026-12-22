@@ -23,7 +23,8 @@ export interface PromptInputStream extends NodeJS.ReadableStream {
   setRawMode?: (mode: boolean) => void;
 }
 
-export interface PromptOutputStream extends NodeJS.WritableStream {
+export interface PromptOutputStream {
+  write(chunk: string | Uint8Array): boolean;
   isTTY?: boolean;
 }
 

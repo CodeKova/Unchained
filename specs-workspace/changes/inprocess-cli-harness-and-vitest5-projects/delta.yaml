@@ -1,0 +1,104 @@
+schema_version: "2.0"
+change_id: "inprocess-cli-harness-and-vitest5-projects"
+horizon: "now"
+must_be_true:
+  - "pnpm test verde con mediana medida inferior a la línea base local de Wave 0 y sin pérdida de casos en vitest list --filesOnly --json"
+  - "Dos corridas consecutivas de vitest --shuffle --run --project=unit con semillas distintas pasan sin ERR_WORKER_UNSUPPORTED_OPERATION"
+  - "test/cli-bin.e2e.test.ts cubre las fronteras reales de proceso (bin/unchained.js, guard-hook, git worktree, exit codes 0/1/2, benchmark 100 .feature)"
+  - "spec-autopilot siempre exige emitir el handoff copyable del siguiente incremento de specs-workspace/roadmap.md con paridad SHA-256 y lockfileVersion 2"
+  - "INV-ARCH-01 (pnpm check:arch) y tamper-check --strict pasan sin advertencias"
+impact_map:
+  - source: "src/cli/runtime.ts"
+    specs:
+      - "specs-workspace/specs/cli-and-gherkin-linter.feature"
+    tests:
+      - "test/cli.e2e.test.ts"
+      - "test/cli-bin.e2e.test.ts"
+  - source: "src/cli/commands/registry.ts"
+    specs:
+      - "specs-workspace/specs/cli-and-gherkin-linter.feature"
+    tests:
+      - "test/cli.e2e.test.ts"
+      - "test/cli-doctor.test.ts"
+  - source: "src/cli/main.ts"
+    specs:
+      - "specs-workspace/specs/cli-and-gherkin-linter.feature"
+    tests:
+      - "test/cli.e2e.test.ts"
+      - "test/cli-triage.test.ts"
+      - "test/cli-verify-guidelines.test.ts"
+      - "test/cli-doctor.test.ts"
+      - "test/resolve-skills-e2e.test.ts"
+      - "test/next-e2e.test.ts"
+      - "test/archive-drift.e2e.test.ts"
+      - "test/init-sync.e2e.test.ts"
+      - "test/roadmap-index-cli.test.ts"
+      - "test/cli-status-init.test.ts"
+      - "test/cli-bin.e2e.test.ts"
+  - source: "vitest.config.ts"
+    specs:
+      - "specs-workspace/specs/cli-and-gherkin-linter.feature"
+    tests:
+      - "test/cli-bin.e2e.test.ts"
+  - source: "skills/spec-autopilot/SKILL.md"
+    specs:
+      - "specs-workspace/specs/workflow-skills-and-migration.feature"
+    tests:
+      - "test/spec-autopilot-contract.test.ts"
+targets:
+  - file: "specs-workspace/specs/cli-and-gherkin-linter.feature"
+    base_sha256: "284e613bf737e996e1b0f4c5e0a43739f6462f146366657e69b64173cde0b869"
+    expected_scenario_delta: 4
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |2
+            Rule: El CLI soporta ejecución in-process determinista mediante CliRuntime sin mutar el proceso global
+
+              @sc-cli-rt-01
+              Scenario: Ejecución in-process de runCli con CliRuntime aislado sin process.chdir
+                Given un workspace temporal inicializado y un objeto CliRuntime con buffers en memoria
+                When se invoca "runCli" con un subcomando válido junto al "CliRuntime" inyectado
+                Then el comando retorna código de salida cero
+                And la salida estándar capturada pertenece al buffer del "CliRuntime" sin alterar "process.cwd()"
+
+              @sc-cli-rt-02
+              Scenario: Registro declarativo CLI_SUBCOMMANDS y preservación de INV-ARCH-01
+                Given el módulo "src/cli/commands/registry.ts" exportando "CLI_SUBCOMMANDS"
+                When se valida el catálogo de subcomandos junto con la regla de arquitectura "pnpm check:arch"
+                Then "CLI_SUBCOMMANDS" contiene todos los subcomandos públicos activos del CLI
+                And "src/core/" preserva "INV-ARCH-01" sin imports hacia CLI ni integraciones
+
+              @sc-cli-rt-03
+              Scenario: Frontera real de subproceso consolidada en cli-bin.e2e.test.ts
+                Given el binario "bin/unchained.js" compilado tras "pnpm build"
+                When se ejecuta la suite "test/cli-bin.e2e.test.ts"
+                Then cubre "--version", "guard-hook", "git worktree", exit codes "0/1/2" y benchmark "100" ".feature"
+                And el total de pruebas de subproceso real sobre el binario permanece acotado sin regresiones
+
+              @sc-cli-rt-04
+              Scenario: Proyectos inline unit y e2e en Vitest 5 con determinismo bajo shuffle
+                Given "vitest.config.ts" configurado con "fsModuleCache: true" junto a proyectos "unit" y "e2e"
+                When se ejecutan dos corridas consecutivas de "vitest --shuffle --run --project=unit" con semillas distintas
+                Then ambas corridas terminan en verde sin "ERR_WORKER_UNSUPPORTED_OPERATION" ni pérdida de tests
+                And "unchained tamper-check --strict" finaliza sin advertencias
+  - file: "specs-workspace/specs/workflow-skills-and-migration.feature"
+    base_sha256: "f220cf9ea270ef1c39b18ac73795651199a212b15a56c9f7f1f51758e951e128"
+    expected_scenario_delta: 1
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |2
+            Rule: El orquestador spec-autopilot emite siempre el handoff copyable del siguiente incremento al finalizar
+
+              @sc-ap-07
+              Scenario: Emisión obligatoria del handoff del siguiente incremento en spec-autopilot
+                Given la skill "spec-autopilot" compilada en ".agents/skills/spec-autopilot/SKILL.md"
+                When se audita su sección de salida al finalizar una ejecución exitosa
+                Then exige leer "specs-workspace/roadmap.md" y emitir un bloque "text" copyable del siguiente incremento
+                And indica explícitamente cuándo no quedan incrementos pendientes en el roadmap
+                And ".agents/skills-lock.json" conserva "lockfileVersion" igual a 2 con paridad SHA-256

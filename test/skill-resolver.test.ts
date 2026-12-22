@@ -3,13 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ConfigError } from '../src/core/config.js';
 import {
-  ConfigError,
   DEFAULT_MAX_SKILLS_PER_PHASE,
-  resolveContextualSkills,
-  SkillResolveError,
   SkillsRegistrySchema,
-} from '../src/core/index.js';
+} from '../src/core/governance-schemas.js';
+import { resolveContextualSkills, SkillResolveError } from '../src/core/skill-resolver.js';
 
 const tempDirs: string[] = [];
 

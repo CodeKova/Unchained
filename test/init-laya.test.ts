@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { initializeWorkspace, loadProjectProfile } from '../src/core/index.js';
+import { initializeWorkspace } from '../src/core/init.js';
+import { loadProjectProfile } from '../src/core/config.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'unchained.js');

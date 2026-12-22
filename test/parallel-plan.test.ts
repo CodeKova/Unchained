@@ -3,7 +3,7 @@ import {
   normalizePlanFilePath,
   parseParallelPlan,
   validateParallelPlan,
-} from '../src/core/index.js';
+} from '../src/core/parallel-plan.js';
 
 const VALID_TASKS_MD = `# Tasks: demo
 

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runCli } from '../src/cli/main.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
 
 const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];
@@ -26,30 +26,8 @@ async function runInProcess(args: string[], cwd: string): Promise<{
   stdout: string;
   stderr: string;
 }> {
-  const prevCwd = process.cwd();
-  const prevStdoutWrite = process.stdout.write.bind(process.stdout);
-  const prevStderrWrite = process.stderr.write.bind(process.stderr);
-  let stdout = '';
-  let stderr = '';
-
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    stdout += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
-    return true;
-  }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
-    stderr += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
-    return true;
-  }) as typeof process.stderr.write;
-
-  try {
-    process.chdir(cwd);
-    const status = await runCli(args);
-    return { status, stdout, stderr };
-  } finally {
-    process.chdir(prevCwd);
-    process.stdout.write = prevStdoutWrite;
-    process.stderr.write = prevStderrWrite;
-  }
+  const { status, stdout, stderr } = await runCliInProcess(args, { cwd });
+  return { status, stdout, stderr };
 }
 
 afterEach(() => {

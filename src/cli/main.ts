@@ -13,6 +13,7 @@ import {
   createFailureDigest,
   detectDrift,
   DriftCheckError,
+  evaluateGuardHook,
   evaluateSwarmBudget,
   findUnusedSteps,
   formatHandoffText,
@@ -75,6 +76,9 @@ import {
   runInitPrompts,
 } from './init-prompt.js';
 import { handleDoctor } from './commands/doctor.js';
+import { isCliSubcommand } from './commands/registry.js';
+import { resolveCliRuntime } from './runtime.js';
+import type { CliRuntime } from './runtime.js';
 import {
   evaluateRiskTriage,
   formatRiskTriageText,
@@ -719,7 +723,21 @@ function parseFlags(args: readonly string[]): ParsedFlags {
   return result;
 }
 
-function printHelp(): void {
+async function readStreamToString(stream: NodeJS.ReadableStream): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const raw of stream as AsyncIterable<unknown>) {
+    if (typeof raw === 'string') {
+      chunks.push(Buffer.from(raw, 'utf8'));
+    } else if (Buffer.isBuffer(raw)) {
+      chunks.push(raw);
+    } else if (raw instanceof Uint8Array) {
+      chunks.push(Buffer.from(raw));
+    }
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function printHelp(runtime: CliRuntime): void {
   const help = [
     `unchained v${UNCHAINED_VERSION}`,
     '',
@@ -751,10 +769,10 @@ function printHelp(): void {
     '  unchained status [--format json]',
     '  unchained --version | --help',
   ].join('\n');
-  process.stdout.write(`${help}\n`);
+  runtime.stdout.write(`${help}\n`);
 }
 
-async function handleInit(parsed: ParsedFlags): Promise<number> {
+async function handleInit(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   let selectedAgents: AgentId[] | undefined;
   let selectedScript: ScriptType | undefined;
   let layaOptions: InitLayaOptions | undefined;
@@ -782,18 +800,18 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
   } catch (err) {
     if (err instanceof InitValidationError) {
       if (parsed.format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify({ ok: false, code: err.code, error: err.message }, null, 2)}\n`,
         );
       } else {
-        process.stderr.write(`Validation error: ${err.message}\n`);
+        runtime.stderr.write(`Validation error: ${err.message}\n`);
       }
       return 2;
     }
     throw err;
   }
 
-  const info = inspectWorkspace();
+  const info = inspectWorkspace(runtime.cwd);
   const root = info.root;
   const alreadyInit = isWorkspaceInitialized(root);
   const defaultScript = getDefaultScriptType();
@@ -804,6 +822,9 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
     (!alreadyInit || parsed.force) &&
     (missingAgents || missingScript || missingLaya) &&
     isInteractiveTerminal({
+      stdin: runtime.stdin as { isTTY?: boolean },
+      stdout: runtime.stdout as { isTTY?: boolean },
+      env: runtime.env,
       nonInteractive: parsed.nonInteractive,
       format: parsed.format,
     });
@@ -817,6 +838,8 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
         missingScript,
         missingLaya,
         defaultScript,
+        stdin: runtime.stdin,
+        stdout: runtime.stdout,
       });
       if (prompted.agents !== undefined) {
         selectedAgents = prompted.agents;
@@ -839,7 +862,7 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
       }
     } catch (err) {
       if (err instanceof InitCancelledError) {
-        process.stderr.write(`${err.message}\n`);
+        runtime.stderr.write(`${err.message}\n`);
         return 1;
       }
       throw err;
@@ -860,11 +883,11 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
   } catch (err) {
     if (err instanceof InitValidationError) {
       if (parsed.format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify({ ok: false, code: err.code, error: err.message }, null, 2)}\n`,
         );
       } else {
-        process.stderr.write(`Validation error: ${err.message}\n`);
+        runtime.stderr.write(`Validation error: ${err.message}\n`);
       }
       return 2;
     }
@@ -872,42 +895,42 @@ async function handleInit(parsed: ParsedFlags): Promise<number> {
   }
 
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    process.stdout.write(`Initialized unchained workspace at ${result.root}\n`);
-    process.stdout.write(`Agents: ${result.agents.join(', ')}\n`);
-    process.stdout.write(`Script type: ${result.scriptType}\n`);
-    process.stdout.write(
+    runtime.stdout.write(`Initialized unchained workspace at ${result.root}\n`);
+    runtime.stdout.write(`Agents: ${result.agents.join(', ')}\n`);
+    runtime.stdout.write(`Script type: ${result.scriptType}\n`);
+    runtime.stdout.write(
       `Hook targets: ${result.hookTargets.length > 0 ? result.hookTargets.join(', ') : '(none)'}\n`,
     );
     if (result.laya.enabled) {
-      process.stdout.write(`Laya: enabled (${result.laya.model} @ ${result.laya.endpoint})\n`);
-      process.stdout.write(
+      runtime.stdout.write(`Laya: enabled (${result.laya.model} @ ${result.laya.endpoint})\n`);
+      runtime.stdout.write(
         'Laya setup (manual/offline): run `unchained laya setup` (or complete guided setup with `/spec-init`) when ready. Unchained operates fully without the sidecar.\n',
       );
     } else {
-      process.stdout.write('Laya: disabled\n');
+      runtime.stdout.write('Laya: disabled\n');
     }
     if (result.specInitPaths.length > 0) {
-      process.stdout.write(`spec-init: ${result.specInitPaths.join(', ')}\n`);
+      runtime.stdout.write(`spec-init: ${result.specInitPaths.join(', ')}\n`);
     }
     if (result.refreshedSkills.length > 0) {
-      process.stdout.write(
+      runtime.stdout.write(
         `Refreshed skills: ${result.refreshedSkills.map((s) => `${s.name} (${s.targetPath})`).join(', ')}\n`,
       );
     }
     if (result.detectedMigrations.length > 0) {
-      process.stdout.write(
+      runtime.stdout.write(
         `Detected migrations: ${result.detectedMigrations.map((m) => `${m.tool} (${m.path})`).join(', ')}\n`,
       );
     }
     if (result.created.length > 0) {
-      process.stdout.write(`Created: ${result.created.join(', ')}\n`);
+      runtime.stdout.write(`Created: ${result.created.join(', ')}\n`);
     }
     if (result.updated.length > 0) {
-      process.stdout.write(`Updated: ${result.updated.join(', ')}\n`);
+      runtime.stdout.write(`Updated: ${result.updated.join(', ')}\n`);
     }
-    process.stdout.write('Next step: unchained sync --update-lock\n');
+    runtime.stdout.write('Next step: unchained sync --update-lock\n');
   }
   return 0;
 }
@@ -916,17 +939,18 @@ function handleLint(
   positional: readonly string[],
   corpus: boolean,
   format: 'text' | 'json',
+  runtime: CliRuntime,
 ): number {
-  const info = inspectWorkspace();
+  const info = inspectWorkspace(runtime.cwd);
   const { profile } = loadProjectProfile(info.root);
 
   const explicitTarget = positional[0];
   let files: string[] = [];
 
   if (explicitTarget !== undefined) {
-    const resolvedTarget = path.resolve(process.cwd(), explicitTarget);
+    const resolvedTarget = path.resolve(runtime.cwd, explicitTarget);
     if (!fs.existsSync(resolvedTarget)) {
-      process.stderr.write(`Target path does not exist: ${explicitTarget}\n`);
+      runtime.stderr.write(`Target path does not exist: ${explicitTarget}\n`);
       return 2;
     }
     files = collectFeatureFiles(resolvedTarget);
@@ -971,12 +995,12 @@ function handleLint(
         nearDuplicateGroups: corpusResult.nearDuplicateGroups,
       };
     }
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
     for (const v of violations) {
-      process.stdout.write(`${v.file}:${String(v.line)} [${v.severity}] (${v.rule}) ${v.message}\n`);
+      runtime.stdout.write(`${v.file}:${String(v.line)} [${v.severity}] (${v.rule}) ${v.message}\n`);
     }
-    process.stdout.write(
+    runtime.stdout.write(
       `Checked ${String(files.length)} file(s): ${String(errorCount)} error(s), ${String(warningCount)} warning(s).\n`,
     );
   }
@@ -988,17 +1012,18 @@ function handleSteps(
   positional: readonly string[],
   unused: boolean,
   format: 'text' | 'json',
+  runtime: CliRuntime,
 ): number {
-  const info = inspectWorkspace();
+  const info = inspectWorkspace(runtime.cwd);
   const { profile } = loadProjectProfile(info.root);
 
   const explicitTarget = positional[0];
   let files: string[] = [];
 
   if (explicitTarget !== undefined) {
-    const resolvedTarget = path.resolve(process.cwd(), explicitTarget);
+    const resolvedTarget = path.resolve(runtime.cwd, explicitTarget);
     if (!fs.existsSync(resolvedTarget)) {
-      process.stderr.write(`Target path does not exist: ${explicitTarget}\n`);
+      runtime.stderr.write(`Target path does not exist: ${explicitTarget}\n`);
       return 2;
     }
     files = collectFeatureFiles(resolvedTarget);
@@ -1025,15 +1050,15 @@ function handleSteps(
       payload['unusedSource'] = unusedResult.source;
       payload['unused'] = unusedResult.unused;
     }
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
     for (const s of steps) {
-      process.stdout.write(`[${String(s.count)}x] ${s.text}\n`);
+      runtime.stdout.write(`[${String(s.count)}x] ${s.text}\n`);
     }
     if (unusedResult !== undefined) {
-      process.stdout.write(`Unused steps (${unusedResult.source}): ${String(unusedResult.unused.length)}\n`);
+      runtime.stdout.write(`Unused steps (${unusedResult.source}): ${String(unusedResult.unused.length)}\n`);
       for (const u of unusedResult.unused) {
-        process.stdout.write(`  - ${u.pattern}\n`);
+        runtime.stdout.write(`  - ${u.pattern}\n`);
       }
     }
   }
@@ -1041,8 +1066,8 @@ function handleSteps(
   return 0;
 }
 
-function handleStatus(format: 'text' | 'json'): number {
-  const info = inspectWorkspace();
+function handleStatus(format: 'text' | 'json', runtime: CliRuntime): number {
+  const info = inspectWorkspace(runtime.cwd);
   const { exists: hasProfile, profilePath, profile } = loadProjectProfile(info.root);
   const specsDir = path.join(info.root, 'specs-workspace', 'specs');
   const changesDir = path.join(info.root, 'specs-workspace', 'changes');
@@ -1078,34 +1103,34 @@ function handleStatus(format: 'text' | 'json'): number {
   };
 
   if (format === 'json') {
-    process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
   } else {
-    process.stdout.write(`unchained v${status.version}\n`);
-    process.stdout.write(`root: ${status.root}\n`);
-    process.stdout.write(`worktree: ${String(status.isGitWorktree)}\n`);
-    process.stdout.write(`profile: ${status.hasProfile ? status.profilePath : 'none'}\n`);
+    runtime.stdout.write(`unchained v${status.version}\n`);
+    runtime.stdout.write(`root: ${status.root}\n`);
+    runtime.stdout.write(`worktree: ${String(status.isGitWorktree)}\n`);
+    runtime.stdout.write(`profile: ${status.hasProfile ? status.profilePath : 'none'}\n`);
     if (status.userLanguage !== null) {
-      process.stdout.write(`userLanguage: ${status.userLanguage}\n`);
+      runtime.stdout.write(`userLanguage: ${status.userLanguage}\n`);
     }
-    process.stdout.write(
+    runtime.stdout.write(
       `laya: ${status.laya.enabled ? `enabled (${status.laya.model} @ ${status.laya.endpoint})` : 'disabled'}\n`,
     );
-    process.stdout.write(`features: ${String(status.featureFileCount)}\n`);
-    process.stdout.write(`activeChanges: ${String(status.activeChangesCount)}\n`);
+    runtime.stdout.write(`features: ${String(status.featureFileCount)}\n`);
+    runtime.stdout.write(`activeChanges: ${String(status.activeChangesCount)}\n`);
   }
 
   return 0;
 }
 
-function handleArchive(parsed: ParsedFlags): number {
-  const info = inspectWorkspace();
+function handleArchive(parsed: ParsedFlags, runtime: CliRuntime): number {
+  const info = inspectWorkspace(runtime.cwd);
   const changeId = parsed.positional[0];
   if (changeId === undefined || changeId.trim().length === 0) {
     const msg = 'Missing required argument: <change-id>. Usage: unchained archive <change-id> [--dry-run] [--base-ref <ref>] [--format json]';
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
     } else {
-      process.stderr.write(`${msg}\n`);
+      runtime.stderr.write(`${msg}\n`);
     }
     return 2;
   }
@@ -1127,42 +1152,42 @@ function handleArchive(parsed: ParsedFlags): number {
   const result = archiveChange(archiveOptions);
 
   if (parsed.format === 'json') {
-    process.stdout.write(
+    runtime.stdout.write(
       `${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`,
     );
   } else if (result.ok) {
     if (result.dryRun) {
-      process.stdout.write(
+      runtime.stdout.write(
         `Dry-run succeeded for "${result.changeId}" (${String(result.targets.length)} target(s) validated).\n`,
       );
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         `Archived "${result.changeId}" (${String(result.targets.length)} target(s) merged) -> ${result.archivedDir ?? ''}\n`,
       );
     }
   } else {
     if (result.errorMessage) {
-      process.stderr.write(`${result.errorMessage}\n`);
+      runtime.stderr.write(`${result.errorMessage}\n`);
     }
     for (const conflict of result.conflicts) {
-      process.stderr.write(`  [${conflict.code}] ${conflict.file}: ${conflict.message}\n`);
+      runtime.stderr.write(`  [${conflict.code}] ${conflict.file}: ${conflict.message}\n`);
     }
     for (const v of result.lintViolations.filter((item) => item.severity === 'error')) {
-      process.stderr.write(`  [${v.rule}] ${v.file}:${String(v.line)}: ${v.message}\n`);
+      runtime.stderr.write(`  [${v.rule}] ${v.file}:${String(v.line)}: ${v.message}\n`);
     }
   }
 
   return result.exitCode;
 }
 
-function handleDrift(parsed: ParsedFlags): number {
-  const info = inspectWorkspace();
+function handleDrift(parsed: ParsedFlags, runtime: CliRuntime): number {
+  const info = inspectWorkspace(runtime.cwd);
   if (!info.isGitRepo) {
     const msg = `Workspace is not a git repository: ${info.root}`;
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
     } else {
-      process.stderr.write(`${msg}\n`);
+      runtime.stderr.write(`${msg}\n`);
     }
     return 2;
   }
@@ -1192,17 +1217,17 @@ function handleDrift(parsed: ParsedFlags): number {
   try {
     const result = detectDrift(driftOptions);
     if (parsed.format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`,
       );
     } else {
       for (const finding of result.findings) {
-        process.stdout.write(
+        runtime.stdout.write(
           `[${finding.severity}] (${finding.code}) ${finding.message} [${finding.files.join(', ')}]\n`,
         );
       }
       if (result.findings.length === 0) {
-        process.stdout.write(
+        runtime.stdout.write(
           `No specification drift detected between ${result.baseRef} and ${result.headRef}.\n`,
         );
       }
@@ -1211,11 +1236,11 @@ function handleDrift(parsed: ParsedFlags): number {
   } catch (err) {
     if (err instanceof DriftCheckError) {
       if (parsed.format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify({ ok: false, exitCode: 2, errorMessage: err.message }, null, 2)}\n`,
         );
       } else {
-        process.stderr.write(`Drift check error: ${err.message}\n`);
+        runtime.stderr.write(`Drift check error: ${err.message}\n`);
       }
       return 2;
     }
@@ -1223,15 +1248,15 @@ function handleDrift(parsed: ParsedFlags): number {
   }
 }
 
-async function handleCheckInvariants(parsed: ParsedFlags): Promise<number> {
-  const info = inspectWorkspace();
+async function handleCheckInvariants(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
+  const info = inspectWorkspace(runtime.cwd);
   const result = await checkInvariants({
     workspaceRoot: info.root,
     ratchet: parsed.ratchet,
   });
 
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
   } else {
     for (const item of result.results) {
       const metricPart =
@@ -1239,20 +1264,20 @@ async function handleCheckInvariants(parsed: ParsedFlags): Promise<number> {
           ? ` (observed=${String(item.observedCount)}, baseline=${String(item.baselineCount ?? 'none')})`
           : '';
       const reasonPart = item.reason !== undefined ? ` - ${item.reason}` : '';
-      process.stdout.write(
+      runtime.stdout.write(
         `[${item.status.toUpperCase()}] ${item.id} (${item.mode}, ${String(item.durationMs)}ms)${metricPart}${reasonPart}\n`,
       );
     }
     if (result.baselineUpdated) {
-      process.stdout.write(`Updated baseline: ${result.baselinePath}\n`);
+      runtime.stdout.write(`Updated baseline: ${result.baselinePath}\n`);
     }
   }
 
   return result.exitCode;
 }
 
-function handleSync(parsed: ParsedFlags): number {
-  const info = inspectWorkspace();
+function handleSync(parsed: ParsedFlags, runtime: CliRuntime): number {
+  const info = inspectWorkspace(runtime.cwd);
   const syncOptions: {
     workspaceRoot: string;
     updateLock: boolean;
@@ -1270,21 +1295,21 @@ function handleSync(parsed: ParsedFlags): number {
   try {
     const result = syncWorkspace(syncOptions);
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
     } else {
       const modeLabel = result.dryRun ? 'Dry-run sync' : 'Synced';
-      process.stdout.write(
+      runtime.stdout.write(
         `${modeLabel}: ${String(result.skills.skills.length)} skill(s), ${String(result.hooks.files.length)} hook adapter file(s) (platform: ${result.hooks.platform}).\n`,
       );
       if (result.skills.lockUpdated) {
-        process.stdout.write(`Updated lockfile: ${result.skills.lockPath}\n`);
+        runtime.stdout.write(`Updated lockfile: ${result.skills.lockPath}\n`);
       }
     }
     return 0;
   } catch (err) {
     if (err instanceof SkillCompileError || err instanceof HookAdapterError) {
       if (parsed.format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify(
             {
               ok: false,
@@ -1297,7 +1322,7 @@ function handleSync(parsed: ParsedFlags): number {
           )}\n`,
         );
       } else {
-        process.stderr.write(`Sync failed [${err.code}]: ${err.message}\n`);
+        runtime.stderr.write(`Sync failed [${err.code}]: ${err.message}\n`);
       }
       return 1;
     }
@@ -1306,6 +1331,7 @@ function handleSync(parsed: ParsedFlags): number {
 }
 
 function emitGovernanceError(
+  runtime: CliRuntime,
   format: 'text' | 'json',
   prefix: string,
   code: string,
@@ -1323,21 +1349,22 @@ function emitGovernanceError(
     if (details !== undefined && details.length > 0) {
       payload.details = details;
     }
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
-    process.stderr.write(`${prefix} (${code}): ${message}\n`);
+    runtime.stderr.write(`${prefix} (${code}): ${message}\n`);
     if (details !== undefined) {
       for (const detail of details) {
-        process.stderr.write(`  - ${detail}\n`);
+        runtime.stderr.write(`  - ${detail}\n`);
       }
     }
   }
   return exitCode;
 }
 
-async function handleLock(parsed: ParsedFlags): Promise<number> {
+async function handleLock(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   if (parsed.reconcile && parsed.markVerified) {
     return emitGovernanceError(
+      runtime,
       parsed.format,
       'Lock error',
       'INVALID_USAGE',
@@ -1346,11 +1373,12 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
     );
   }
 
-  const info = inspectWorkspace();
+  const info = inspectWorkspace(runtime.cwd);
 
   if (parsed.reconcile) {
     if (parsed.changeId === undefined || parsed.changeId.trim().length === 0) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Lock error',
         'MISSING_FLAG',
@@ -1360,6 +1388,7 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
     }
     if (parsed.reason === undefined) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Lock error',
         'MISSING_FLAG',
@@ -1370,6 +1399,7 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
     const reasonParsed = ReconcileReasonSchema.safeParse(parsed.reason);
     if (!reasonParsed.success) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Lock error',
         'INVALID_REASON',
@@ -1379,6 +1409,7 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
     }
     if (parsed.audit === undefined || parsed.audit.trim().length === 0) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Lock error',
         'MISSING_FLAG',
@@ -1395,22 +1426,22 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
         auditPath: parsed.audit.trim(),
       });
       if (parsed.format === 'json') {
-        process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+        runtime.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
       } else {
-        process.stdout.write(
+        runtime.stdout.write(
           `Reconciled ${String(result.reconciledFiles.length)} file(s) for "${result.changeId}" (reason=${result.reason}, reconcile_count=${String(result.reconcileCount)}, post_reconcile_verified=false).\n`,
         );
       }
       return 0;
     } catch (err) {
       if (err instanceof LockGovernanceError) {
-        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, err.exitCode, err.details);
+        return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, err.exitCode, err.details);
       }
       if (err instanceof VerifyAuditError) {
-        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 2);
+        return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, 2);
       }
       if (err instanceof ApplyLockError) {
-        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 1);
+        return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, 1);
       }
       throw err;
     }
@@ -1419,6 +1450,7 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
   if (parsed.markVerified) {
     if (parsed.changeId === undefined || parsed.changeId.trim().length === 0) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Lock error',
         'MISSING_FLAG',
@@ -1428,6 +1460,7 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
     }
     if (parsed.audit === undefined || parsed.audit.trim().length === 0) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Lock error',
         'MISSING_FLAG',
@@ -1442,22 +1475,22 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
         auditPath: parsed.audit.trim(),
       });
       if (parsed.format === 'json') {
-        process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+        runtime.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
       } else {
-        process.stdout.write(
+        runtime.stdout.write(
           `Marked lock post-reconcile verified for "${result.changeId}" (${String(result.checkedGates.length)} gate(s) passing).\n`,
         );
       }
       return 0;
     } catch (err) {
       if (err instanceof LockGovernanceError) {
-        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, err.exitCode, err.details);
+        return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, err.exitCode, err.details);
       }
       if (err instanceof VerifyAuditError) {
-        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 2);
+        return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, 2);
       }
       if (err instanceof ApplyLockError) {
-        return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 1);
+        return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, 1);
       }
       throw err;
     }
@@ -1484,7 +1517,7 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
   try {
     const result = createApplyLock(lockOptions);
     if (parsed.format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify(
           {
             ok: true,
@@ -1498,25 +1531,25 @@ async function handleLock(parsed: ParsedFlags): Promise<number> {
         )}\n`,
       );
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         `Locked ${String(result.fileCount)} protected file(s) -> ${result.lockPath}\n`,
       );
     }
     return 0;
   } catch (err) {
     if (err instanceof ApplyLockError) {
-      return emitGovernanceError(parsed.format, 'Lock error', err.code, err.message, 1);
+      return emitGovernanceError(runtime, parsed.format, 'Lock error', err.code, err.message, 1);
     }
     throw err;
   }
 }
 
-function handleUnlock(parsed: ParsedFlags): number {
-  const info = inspectWorkspace();
+function handleUnlock(parsed: ParsedFlags, runtime: CliRuntime): number {
+  const info = inspectWorkspace(runtime.cwd);
   try {
     const result = removeApplyLock(info.root);
     if (parsed.format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify(
           {
             ok: true,
@@ -1529,22 +1562,23 @@ function handleUnlock(parsed: ParsedFlags): number {
         )}\n`,
       );
     } else if (result.removed) {
-      process.stdout.write(`Removed apply lock: ${result.lockPath}\n`);
+      runtime.stdout.write(`Removed apply lock: ${result.lockPath}\n`);
     } else {
-      process.stdout.write(`No active apply lock at ${result.lockPath}\n`);
+      runtime.stdout.write(`No active apply lock at ${result.lockPath}\n`);
     }
     return 0;
   } catch (err) {
     if (err instanceof ApplyLockError) {
-      return emitGovernanceError(parsed.format, 'Unlock error', err.code, err.message, 1);
+      return emitGovernanceError(runtime, parsed.format, 'Unlock error', err.code, err.message, 1);
     }
     throw err;
   }
 }
 
-async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
+async function handleTamperRevert(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   if (parsed.changeId === undefined || parsed.changeId.trim().length === 0) {
     return emitGovernanceError(
+      runtime,
       parsed.format,
       'Tamper revert error',
       'MISSING_FLAG',
@@ -1554,6 +1588,7 @@ async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
   }
   if (parsed.digestOut === undefined || parsed.digestOut.trim().length === 0) {
     return emitGovernanceError(
+      runtime,
       parsed.format,
       'Tamper revert error',
       'MISSING_FLAG',
@@ -1562,7 +1597,7 @@ async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
     );
   }
 
-  const info = inspectWorkspace();
+  const info = inspectWorkspace(runtime.cwd);
   try {
     const result = await tamperRevert({
       workspaceRoot: info.root,
@@ -1570,9 +1605,9 @@ async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
       digestOutPath: parsed.digestOut.trim(),
     });
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         `Reverted ${String(result.revertedFiles.length)} file(s) for "${result.changeId}" (revert_count=${String(result.revertCount)}) -> digest: ${result.digestPath}\n`,
       );
     }
@@ -1580,6 +1615,7 @@ async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
   } catch (err) {
     if (err instanceof LockGovernanceError) {
       return emitGovernanceError(
+        runtime,
         parsed.format,
         'Tamper revert error',
         err.code,
@@ -1589,14 +1625,14 @@ async function handleTamperRevert(parsed: ParsedFlags): Promise<number> {
       );
     }
     if (err instanceof ApplyLockError) {
-      return emitGovernanceError(parsed.format, 'Tamper revert error', err.code, err.message, 1);
+      return emitGovernanceError(runtime, parsed.format, 'Tamper revert error', err.code, err.message, 1);
     }
     throw err;
   }
 }
 
-function handleImpact(parsed: ParsedFlags): number {
-  const info = inspectWorkspace();
+function handleImpact(parsed: ParsedFlags, runtime: CliRuntime): number {
+  const info = inspectWorkspace(runtime.cwd);
   const impactOptions: {
     workspaceRoot: string;
     files?: readonly string[];
@@ -1617,36 +1653,36 @@ function handleImpact(parsed: ParsedFlags): number {
 
   const result = buildImpactMap(impactOptions);
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    process.stdout.write(`Sources (${String(result.sources.length)}):\n`);
+    runtime.stdout.write(`Sources (${String(result.sources.length)}):\n`);
     for (const s of result.sources) {
-      process.stdout.write(`  - ${s}\n`);
+      runtime.stdout.write(`  - ${s}\n`);
     }
-    process.stdout.write(`Impacted Tests (${String(result.impactedTests.length)}):\n`);
+    runtime.stdout.write(`Impacted Tests (${String(result.impactedTests.length)}):\n`);
     for (const t of result.impactedTests) {
-      process.stdout.write(`  - ${t}\n`);
+      runtime.stdout.write(`  - ${t}\n`);
     }
-    process.stdout.write(`Impacted Specs (${String(result.impactedSpecs.length)}):\n`);
+    runtime.stdout.write(`Impacted Specs (${String(result.impactedSpecs.length)}):\n`);
     for (const sp of result.impactedSpecs) {
-      process.stdout.write(`  - ${sp}\n`);
+      runtime.stdout.write(`  - ${sp}\n`);
     }
     if (result.scenarioTags.length > 0) {
-      process.stdout.write(`Scenario Tags: ${result.scenarioTags.join(', ')}\n`);
+      runtime.stdout.write(`Scenario Tags: ${result.scenarioTags.join(', ')}\n`);
     }
     for (const notice of result.notices) {
       const filesSuffix =
         notice.files !== undefined && notice.files.length > 0
           ? ` [${notice.files.join(', ')}]`
           : '';
-      process.stdout.write(`[INFO] (${notice.code}) ${notice.message}${filesSuffix}\n`);
+      runtime.stdout.write(`[INFO] (${notice.code}) ${notice.message}${filesSuffix}\n`);
     }
   }
   return 0;
 }
 
-async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
-  const info = inspectWorkspace();
+async function handleTamperCheck(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
+  const info = inspectWorkspace(runtime.cwd);
   const options: {
     workspaceRoot: string;
     baseRef?: string;
@@ -1663,27 +1699,27 @@ async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
 
   const result = await runTamperCheck(options);
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify({ root: info.root, ...result }, null, 2)}\n`);
   } else {
     for (const notice of result.notices) {
       const filesSuffix =
         notice.files !== undefined && notice.files.length > 0
           ? ` [${notice.files.join(', ')}]`
           : '';
-      process.stdout.write(`[INFO] (${notice.code}) ${notice.message}${filesSuffix}\n`);
+      runtime.stdout.write(`[INFO] (${notice.code}) ${notice.message}${filesSuffix}\n`);
     }
     for (const v of result.violations) {
       const loc = v.line !== undefined ? `${v.file}:${String(v.line)}` : v.file;
-      process.stdout.write(
+      runtime.stdout.write(
         `[${v.severity.toUpperCase()}] [${v.classification}] (${v.code}) ${loc} fp=${v.fingerprint} - ${v.message}\n`,
       );
     }
     if (result.ok) {
-      process.stdout.write(
+      runtime.stdout.write(
         `Tamper check passed (${result.source}, ${String(result.checkedTestFiles)} test file(s) checked).\n`,
       );
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         `Tamper check failed with ${String(result.violations.length)} violation(s).\n`,
       );
     }
@@ -1691,19 +1727,19 @@ async function handleTamperCheck(parsed: ParsedFlags): Promise<number> {
   return result.exitCode;
 }
 
-async function handleNext(parsed: ParsedFlags): Promise<number> {
+async function handleNext(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   if (parsed.positional.length > 0) {
     const msg = `Unexpected positional arguments for "next": ${parsed.positional.join(', ')}`;
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify({ ok: false, exitCode: 2, errorMessage: msg }, null, 2)}\n`);
     } else {
-      process.stderr.write(`${msg}\n`);
+      runtime.stderr.write(`${msg}\n`);
     }
     return 2;
   }
 
   const options: { workspaceRoot: string; changeId?: string; baseRef?: string } = {
-    workspaceRoot: process.cwd(),
+    workspaceRoot: runtime.cwd,
   };
   if (parsed.changeId !== undefined) {
     options.changeId = parsed.changeId;
@@ -1729,14 +1765,15 @@ async function handleNext(parsed: ParsedFlags): Promise<number> {
   }
 
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    process.stdout.write(formatHandoffText(result));
+    runtime.stdout.write(formatHandoffText(result));
   }
   return result.phase === 'blocked' ? 1 : 0;
 }
 
 function emitResolveSkillsError(
+  runtime: CliRuntime,
   format: 'text' | 'json',
   exitCode: 1 | 2,
   code: string,
@@ -1753,16 +1790,17 @@ function emitResolveSkillsError(
     if (details !== undefined) {
       payload.details = details;
     }
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
-    process.stderr.write(`[${code}] ${message}\n`);
+    runtime.stderr.write(`[${code}] ${message}\n`);
   }
   return exitCode;
 }
 
-function handleResolveSkills(parsed: ParsedFlags): number {
+function handleResolveSkills(parsed: ParsedFlags, runtime: CliRuntime): number {
   if (parsed.positional.length > 0) {
     return emitResolveSkillsError(
+      runtime,
       parsed.format,
       2,
       'INVALID_ARGS',
@@ -1771,6 +1809,7 @@ function handleResolveSkills(parsed: ParsedFlags): number {
   }
   if (parsed.phase === undefined) {
     return emitResolveSkillsError(
+      runtime,
       parsed.format,
       2,
       'MISSING_PHASE',
@@ -1783,6 +1822,7 @@ function handleResolveSkills(parsed: ParsedFlags): number {
     const num = Number(parsed.limit);
     if (!Number.isInteger(num) || num <= 0) {
       return emitResolveSkillsError(
+        runtime,
         parsed.format,
         2,
         'INVALID_LIMIT',
@@ -1792,7 +1832,7 @@ function handleResolveSkills(parsed: ParsedFlags): number {
     parsedLimit = num;
   }
 
-  const info = inspectWorkspace();
+  const info = inspectWorkspace(runtime.cwd);
   const options: {
     workspaceRoot: string;
     phase: string;
@@ -1816,38 +1856,38 @@ function handleResolveSkills(parsed: ParsedFlags): number {
   try {
     const result = resolveContextualSkills(options);
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
-      process.stdout.write(`Phase: ${result.phase} (limit ${String(result.limit)})\n`);
+      runtime.stdout.write(`Phase: ${result.phase} (limit ${String(result.limit)})\n`);
       if (result.skills.length === 0) {
-        process.stdout.write(`No contextual skills matched phase "${result.phase}".\n`);
+        runtime.stdout.write(`No contextual skills matched phase "${result.phase}".\n`);
       } else {
         for (const skill of result.skills) {
-          process.stdout.write(
+          runtime.stdout.write(
             `  - ${skill.name} [score ${String(skill.score)}] -> ${skill.compiled_path} (reasons: ${skill.reasons.join(', ')})\n`,
           );
         }
       }
       if (result.truncated) {
-        process.stdout.write(`Truncated: omitted ${result.omitted.join(', ')}\n`);
+        runtime.stdout.write(`Truncated: omitted ${result.omitted.join(', ')}\n`);
       }
     }
     return 0;
   } catch (err) {
     if (err instanceof SkillResolveError) {
-      return emitResolveSkillsError(parsed.format, err.exitCode, err.code, err.message, err.details);
+      return emitResolveSkillsError(runtime, parsed.format, err.exitCode, err.code, err.message, err.details);
     }
     throw err;
   }
 }
 
-async function handleLaya(parsed: ParsedFlags): Promise<number> {
+async function handleLaya(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   const subcommand = parsed.positional[0];
   const emitError = (code: string, message: string): number => {
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify({ ok: false, code, error: message }, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify({ ok: false, code, error: message }, null, 2)}\n`);
     } else {
-      process.stderr.write(`Error (${code}): ${message}\n`);
+      runtime.stderr.write(`Error (${code}): ${message}\n`);
     }
     return 2;
   };
@@ -1877,7 +1917,7 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
     parsedPort = num;
   }
 
-  const cwd = process.cwd();
+  const cwd = runtime.cwd;
 
   if (subcommand === 'status') {
     const statusOpts: { cwd: string; port?: number; venvPath?: string } = { cwd };
@@ -1885,9 +1925,9 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
     if (parsed.venv !== undefined) statusOpts.venvPath = parsed.venv;
     const status = await getLayaSidecarStatus(statusOpts);
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         [
           `Laya Sidecar Status:`,
           `  enabled: ${String(status.enabled)}`,
@@ -1910,15 +1950,15 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
     if (parsed.model !== undefined) doctorOpts.model = parsed.model;
     const report = await runLayaDoctor(doctorOpts);
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         `Laya Doctor (${String(report.summary.pass)} pass, ${String(report.summary.warn)} warn, ${String(report.summary.fail)} fail):\n`,
       );
       for (const check of report.checks) {
-        process.stdout.write(`  [${check.status.toUpperCase()}] ${check.id}: ${check.message}\n`);
+        runtime.stdout.write(`  [${check.status.toUpperCase()}] ${check.id}: ${check.message}\n`);
         if (check.remediation) {
-          process.stdout.write(`         -> ${check.remediation}\n`);
+          runtime.stdout.write(`         -> ${check.remediation}\n`);
         }
       }
     }
@@ -1942,15 +1982,15 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
 
     const res = runLayaSidecarAction(subcommand, actionOpts);
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+      runtime.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     } else {
       for (const w of res.warnings) {
-        process.stderr.write(`[WARN] ${w}\n`);
+        runtime.stderr.write(`[WARN] ${w}\n`);
       }
-      if (res.stdout) process.stdout.write(res.stdout.endsWith('\n') ? res.stdout : `${res.stdout}\n`);
-      if (res.stderr) process.stderr.write(res.stderr.endsWith('\n') ? res.stderr : `${res.stderr}\n`);
+      if (res.stdout) runtime.stdout.write(res.stdout.endsWith('\n') ? res.stdout : `${res.stdout}\n`);
+      if (res.stderr) runtime.stderr.write(res.stderr.endsWith('\n') ? res.stderr : `${res.stderr}\n`);
       if (!res.ok && res.error && !res.stderr.includes(res.error)) {
-        process.stderr.write(`Error (${res.code ?? 'SIDECAR_ERROR'}): ${res.error}\n`);
+        runtime.stderr.write(`Error (${res.code ?? 'SIDECAR_ERROR'}): ${res.error}\n`);
       }
     }
     return res.exitCode;
@@ -1968,17 +2008,17 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
     if (action === 'list') {
       const res = listLayaHeads();
       if (parsed.format === 'json') {
-        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+        runtime.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
       } else {
-        process.stdout.write(`Laya Calibrated Heads (${res.manifestPath}):\n`);
+        runtime.stdout.write(`Laya Calibrated Heads (${res.manifestPath}):\n`);
         if (res.warning) {
-          process.stderr.write(`[WARN] ${res.warning}\n`);
+          runtime.stderr.write(`[WARN] ${res.warning}\n`);
         }
         if (res.heads.length === 0) {
-          process.stdout.write('  (no local fitted heads registered; using packaged defaults)\n');
+          runtime.stdout.write('  (no local fitted heads registered; using packaged defaults)\n');
         } else {
           for (const h of res.heads) {
-            process.stdout.write(
+            runtime.stdout.write(
               `  - ${h.name} [${h.task}] active=${String(h.active)} exists=${String(h.existsOnDisk)} verified=${String(h.verified)}\n`,
             );
           }
@@ -1991,11 +2031,11 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
       const targetName = parsed.positional[2] ?? parsed.name;
       const res = verifyLayaHeads(targetName !== undefined ? { name: targetName } : {});
       if (parsed.format === 'json') {
-        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+        runtime.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
       } else if (res.ok) {
-        process.stdout.write(`Verified ${String(res.verifiedCount)} Laya head(s) OK.\n`);
+        runtime.stdout.write(`Verified ${String(res.verifiedCount)} Laya head(s) OK.\n`);
       } else {
-        process.stderr.write(`Error (${res.code}): ${res.error}\n`);
+        runtime.stderr.write(`Error (${res.code}): ${res.error}\n`);
       }
       return res.exitCode;
     }
@@ -2020,13 +2060,13 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
         ...(maxAbstentionNum !== undefined ? { maxAbstention: maxAbstentionNum } : {}),
       });
       if (parsed.format === 'json') {
-        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+        runtime.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
       } else if (res.ok) {
-        process.stdout.write(
+        runtime.stdout.write(
           `Promoted head "${res.promoted.name}" (${res.promoted.task}) -> ${res.manifestPath} (active: ${String(res.activeCount)}).\n`,
         );
       } else {
-        process.stderr.write(`Error (${res.code}): ${res.error}\n`);
+        runtime.stderr.write(`Error (${res.code}): ${res.error}\n`);
       }
       return res.exitCode;
     }
@@ -2050,13 +2090,13 @@ async function handleLaya(parsed: ParsedFlags): Promise<number> {
         ...(parsed.url !== undefined ? { url: parsed.url } : {}),
       });
       if (parsed.format === 'json') {
-        process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+        runtime.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
       } else if (res.ok) {
-        process.stdout.write(
+        runtime.stdout.write(
           `Installed head "${res.installed.name}" (${res.installed.task}, active=${String(res.installed.active)}) -> ${res.manifestPath}.\n`,
         );
       } else {
-        process.stderr.write(`Error (${res.code}): ${res.error}\n`);
+        runtime.stderr.write(`Error (${res.code}): ${res.error}\n`);
       }
       return res.exitCode;
     }
@@ -2121,21 +2161,21 @@ function formatVerifyGuidelinesText(report: VerifyGuidelinesReport): string {
   return `${lines.join('\n')}\n`;
 }
 
-async function handleVerifyGuidelines(parsed: ParsedFlags): Promise<number> {
+async function handleVerifyGuidelines(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   if (parsed.positional.length > 0) {
     const msg = `Unexpected positional argument(s): ${parsed.positional.join(', ')}. Usage: unchained verify-guidelines [--base <ref>] [--format text|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]`;
     if (parsed.format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify({ ok: false, exitCode: 2, code: 'INVALID_USAGE', errorMessage: msg }, null, 2)}\n`,
       );
     } else {
-      process.stderr.write(`${msg}\n`);
+      runtime.stderr.write(`${msg}\n`);
     }
     return 2;
   }
 
   const opts: VerifyGuidelinesOptions = {
-    cwd: process.cwd(),
+    cwd: runtime.cwd,
     noRecord: parsed.noRecord,
     resetHistory: parsed.resetHistory,
   };
@@ -2145,28 +2185,28 @@ async function handleVerifyGuidelines(parsed: ParsedFlags): Promise<number> {
 
   const report = await verifySoftGuidelines(opts);
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    process.stdout.write(formatVerifyGuidelinesText(report));
+    runtime.stdout.write(formatVerifyGuidelinesText(report));
   }
   return 0;
 }
 
-async function handleTriage(parsed: ParsedFlags): Promise<number> {
+async function handleTriage(parsed: ParsedFlags, runtime: CliRuntime): Promise<number> {
   if (parsed.positional.length > 0) {
     const msg = `Unexpected positional argument(s): ${parsed.positional.join(', ')}. Usage: unchained triage [--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text|json]`;
     if (parsed.format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify({ ok: false, exitCode: 2, code: 'INVALID_USAGE', errorMessage: msg }, null, 2)}\n`,
       );
     } else {
-      process.stderr.write(`${msg}\n`);
+      runtime.stderr.write(`${msg}\n`);
     }
     return 2;
   }
 
   const opts: EvaluateRiskTriageOptions = {
-    cwd: process.cwd(),
+    cwd: runtime.cwd,
   };
   if (parsed.description !== undefined) opts.description = parsed.description;
   if (parsed.files.length > 0) opts.files = parsed.files;
@@ -2175,14 +2215,14 @@ async function handleTriage(parsed: ParsedFlags): Promise<number> {
 
   const result = await evaluateRiskTriage(opts);
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    process.stdout.write(formatRiskTriageText(result));
+    runtime.stdout.write(formatRiskTriageText(result));
   }
   return 0;
 }
 
-function handleRoadmapIndex(args: readonly string[]): number {
+function handleRoadmapIndex(args: readonly string[], runtime: CliRuntime): number {
   let check = false;
   let reindex = false;
   let json = false;
@@ -2222,18 +2262,18 @@ function handleRoadmapIndex(args: readonly string[]): number {
   const mode = reindex ? 'reindex' : 'check';
   const fail = (message: string): number => {
     if (json) {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify({ ok: false, mode, changed: false, findings: [], errorMessage: message }, null, 2)}\n`,
       );
     } else {
-      process.stderr.write(`${message}\n`);
+      runtime.stderr.write(`${message}\n`);
     }
     return 2;
   };
   if (usageError !== undefined) return fail(usageError);
 
-  const absRoadmap = path.resolve(process.cwd(), roadmapPath);
-  const absSot = path.resolve(process.cwd(), sotPath);
+  const absRoadmap = path.resolve(runtime.cwd, roadmapPath);
+  const absSot = path.resolve(runtime.cwd, sotPath);
   let roadmapContent: string;
   let sotContent: string;
   try {
@@ -2265,9 +2305,9 @@ function handleRoadmapIndex(args: readonly string[]): number {
   }
 
   if (json) {
-    process.stdout.write(`${JSON.stringify({ ok, mode, changed, findings }, null, 2)}\n`);
+    runtime.stdout.write(`${JSON.stringify({ ok, mode, changed, findings }, null, 2)}\n`);
   } else if (ok) {
-    process.stdout.write(
+    runtime.stdout.write(
       reindex
         ? changed
           ? 'roadmap-index: roadmap reindexed.\n'
@@ -2278,7 +2318,7 @@ function handleRoadmapIndex(args: readonly string[]): number {
     for (const f of findings) {
       const detail =
         f.expected !== undefined ? ` (expected ${f.expected}, actual ${f.actual ?? '?'})` : '';
-      process.stderr.write(`[${f.code}] ${f.id}: ${f.message}${detail}\n`);
+      runtime.stderr.write(`[${f.code}] ${f.id}: ${f.message}${detail}\n`);
     }
   }
   return ok ? 0 : 1;
@@ -2319,7 +2359,7 @@ function resolveDefaultTasksPath(cwd: string): { path?: string; error?: string }
   return { path: firstMatch };
 }
 
-function handleCheckPlan(args: string[]): number {
+function handleCheckPlan(args: string[], runtime: CliRuntime): number {
   let maxParallel = 4;
   let json = false;
   const positional: string[] = [];
@@ -2358,7 +2398,7 @@ function handleCheckPlan(args: string[]): number {
   const tasksPathArg = positional[0];
   const fail = (message: string, tasksPathValue: string): number => {
     if (json) {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify(
           {
             ok: false,
@@ -2374,7 +2414,7 @@ function handleCheckPlan(args: string[]): number {
         )}\n`,
       );
     } else {
-      process.stderr.write(`${message}\n`);
+      runtime.stderr.write(`${message}\n`);
     }
     return 2;
   };
@@ -2385,14 +2425,14 @@ function handleCheckPlan(args: string[]): number {
 
   let resolvedDisplayPath = tasksPathArg ?? '';
   if (tasksPathArg === undefined) {
-    const def = resolveDefaultTasksPath(process.cwd());
+    const def = resolveDefaultTasksPath(runtime.cwd);
     if (def.error !== undefined || def.path === undefined) {
       return fail(def.error ?? 'Unable to resolve default tasks.md path.', '');
     }
     resolvedDisplayPath = def.path;
   }
 
-  const absTasksPath = path.resolve(process.cwd(), resolvedDisplayPath);
+  const absTasksPath = path.resolve(runtime.cwd, resolvedDisplayPath);
   let content: string;
   try {
     const stat = fs.statSync(absTasksPath);
@@ -2409,7 +2449,7 @@ function handleCheckPlan(args: string[]): number {
 
   const result = validateParallelPlan(content, { maxParallel });
   if (json) {
-    process.stdout.write(
+    runtime.stdout.write(
       `${JSON.stringify(
         {
           ok: result.ok,
@@ -2424,19 +2464,19 @@ function handleCheckPlan(args: string[]): number {
       )}\n`,
     );
   } else if (result.ok) {
-    process.stdout.write(
+    runtime.stdout.write(
       `check-plan: ok (${result.waveCount} wave(s), max ${result.maxLanesInWave} lane(s)/wave).\n`,
     );
   } else {
     for (const f of result.findings) {
-      process.stderr.write(`[${f.code}] ${f.message}\n`);
+      runtime.stderr.write(`[${f.code}] ${f.message}\n`);
     }
   }
 
   return result.ok ? 0 : 1;
 }
 
-function handleSwarm(args: string[]): number {
+function handleSwarm(args: string[], runtime: CliRuntime): number {
   const subcommand = args[0];
   let format: 'text' | 'json' = 'text';
   let role: string | undefined;
@@ -2461,11 +2501,11 @@ function handleSwarm(args: string[]): number {
 
   const emitError = (code: string, message: string, exitCode: 1 | 2): number => {
     if (format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify({ ok: false, exitCode, code, error: message }, null, 2)}\n`,
       );
     } else {
-      process.stderr.write(`[${code}] ${message}\n`);
+      runtime.stderr.write(`[${code}] ${message}\n`);
     }
     return exitCode;
   };
@@ -2606,7 +2646,7 @@ function handleSwarm(args: string[]): number {
     }
   }
 
-  const workspaceRoot = process.cwd();
+  const workspaceRoot = runtime.cwd;
   try {
     if (subcommand === 'brief') {
       if (role === undefined) {
@@ -2631,7 +2671,7 @@ function handleSwarm(args: string[]): number {
         ...(outPath !== undefined ? { outPath } : {}),
       });
       if (format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify(
             {
               ok: true,
@@ -2644,7 +2684,7 @@ function handleSwarm(args: string[]): number {
           )}\n`,
         );
       } else {
-        process.stdout.write(
+        runtime.stdout.write(
           `swarm brief: ${result.briefRelativePath} (${result.brief.estimated_tokens} tokens, tier=${result.brief.risk_tier})\n`,
         );
       }
@@ -2666,7 +2706,7 @@ function handleSwarm(args: string[]): number {
         seal,
       });
       if (format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify(
             {
               ok: true,
@@ -2682,7 +2722,7 @@ function handleSwarm(args: string[]): number {
           )}\n`,
         );
       } else {
-        process.stdout.write(`${result.boardEvent}\n`);
+        runtime.stdout.write(`${result.boardEvent}\n`);
       }
       return 0;
     }
@@ -2719,7 +2759,7 @@ function handleSwarm(args: string[]): number {
       });
       if (result.ok) {
         if (format === 'json') {
-          process.stdout.write(
+          runtime.stdout.write(
             `${JSON.stringify(
               {
                 ok: true,
@@ -2734,14 +2774,14 @@ function handleSwarm(args: string[]): number {
             )}\n`,
           );
         } else {
-          process.stdout.write(
+          runtime.stdout.write(
             `swarm budget-check: OK (change=${changeId}, tokens=${result.state.tokens_used}/${result.state.tokens_budget_max}, turns=${result.state.turns_used}/${result.state.turns_budget_max}, gate_retries=${result.state.gate_retries}/${result.state.gate_retries_limit}, reconcile=${result.state.reconcile_count}/${result.state.reconcile_limit}, revert=${result.state.revert_count}/${result.state.revert_limit})\n`,
           );
         }
         return 0;
       }
       if (format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify(
             {
               ok: false,
@@ -2764,9 +2804,9 @@ function handleSwarm(args: string[]): number {
         );
       } else {
         if (result.auditSkippedReason !== null) {
-          process.stderr.write(`[AUDIT_SKIPPED] ${result.auditSkippedReason}\n`);
+          runtime.stderr.write(`[AUDIT_SKIPPED] ${result.auditSkippedReason}\n`);
         }
-        process.stdout.write(`${result.boardEvent}\n`);
+        runtime.stdout.write(`${result.boardEvent}\n`);
       }
       return 1;
     }
@@ -2816,7 +2856,7 @@ function handleSwarm(args: string[]): number {
         ...(turnsBudgetMax !== undefined ? { turnsBudgetMax } : {}),
       });
       if (format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify(
             {
               ok: true,
@@ -2829,7 +2869,7 @@ function handleSwarm(args: string[]): number {
           )}\n`,
         );
       } else {
-        process.stdout.write(
+        runtime.stdout.write(
           `swarm budget-reset: OK (change=${changeId}, tokens=0/${result.state.tokens_budget_max}, turns=0/${result.state.turns_budget_max}, preserved_fingerprints=${result.state.seen_fingerprints.length})\n`,
         );
       }
@@ -2864,7 +2904,7 @@ function handleSwarm(args: string[]): number {
       ...(outPath !== undefined ? { outPath } : {}),
     });
     if (format === 'json') {
-      process.stdout.write(
+      runtime.stdout.write(
         `${JSON.stringify(
           {
             ok: true,
@@ -2878,7 +2918,7 @@ function handleSwarm(args: string[]): number {
         )}\n`,
       );
     } else {
-      process.stdout.write(
+      runtime.stdout.write(
         `swarm digest: ${result.digestRelativePath} (tool=${result.digest.tool}, fp=${result.digest.fingerprint}, failures=${result.digest.failures.length}, excerpt=${result.digest.minimal_excerpt.length} lines)\n`,
       );
     }
@@ -2892,103 +2932,124 @@ function handleSwarm(args: string[]): number {
   }
 }
 
-export async function runCli(argv: string[]): Promise<number> {
+export async function runCli(
+  argv: string[],
+  runtimeInput?: Partial<CliRuntime>,
+): Promise<number> {
+  const runtime = resolveCliRuntime(runtimeInput);
   const command = argv[0];
   if (!command || command === '--help' || command === '-h') {
-    printHelp();
+    printHelp(runtime);
     return 0;
   }
   if (command === '--version' || command === '-v') {
-    process.stdout.write(`${UNCHAINED_VERSION}\n`);
+    runtime.stdout.write(`${UNCHAINED_VERSION}\n`);
     return 0;
   }
+  if (!isCliSubcommand(command)) {
+    runtime.stderr.write(`Unknown command: ${command}\n`);
+    return 2;
+  }
   if (command === 'doctor') {
-    return await handleDoctor(argv.slice(1));
+    return await handleDoctor(argv.slice(1), {
+      cwd: runtime.cwd,
+      stdout: runtime.stdout,
+      stderr: runtime.stderr,
+    });
   }
   if (command === 'roadmap-index') {
-    return handleRoadmapIndex(argv.slice(1));
+    return handleRoadmapIndex(argv.slice(1), runtime);
   }
   if (command === 'check-plan') {
-    return handleCheckPlan(argv.slice(1));
+    return handleCheckPlan(argv.slice(1), runtime);
   }
   if (command === 'swarm') {
-    return handleSwarm(argv.slice(1));
+    return handleSwarm(argv.slice(1), runtime);
   }
   if (command === 'laya' && argv[1] === 'calibrate') {
-    const res = runLayaCalibrate(argv.slice(2), { cwd: process.cwd() });
-    if (res.stdout) process.stdout.write(res.stdout);
-    if (res.stderr) process.stderr.write(res.stderr);
+    const res = runLayaCalibrate(argv.slice(2), { cwd: runtime.cwd });
+    if (res.stdout) runtime.stdout.write(res.stdout);
+    if (res.stderr) runtime.stderr.write(res.stderr);
     if (!res.ok && res.error && !res.stderr.includes(res.error)) {
-      process.stderr.write(`Error: ${res.error}\n`);
+      runtime.stderr.write(`Error: ${res.error}\n`);
     }
     return res.exitCode;
   }
 
   const parsed = parseFlags(argv.slice(1));
   if (parsed.error !== undefined) {
-    process.stderr.write(`${parsed.error}\n`);
+    runtime.stderr.write(`${parsed.error}\n`);
     return 2;
   }
 
   try {
     switch (command) {
-      case 'doctor':
-        return await handleDoctor(argv.slice(1));
       case 'init':
-        return await handleInit(parsed);
+        return await handleInit(parsed, runtime);
       case 'lint':
-        return handleLint(parsed.positional, parsed.corpus, parsed.format);
+        return handleLint(parsed.positional, parsed.corpus, parsed.format, runtime);
       case 'steps':
-        return handleSteps(parsed.positional, parsed.unused, parsed.format);
+        return handleSteps(parsed.positional, parsed.unused, parsed.format, runtime);
       case 'archive':
-        return handleArchive(parsed);
-      case 'roadmap-index':
-        return handleRoadmapIndex(argv.slice(1));
-      case 'check-plan':
-        return handleCheckPlan(argv.slice(1));
+        return handleArchive(parsed, runtime);
       case 'drift':
-        return handleDrift(parsed);
+        return handleDrift(parsed, runtime);
       case 'check-invariants':
-        return await handleCheckInvariants(parsed);
+        return await handleCheckInvariants(parsed, runtime);
       case 'sync':
-        return handleSync(parsed);
+        return handleSync(parsed, runtime);
       case 'lock':
-        return await handleLock(parsed);
+        return await handleLock(parsed, runtime);
       case 'unlock':
-        return handleUnlock(parsed);
+        return handleUnlock(parsed, runtime);
       case 'guard-hook': {
-        const opts: { cwd: string; mode?: string } = { cwd: process.cwd() };
-        if (parsed.mode !== undefined) {
-          opts.mode = parsed.mode;
+        if (runtime.stdin === process.stdin && runtime.stderr === process.stderr) {
+          const opts: { cwd: string; mode?: string } = { cwd: runtime.cwd };
+          if (parsed.mode !== undefined) {
+            opts.mode = parsed.mode;
+          }
+          return runGuardHookFromStdin(opts);
         }
-        return runGuardHookFromStdin(opts);
+        const rawStdin = await readStreamToString(runtime.stdin);
+        const evalOpts: { cwd: string; rawStdin: string; mode?: string } = {
+          cwd: runtime.cwd,
+          rawStdin,
+        };
+        if (parsed.mode !== undefined) {
+          evalOpts.mode = parsed.mode;
+        }
+        const decision = evaluateGuardHook(evalOpts);
+        if (!decision.allow) {
+          runtime.stderr.write(`[unchained guard-hook] ${decision.reason}\n`);
+        }
+        return decision.exitCode;
       }
       case 'impact':
-        return handleImpact(parsed);
+        return handleImpact(parsed, runtime);
       case 'tamper-check':
-        return await handleTamperCheck(parsed);
+        return await handleTamperCheck(parsed, runtime);
       case 'tamper-revert':
-        return await handleTamperRevert(parsed);
+        return await handleTamperRevert(parsed, runtime);
       case 'next':
-        return await handleNext(parsed);
+        return await handleNext(parsed, runtime);
       case 'triage':
-        return await handleTriage(parsed);
+        return await handleTriage(parsed, runtime);
       case 'resolve-skills':
-        return handleResolveSkills(parsed);
+        return handleResolveSkills(parsed, runtime);
       case 'laya':
-        return await handleLaya(parsed);
+        return await handleLaya(parsed, runtime);
       case 'verify-guidelines':
-        return await handleVerifyGuidelines(parsed);
+        return await handleVerifyGuidelines(parsed, runtime);
       case 'status':
-        return handleStatus(parsed.format);
+        return handleStatus(parsed.format, runtime);
       default:
-        process.stderr.write(`Unknown command: ${command}\n`);
+        runtime.stderr.write(`Unknown command: ${command}\n`);
         return 2;
     }
   } catch (err) {
     if (err instanceof ConfigError) {
       if (parsed.format === 'json') {
-        process.stdout.write(
+        runtime.stdout.write(
           `${JSON.stringify(
             {
               ok: false,
@@ -3001,12 +3062,12 @@ export async function runCli(argv: string[]): Promise<number> {
           )}\n`,
         );
       } else {
-        process.stderr.write(`Configuration error: ${err.message}\n`);
+        runtime.stderr.write(`Configuration error: ${err.message}\n`);
       }
       return 2;
     }
     const message = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`Error: ${message}\n`);
+    runtime.stderr.write(`Error: ${message}\n`);
     return 2;
   }
 }

@@ -3,14 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { computeViolationFingerprint, runTamperCheck } from '../src/core/tamper-check.js';
 import {
-  computeViolationFingerprint,
   createApplyLock,
   readApplyLock,
   removeApplyLock,
   resolveGitHeadCommit,
-  runTamperCheck,
-} from '../src/core/index.js';
+} from '../src/core/apply-lock.js';
 
 const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];

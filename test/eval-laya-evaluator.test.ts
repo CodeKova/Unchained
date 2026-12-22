@@ -3,8 +3,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { ResolvedLayaConfig } from '../src/core/index.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ResolvedLayaConfig } from '../src/core/config.js';
 import { createLayaClient } from '../src/integrations/laya/index.js';
 import { runEvalCli } from '../src/evals/cli.js';
 import {
@@ -297,19 +297,19 @@ describe('evals/runner + cli end-to-end Laya integration', () => {
     const unhealthyWs = createLayaWorkspace({ enabled: true, endpoint: url });
 
     const origErr = console.error;
-    const origCwd = process.cwd();
+    const cwdSpy = vi.spyOn(process, 'cwd');
     console.error = () => undefined;
     try {
-      process.chdir(disabledWs.workspaceRoot);
+      cwdSpy.mockReturnValue(disabledWs.workspaceRoot);
       expect(await runEvalCli(['--driver', 'mock', '--evaluator', 'laya'])).toBe(2);
 
-      process.chdir(unhealthyWs.workspaceRoot);
+      cwdSpy.mockReturnValue(unhealthyWs.workspaceRoot);
       expect(await runEvalCli(['--driver', 'mock', '--evaluator', 'laya'])).toBe(2);
 
       await new Promise<void>((resolve) => server.close(() => resolve()));
       expect(await runEvalCli(['--driver', 'mock', '--evaluator', 'laya'])).toBe(2);
     } finally {
-      process.chdir(origCwd);
+      cwdSpy.mockRestore();
       console.error = origErr;
     }
   });

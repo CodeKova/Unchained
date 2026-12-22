@@ -3,12 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import {
-  compileSkills,
-  computeSha256,
-  loadSkillsLock,
-  loadSkillsRegistry,
-} from '../src/core/index.js';
+import { compileSkills } from '../src/core/skill-compiler.js';
+import { computeSha256 } from '../src/core/delta.js';
+import { loadSkillsLock, loadSkillsRegistry } from '../src/core/governance-schemas.js';
+import { CLI_SUBCOMMANDS } from '../src/cli/commands/registry.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -62,21 +60,7 @@ function parseFrontmatter(content: string): Record<string, unknown> {
 }
 
 function extractCliSubcommandsFromMain(): Set<string> {
-  const mainSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'cli', 'main.ts'), 'utf8');
-  const switchStart = mainSource.indexOf('switch (command)');
-  expect(switchStart).toBeGreaterThan(-1);
-  const switchBlock = mainSource.slice(switchStart);
-  const commands = new Set<string>();
-  const caseRe = /case\s+'([a-z0-9-]+)'\s*:/g;
-  let m: RegExpExecArray | null = caseRe.exec(switchBlock);
-  while (m !== null) {
-    const cmd = m[1];
-    if (cmd !== undefined) {
-      commands.add(cmd);
-    }
-    m = caseRe.exec(switchBlock);
-  }
-  return commands;
+  return new Set<string>(CLI_SUBCOMMANDS);
 }
 
 afterEach(() => {

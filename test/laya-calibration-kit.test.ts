@@ -45,6 +45,8 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
+const INITIAL_LAYA_CALIBRATE_WORKER_SCRIPT = process.env['LAYA_CALIBRATE_WORKER_SCRIPT'];
+
 afterEach(async () => {
   while (activeServers.length > 0) {
     const srv = activeServers.pop();
@@ -58,7 +60,11 @@ afterEach(async () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }
-  delete process.env['LAYA_CALIBRATE_WORKER_SCRIPT'];
+  if (INITIAL_LAYA_CALIBRATE_WORKER_SCRIPT === undefined) {
+    delete process.env['LAYA_CALIBRATE_WORKER_SCRIPT'];
+  } else {
+    process.env['LAYA_CALIBRATE_WORKER_SCRIPT'] = INITIAL_LAYA_CALIBRATE_WORKER_SCRIPT;
+  }
 });
 
 describe('laya-dataset-miner', () => {
@@ -285,84 +291,93 @@ describe('laya-calibrate orchestrator', () => {
       ].join('\n'),
       'utf8',
     );
+    const prevWorkerScript = process.env['LAYA_CALIBRATE_WORKER_SCRIPT'];
     process.env['LAYA_CALIBRATE_WORKER_SCRIPT'] = fakeWorkerPath;
 
-    const { url } = await startLoopbackServer((req, res) => {
-      if (req.url === '/health') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok', model: 'laya-multilingual' }));
-        return;
-      }
-      if (req.url === '/v1/systemone') {
-        const chunks: Buffer[] = [];
-        req.on('data', (c: Buffer) => chunks.push(c));
-        req.on('end', () => {
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
-            state: { text: string };
-            questions: { choice: { criteria: Record<string, string> } };
-          };
-          const criteria = body.questions.choice.criteria;
-          const labels = Object.keys(criteria);
-          const isSemantic = labels.some((l) => criteria[l] !== l);
-          // Baseline (non-semantic) predicts low confidence / wrong; semantic predicts expected accurately
-          let choice = labels[0] ?? 'PASS';
-          if (labels.includes('tier-2')) {
-            choice = body.state.text.includes('Nivel 3') || body.state.text.includes('Tier 3') ? 'tier-3' : 'tier-2';
-          } else if (labels.includes('PASS')) {
-            choice = 'PASS';
-          }
+    try {
+      const { url } = await startLoopbackServer((req, res) => {
+        if (req.url === '/health') {
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              answers: {
-                choice: {
-                  type: 'choice',
-                  choice: isSemantic ? choice : labels[labels.length - 1],
-                  answer_confidence: isSemantic ? 0.92 : 0.76,
+          res.end(JSON.stringify({ status: 'ok', model: 'laya-multilingual' }));
+          return;
+        }
+        if (req.url === '/v1/systemone') {
+          const chunks: Buffer[] = [];
+          req.on('data', (c: Buffer) => chunks.push(c));
+          req.on('end', () => {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+              state: { text: string };
+              questions: { choice: { criteria: Record<string, string> } };
+            };
+            const criteria = body.questions.choice.criteria;
+            const labels = Object.keys(criteria);
+            const isSemantic = labels.some((l) => criteria[l] !== l);
+            // Baseline (non-semantic) predicts low confidence / wrong; semantic predicts expected accurately
+            let choice = labels[0] ?? 'PASS';
+            if (labels.includes('tier-2')) {
+              choice = body.state.text.includes('Nivel 3') || body.state.text.includes('Tier 3') ? 'tier-3' : 'tier-2';
+            } else if (labels.includes('PASS')) {
+              choice = 'PASS';
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                answers: {
+                  choice: {
+                    type: 'choice',
+                    choice: isSemantic ? choice : labels[labels.length - 1],
+                    answer_confidence: isSemantic ? 0.92 : 0.76,
+                  },
                 },
-              },
-            }),
-          );
-        });
-        return;
+              }),
+            );
+          });
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+
+      const lightRes = await runCalibrationPipeline([
+        '--endpoint',
+        url,
+        '--output-dir',
+        outDir,
+        '--python-bin',
+        process.execPath,
+        '--format',
+        'json',
+      ]);
+      expect(lightRes.ok).toBe(true);
+      expect(lightRes.exitCode).toBe(0);
+      expect(lightRes.effectiveDevice).toBe('cuda');
+      expect(['ACCEPT', 'ITERATE', 'REJECT']).toContain(lightRes.decision.decision);
+      expect(fs.existsSync(lightRes.reportJsonPath)).toBe(true);
+      expect(fs.existsSync(lightRes.reportMdPath)).toBe(true);
+
+      const ftRes = await runCalibrationPipeline([
+        '--finetune',
+        '--endpoint',
+        url,
+        '--output-dir',
+        outDir,
+        '--checkpoint-dir',
+        ckptDir,
+        '--python-bin',
+        process.execPath,
+        '--format',
+        'json',
+      ]);
+      expect(ftRes.ok).toBe(true);
+      expect(ftRes.checkpointPath).toContain(ckptDir);
+      expect(ftRes.head).toBe('unchained-calibrated-head');
+    } finally {
+      if (prevWorkerScript === undefined) {
+        delete process.env['LAYA_CALIBRATE_WORKER_SCRIPT'];
+      } else {
+        process.env['LAYA_CALIBRATE_WORKER_SCRIPT'] = prevWorkerScript;
       }
-      res.writeHead(404);
-      res.end();
-    });
-
-    const lightRes = await runCalibrationPipeline([
-      '--endpoint',
-      url,
-      '--output-dir',
-      outDir,
-      '--python-bin',
-      process.execPath,
-      '--format',
-      'json',
-    ]);
-    expect(lightRes.ok).toBe(true);
-    expect(lightRes.exitCode).toBe(0);
-    expect(lightRes.effectiveDevice).toBe('cuda');
-    expect(['ACCEPT', 'ITERATE', 'REJECT']).toContain(lightRes.decision.decision);
-    expect(fs.existsSync(lightRes.reportJsonPath)).toBe(true);
-    expect(fs.existsSync(lightRes.reportMdPath)).toBe(true);
-
-    const ftRes = await runCalibrationPipeline([
-      '--finetune',
-      '--endpoint',
-      url,
-      '--output-dir',
-      outDir,
-      '--checkpoint-dir',
-      ckptDir,
-      '--python-bin',
-      process.execPath,
-      '--format',
-      'json',
-    ]);
-    expect(ftRes.ok).toBe(true);
-    expect(ftRes.checkpointPath).toContain(ckptDir);
-    expect(ftRes.head).toBe('unchained-calibrated-head');
+    }
   });
 
   it('computes ACCEPT, ITERATE, and REJECT decisions deterministically', () => {

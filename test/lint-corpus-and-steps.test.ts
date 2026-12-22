@@ -6,6 +6,8 @@ import { ConfigError, DEFAULT_PROJECT_PROFILE } from '../src/core/config.js';
 import type { ProjectProfile } from '../src/core/config.js';
 import { analyzeCorpus } from '../src/core/corpus.js';
 import { parseFeatureContent } from '../src/core/parser.js';
+import { runFormatRules } from '../src/core/rules/format-rules.js';
+import { runStructureRules } from '../src/core/rules/structure-rules.js';
 import { extractStepCatalog, findUnusedSteps, resolveStepCatalog } from '../src/core/steps.js';
 
 describe('Layer 1B corpus analyzer and step catalog', () => {
@@ -204,5 +206,268 @@ describe('Layer 1B corpus analyzer and step catalog', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Layer 1A structural behavioral rules', () => {
+  it('passes valid Given -> And -> When -> Then -> But progression and When -> Then', () => {
+    const content = [
+      'Feature: Auth',
+      '  Scenario: Full GWT',
+      '    Given an active user',
+      '    And a valid password',
+      '    When the user logs in',
+      '    Then a session token is issued',
+      '    But no admin claim is attached',
+      '',
+      '  Scenario: Action and outcome only',
+      '    When a guest requests the public status',
+      '    Then the response status is 200',
+    ].join('\n');
+
+    const parsed = parseFeatureContent(content, 'auth.feature');
+    expect(runStructureRules(parsed)).toHaveLength(0);
+  });
+
+  it('rejects backward GWT order, repeated phases, leading And, and Or keyword', () => {
+    const backward = [
+      'Feature: Bad order',
+      '  Scenario: Backward',
+      '    When action runs',
+      '    Given late context',
+      '    Then outcome',
+    ].join('\n');
+    expect(
+      runStructureRules(parseFeatureContent(backward, 'bad.feature')).some(
+        (v) => v.rule === 'strict-gwt-order' && v.line === 4,
+      ),
+    ).toBe(true);
+
+    const repeated = [
+      'Feature: Repeated phase',
+      '  Scenario: Double Given',
+      '    Given first context',
+      '    Given second context',
+    ].join('\n');
+    expect(
+      runStructureRules(parseFeatureContent(repeated, 'rep.feature')).some(
+        (v) => v.rule === 'strict-gwt-order' && v.line === 4,
+      ),
+    ).toBe(true);
+
+    const leadingAnd = [
+      'Feature: Leading And',
+      '  Scenario: Starts with And',
+      '    And something',
+    ].join('\n');
+    expect(
+      runStructureRules(parseFeatureContent(leadingAnd, 'and.feature')).some(
+        (v) => v.rule === 'strict-gwt-order' && v.line === 3,
+      ),
+    ).toBe(true);
+
+    const withOr = [
+      'Feature: Forbidden Or',
+      '  Scenario: Uses Or',
+      '    Given a user',
+      '    Or another user',
+    ].join('\n');
+    expect(
+      runStructureRules(parseFeatureContent(withOr, 'or.feature')).some(
+        (v) => v.rule === 'strict-gwt-order' && v.line === 4 && v.message.includes('Or'),
+      ),
+    ).toBe(true);
+
+    const orInDescription = [
+      'Feature: Payments',
+      '  Or any other settlement flow',
+      '  Scenario: Pay',
+      '    Given a user',
+      '    When the user pays',
+      '    Then the payment succeeds',
+    ].join('\n');
+    expect(runStructureRules(parseFeatureContent(orInDescription, 'desc-or.feature'))).toHaveLength(0);
+  });
+
+  it('enforces max-steps-per-scenario (< 10 steps)', () => {
+    const nineSteps = [
+      'Feature: Nine steps',
+      '  Scenario: Within limit',
+      '    Given step 1',
+      '    And step 2',
+      '    And step 3',
+      '    When step 4',
+      '    And step 5',
+      '    And step 6',
+      '    Then step 7',
+      '    And step 8',
+      '    And step 9',
+    ].join('\n');
+    expect(runStructureRules(parseFeatureContent(nineSteps, 'nine.feature'))).toHaveLength(0);
+
+    const tenSteps = `${nineSteps}\n    And step 10`;
+    expect(
+      runStructureRules(parseFeatureContent(tenSteps, 'ten.feature')).some(
+        (v) => v.rule === 'max-steps-per-scenario',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects Feature-level Background with Rules, but allows Rule-level Background', () => {
+    const forbidden = [
+      'Feature: Billing',
+      '  Background:',
+      '    Given a tenant',
+      '  Rule: Invoicing',
+      '    Scenario: Create invoice',
+      '      When an invoice is created',
+      '      Then it is stored',
+    ].join('\n');
+    expect(
+      runStructureRules(parseFeatureContent(forbidden, 'billing.feature')).some(
+        (v) => v.rule === 'no-feature-background-with-rules',
+      ),
+    ).toBe(true);
+
+    const allowed = [
+      'Feature: Billing',
+      '  Rule: Invoicing',
+      '    Background:',
+      '      Given a tenant',
+      '    Scenario: Create invoice',
+      '      When an invoice is created',
+      '      Then it is stored',
+    ].join('\n');
+    expect(runStructureRules(parseFeatureContent(allowed, 'billing.feature'))).toHaveLength(0);
+  });
+});
+
+describe('Layer 1A format rules', () => {
+  it('passes a well-formatted kebab-case English feature with Rule and DocString', () => {
+    const content = [
+      'Feature: Order checkout',
+      '',
+      '  Rule: Standard checkout',
+      '    Background:',
+      '      Given a registered buyer',
+      '',
+      '    Scenario: Complete order',
+      '      When the buyer submits the cart',
+      '      Then the confirmation payload is:',
+      '        """',
+      '           arbitrary internal indent inside docstring',
+      '        """',
+    ].join('\n');
+
+    const parsed = parseFeatureContent(content, 'specs/order-checkout.feature');
+    const violations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    expect(violations).toHaveLength(0);
+  });
+
+  it('flags non-kebab-case filenames', () => {
+    const content = 'Feature: Login\n  Scenario: Basic\n    Given a user\n';
+    const parsed = parseFeatureContent(content, 'specs/User_Login.feature');
+    const violations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    expect(violations.some((v) => v.rule === 'kebab-case-filename')).toBe(true);
+  });
+
+  it('flags multiple Feature blocks in one file', () => {
+    const content = [
+      'Feature: First',
+      '  Scenario: One',
+      '    Given a',
+      'Feature: Second',
+      '  Scenario: Two',
+      '    Given b',
+    ].join('\n');
+    const parsed = parseFeatureContent(content, 'specs/multi.feature');
+    const violations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    expect(violations.some((v) => v.rule === 'single-feature-per-file')).toBe(true);
+  });
+
+  it('flags duplicate Feature blocks in non-EN/ES configured dialects (e.g. French)', () => {
+    const content = [
+      '# language: fr',
+      'Fonctionnalité: Première',
+      '  Scénario: Un',
+      '    Soit un utilisateur',
+      'Fonctionnalité: Deuxième',
+      '  Scénario: Deux',
+      '    Soit un autre utilisateur',
+    ].join('\n');
+    const frProfile: ProjectProfile = {
+      ...DEFAULT_PROJECT_PROFILE,
+      bdd: {
+        ...DEFAULT_PROJECT_PROFILE.bdd,
+        gherkin_keywords_language: 'fr',
+      },
+    };
+    const parsed = parseFeatureContent(content, 'specs/multi-fr.feature');
+    const violations = runFormatRules(parsed, frProfile);
+    expect(violations.some((v) => v.rule === 'single-feature-per-file')).toBe(true);
+  });
+
+  it('rejects # language: es by default and accepts it when configured in profile', () => {
+    const content = [
+      '# language: es',
+      'Característica: Pagos',
+      '  Escenario: Pagar',
+      '    Dado un pedido',
+      '    Cuando paga',
+      '    Entonces queda confirmado',
+    ].join('\n');
+
+    const parsed = parseFeatureContent(content, 'specs/pagos.feature');
+    const defaultViolations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    expect(defaultViolations.some((v) => v.rule === 'configured-keywords-language')).toBe(true);
+
+    const esProfile: ProjectProfile = {
+      ...DEFAULT_PROJECT_PROFILE,
+      bdd: {
+        ...DEFAULT_PROJECT_PROFILE.bdd,
+        gherkin_keywords_language: 'es',
+      },
+    };
+    const esViolations = runFormatRules(parsed, esProfile);
+    expect(esViolations).toHaveLength(0);
+  });
+
+  it('flags wrong indentation and tabs', () => {
+    const content = [
+      'Feature: Indent test',
+      '   Scenario: Three spaces',
+      '\tGiven tabbed step',
+    ].join('\n');
+    const parsed = parseFeatureContent(content, 'specs/indent-test.feature');
+    const violations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    const indentViolations = violations.filter((v) => v.rule === 'indentation-2-spaces');
+    expect(indentViolations.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('flags lines exceeding 120 characters', () => {
+    const longStep = `    Given ${'a'.repeat(120)}`;
+    const content = ['Feature: Long line', '  Scenario: Exceeds limit', longStep].join('\n');
+    const parsed = parseFeatureContent(content, 'specs/long-line.feature');
+    const violations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    expect(violations.some((v) => v.rule === 'max-line-length' && v.line === 3)).toBe(true);
+  });
+
+  it('flags blank lines between steps but allows blank lines between scenarios', () => {
+    const content = [
+      'Feature: Blank lines',
+      '  Scenario: First',
+      '    Given step one',
+      '',
+      '    When step two',
+      '    Then step three',
+      '',
+      '  Scenario: Second',
+      '    Given another step',
+    ].join('\n');
+    const parsed = parseFeatureContent(content, 'specs/blank-lines.feature');
+    const violations = runFormatRules(parsed, DEFAULT_PROJECT_PROFILE);
+    const blankViolations = violations.filter((v) => v.rule === 'no-blank-lines-between-steps');
+    expect(blankViolations).toHaveLength(1);
+    expect(blankViolations[0]?.line).toBe(4);
   });
 });

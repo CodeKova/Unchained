@@ -2,13 +2,32 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConfigError, loadProjectProfile, resolveLayaConfig } from '../src/core/config.js';
+import {
+  ConfigError,
+  DEFAULT_LAYA_ENDPOINT,
+  DEFAULT_LAYA_MIN_CONFIDENCE,
+  DEFAULT_LAYA_MODEL,
+  DEFAULT_LAYA_TIMEOUT_MS,
+  DEFAULT_LAYA_VENV_PATH,
+  DEFAULT_PROJECT_PROFILE,
+  isLoopbackLayaUrl,
+  LayaEndpointSchema,
+  LayaProfileSchema,
+  loadProjectProfile,
+  ProjectProfileSchema,
+  resolveLayaConfig,
+} from '../src/core/config.js';
 
 const tempDirs: string[] = [];
 
-function createWorkspaceWithProfile(yamlContent: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-config-'));
+function makeTempDir(prefix = 'unchained-laya-config-'): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
+  return dir;
+}
+
+function createWorkspaceWithProfile(yamlContent: string): string {
+  const dir = makeTempDir('unchained-config-');
   fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.unchained', 'project-profile.yaml'), yamlContent, 'utf8');
   return dir;
@@ -80,5 +99,120 @@ describe('project-profile.yaml laya.heads & use_calibrated_defaults (schema_vers
     );
 
     expect(() => loadProjectProfile(dir)).toThrow(ConfigError);
+  });
+});
+
+describe('core/config LayaProfileSchema and resolveLayaConfig', () => {
+  it('accepts existing project profiles without a laya block and resolves disabled defaults', () => {
+    const root = makeTempDir();
+    const unchainedDir = path.join(root, '.unchained');
+    fs.mkdirSync(unchainedDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(unchainedDir, 'project-profile.yaml'),
+      [
+        'schema_version: "2.0"',
+        'project:',
+        '  name: "legacy-repo"',
+        '  agents:',
+        '    - "antigravity"',
+        '  script_type: "ps"',
+        'bdd:',
+        '  mode: "hybrid"',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const { profile, exists } = loadProjectProfile(root);
+    expect(exists).toBe(true);
+    expect(profile.laya).toBeUndefined();
+
+    const resolved = resolveLayaConfig(profile);
+    expect(resolved).toEqual({
+      enabled: false,
+      endpoint: DEFAULT_LAYA_ENDPOINT,
+      model: DEFAULT_LAYA_MODEL,
+      min_confidence: DEFAULT_LAYA_MIN_CONFIDENCE,
+      timeout_ms: DEFAULT_LAYA_TIMEOUT_MS,
+      venv_path: DEFAULT_LAYA_VENV_PATH,
+      use_calibrated_defaults: true,
+      features: {
+        loop2_evals: true,
+        soft_guidelines: true,
+        risk_triage: true,
+      },
+    });
+  });
+
+  it('resolves deterministic defaults for DEFAULT_PROJECT_PROFILE', () => {
+    const resolved = resolveLayaConfig(DEFAULT_PROJECT_PROFILE);
+    expect(resolved.enabled).toBe(false);
+    expect(resolved.endpoint).toBe('http://127.0.0.1:8000');
+    expect(resolved.model).toBe('laya-multilingual');
+  });
+
+  it('parses partial laya blocks and applies defaults cleanly', () => {
+    const parsed = ProjectProfileSchema.parse({
+      laya: {
+        enabled: true,
+        model: 'laya',
+        features: {
+          risk_triage: false,
+        },
+      },
+    });
+
+    expect(parsed.laya?.enabled).toBe(true);
+    expect(parsed.laya?.model).toBe('laya');
+    expect(parsed.laya?.endpoint).toBe('http://127.0.0.1:8000');
+    expect(parsed.laya?.features).toEqual({
+      loop2_evals: true,
+      soft_guidelines: true,
+      risk_triage: false,
+    });
+  });
+
+  it('accepts loopback endpoints and rejects non-loopback or non-http(s) URLs', () => {
+    expect(isLoopbackLayaUrl('http://127.0.0.1:8000')).toBe(true);
+    expect(isLoopbackLayaUrl('http://localhost:8000')).toBe(true);
+    expect(isLoopbackLayaUrl('https://localhost:8443/api')).toBe(true);
+    expect(isLoopbackLayaUrl('http://[::1]:8000')).toBe(true);
+
+    expect(LayaEndpointSchema.safeParse('http://192.168.1.50:8000').success).toBe(false);
+    expect(LayaEndpointSchema.safeParse('https://example.com:8000').success).toBe(false);
+    expect(LayaEndpointSchema.safeParse('ftp://127.0.0.1:8000').success).toBe(false);
+    expect(LayaEndpointSchema.safeParse('not-a-url').success).toBe(false);
+  });
+
+  it('enforces ranges, integer timeout_ms, non-empty venv_path, and strict keys', () => {
+    expect(LayaProfileSchema.safeParse({ min_confidence: 0.49 }).success).toBe(false);
+    expect(LayaProfileSchema.safeParse({ min_confidence: 1.0 }).success).toBe(false);
+    expect(LayaProfileSchema.safeParse({ min_confidence: 0.5 }).success).toBe(true);
+    expect(LayaProfileSchema.safeParse({ min_confidence: 0.99 }).success).toBe(true);
+
+    expect(LayaProfileSchema.safeParse({ timeout_ms: 99 }).success).toBe(false);
+    expect(LayaProfileSchema.safeParse({ timeout_ms: 60001 }).success).toBe(false);
+    expect(LayaProfileSchema.safeParse({ timeout_ms: 500.5 }).success).toBe(false);
+    expect(LayaProfileSchema.safeParse({ timeout_ms: 100 }).success).toBe(true);
+
+    expect(LayaProfileSchema.safeParse({ venv_path: '' }).success).toBe(false);
+    expect(LayaProfileSchema.safeParse({ unknown_key: true }).success).toBe(false);
+  });
+
+  it('throws ConfigError when loading a profile with a non-loopback laya endpoint', () => {
+    const root = makeTempDir();
+    const unchainedDir = path.join(root, '.unchained');
+    fs.mkdirSync(unchainedDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(unchainedDir, 'project-profile.yaml'),
+      [
+        'schema_version: "2.0"',
+        'laya:',
+        '  enabled: true',
+        '  endpoint: "http://192.168.1.50:8000"',
+      ].join('\n'),
+      'utf8',
+    );
+
+    expect(() => loadProjectProfile(root)).toThrow(ConfigError);
   });
 });

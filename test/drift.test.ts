@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { computeSha256 } from '../src/core/delta.js';
 import { detectDrift } from '../src/core/drift.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
+import { createGitRepoTemplate, runGit, type GitRepoTemplate } from './_helpers/git-fixture.js';
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
@@ -18,6 +20,34 @@ vi.mock('node:child_process', async (importOriginal) => {
 const UNCHAINED_BIN = fileURLToPath(new URL('../bin/unchained.js', import.meta.url));
 
 const tempDirs: string[] = [];
+let baselineTemplate: GitRepoTemplate;
+let baselineSha = '';
+
+beforeAll(() => {
+  baselineTemplate = createGitRepoTemplate({
+    prefix: 'unchained-drift-tpl-',
+    createInitialCommit: false,
+    seedFiles: {
+      'src/billing.ts': 'export const tax = 0.1;\n',
+      'specs-workspace/specs/billing.feature':
+        'Feature: Billing\n  Scenario: Tax\n    Given a price\n    Then tax is 10%\n',
+    },
+    setup: (repoDir) => {
+      runGit(repoDir, ['add', '.']);
+      runGit(repoDir, ['commit', '-m', 'chore: initial baseline'], {
+        env: {
+          GIT_AUTHOR_DATE: '2026-12-08T10:00:00Z',
+          GIT_COMMITTER_DATE: '2026-12-08T10:00:00Z',
+        },
+      });
+      baselineSha = runGit(repoDir, ['rev-parse', 'HEAD']).trim();
+    },
+  });
+});
+
+afterAll(() => {
+  baselineTemplate.dispose();
+});
 
 function makeTempDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-drift-'));
@@ -26,48 +56,27 @@ function makeTempDir(): string {
 }
 
 function git(cwd: string, args: string[], envOverrides?: Record<string, string>): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...envOverrides },
-  }).trim();
+  return runGit(cwd, args, envOverrides !== undefined ? { env: envOverrides } : undefined).trim();
 }
 
-function initRepoWithBaseline(dir: string): string {
-  git(dir, ['init', '-b', 'main']);
-  git(dir, ['config', 'user.email', 'test@unchained.local']);
-  git(dir, ['config', 'user.name', 'Unchained Test']);
-
-  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'specs-workspace', 'specs'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'src', 'billing.ts'), 'export const tax = 0.1;\n', 'utf8');
-  fs.writeFileSync(
-    path.join(dir, 'specs-workspace', 'specs', 'billing.feature'),
-    'Feature: Billing\n  Scenario: Tax\n    Given a price\n    Then tax is 10%\n',
-    'utf8',
-  );
-  git(dir, ['add', '.']);
-  git(dir, ['commit', '-m', 'chore: initial baseline'], {
-    GIT_AUTHOR_DATE: '2026-12-08T10:00:00Z',
-    GIT_COMMITTER_DATE: '2026-12-08T10:00:00Z',
-  });
-  return git(dir, ['rev-parse', 'HEAD']);
+function initRepoWithBaseline(): { repo: string; base: string } {
+  const repo = baselineTemplate.cloneTo(undefined, 'unchained-drift-');
+  tempDirs.push(repo);
+  return { repo, base: baselineSha };
 }
 
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
 
 describe('spec drift detection (Lane 0 hotfix guard)', () => {
   it('flags a hotfix modifying src/ without delta or grace marker (exit 1)', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.15;\n', 'utf8');
     git(repo, ['add', '.']);
@@ -87,8 +96,7 @@ describe('spec drift detection (Lane 0 hotfix guard)', () => {
   });
 
   it('passes when src/ changes are covered by an archived delta.yaml impact_map', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.12;\n', 'utf8');
     const archiveDir = path.join(repo, 'specs-workspace', 'changes', 'archive', '2026-12-09-tax-update');
@@ -132,8 +140,7 @@ targets:
   });
 
   it('warns with exit 0 when Lane 0 hotfix with needs-spec-reconcile is within 24h grace window', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.18;\n', 'utf8');
     git(repo, ['add', '.']);
@@ -160,8 +167,7 @@ targets:
   });
 
   it('fails with exit 1 when Lane 0 hotfix with needs-spec-reconcile exceeds 24h grace window', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.2;\n', 'utf8');
     git(repo, ['add', '.']);
@@ -188,8 +194,7 @@ targets:
   });
 
   it('resolves merge-base automatically against main on multi-commit hotfix branches and falls back to HEAD~1 (@sc-drift-03)', () => {
-    const repo = makeTempDir();
-    const mainBase = initRepoWithBaseline(repo);
+    const { repo, base: mainBase } = initRepoWithBaseline();
 
     git(repo, ['checkout', '-b', 'hotfix/ajuste-impuesto']);
     fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.21;\n', 'utf8');
@@ -240,8 +245,7 @@ targets:
   });
 
   it('propagates grace to subsequent commits without covering earlier unmarked commits (@sc-drift-04)', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     git(repo, ['checkout', '-b', 'hotfix/multi-commit']);
 
@@ -289,8 +293,7 @@ targets:
   });
 
   it('tracks files in merge commits, preserves UTF-8 paths without octal escaping, and runs a single git log without diff-tree', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     // 1. Branch with UTF-8 filename change and grace marker, merged via --no-ff
     git(repo, ['checkout', '-b', 'hotfix/utf8-merge']);
@@ -412,8 +415,7 @@ function makeArchivedVerifyAudit(
 
 describe('drift --require-verify-audit CI gate', () => {
   it('fails with missing-or-invalid-verify-audit when test/steps/** changes without archived verify-audit.json', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
     fs.writeFileSync(
@@ -440,8 +442,7 @@ describe('drift --require-verify-audit CI gate', () => {
   });
 
   it('fails with missing-or-invalid-verify-audit when test/fixtures/** changes with non-passing or invalid archived audit', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.mkdirSync(path.join(repo, 'test', 'fixtures'), { recursive: true });
     fs.writeFileSync(
@@ -474,8 +475,7 @@ describe('drift --require-verify-audit CI gate', () => {
   });
 
   it('passes when test/steps/** changes include a valid archived verify-audit.json with all gates passing', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
     fs.writeFileSync(
@@ -506,8 +506,7 @@ describe('drift --require-verify-audit CI gate', () => {
   });
 
   it('preserves non-regression when requireVerifyAudit is omitted or false', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
     fs.mkdirSync(path.join(repo, 'test', 'fixtures'), { recursive: true });
@@ -528,8 +527,7 @@ describe('drift --require-verify-audit CI gate', () => {
   });
 
   it('supports CLI unchained drift --require-verify-audit end-to-end', () => {
-    const repo = makeTempDir();
-    const base = initRepoWithBaseline(repo);
+    const { repo, base } = initRepoWithBaseline();
 
     fs.mkdirSync(path.join(repo, 'test', 'steps'), { recursive: true });
     fs.writeFileSync(path.join(repo, 'test', 'steps', 'cli.steps.ts'), 'export const c = 1;\n', 'utf8');

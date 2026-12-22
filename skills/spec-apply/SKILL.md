@@ -28,9 +28,10 @@ Implement a proposed change in `specs-workspace/changes/<change-id>/` with activ
 2. Implement the minimal code required to satisfy each acceptance criterion and run each task's `Verify:` command before marking it complete.
 3. Keep `.unchained/.apply-lock.json` active throughout execution and **do not** release it when finished; independent verification (`spec-verify`) is solely responsible for releasing the lock.
 
-## 3. Bounded *TestGen-LLM*
+## 3. Bounded *TestGen-LLM* (`ACH` Filter & Strong Assertions)
 - *TestGen-LLM* is permitted only to add or extend unit or regression tests in paths **outside** `locked_paths_during_apply`.
 - Forbidden to unlock or modify `.feature` files, `test/steps/**`, or `test/fixtures/**`.
+- Apply the `TestGen-LLM`/`ACH` filter from `.agents/rules/agile-testing-philosophy.md`: keep only deterministic tests that add distinct coverage, kill a plausible mutation, avoid arbitrary sleeps, and use *Strong assertions* (preferring `test.each` parameterization and dynamic registries over brittle counts).
 - Every generated test must satisfy `unchained tamper-check`: zero `.skip`/`.only` and mock-to-assertion ratio `<=0.5`.
 
 ## 4. Strict Escape Valve (*Fail-Closed*)
@@ -57,7 +58,7 @@ When invoked by an orchestrator/coordinator as the exclusive owner of a single `
 2. **Contextual skill resolution:** Run `unchained resolve-skills --phase spec-apply --change <change-id> --format json` after verifying the active lock.
 3. **Single-writer `tasks.md`:** Do **not** edit or check off `tasks.md`; the orchestrator is the sole writer for `tasks.md`.
 4. **Strict `Exclusive files` scope:** Modify only the files listed under your lane's `Exclusive files` (plus any explicit temporary lease granted by the orchestrator). Do not touch files belonging to other lanes or any path in `locked_paths_during_apply`.
-5. **Bounded `Verify:` execution:** Run only your lane's scoped `Verify:` commands (targeted test files, typecheck, and lint on your own files). In parallel waves (`n > 1`), do **not** run destructive full build commands (such as `pnpm build` wiping shared output directories like `dist/`) or `pnpm install`.
+5. **Bounded `Verify:` execution:** Run only your lane's scoped `Verify:` commands (targeted test files, typecheck, and lint on your own files). In parallel waves (`n > 1`), do **not** run destructive full build commands (such as the project's native build/verification command wiping shared output directories) or dependency installs.
 6. **Shared-workspace safety:** Never run `git stash`, `git checkout`, `git reset`, `git restore`, or `git clean`. If another lane's file fails compilation, leave it untouched and notify the owning lane; if an unplanned shared file is needed, stop and request a temporary lease (`[blocked]`).
 7. **Escape Valve intact:** Keep Section 4 (*Fail-Closed*) fully in force — on any test/spec contradiction, missing/corrupt lock, or need to edit a locked path, stop immediately and emit `[escape-valve]` without unlocking, weakening assertions, or adding `.skip`/`.only`.
 8. **Lane completion:** Report lane status and evidence to the assigned lane verifier/orchestrator rather than calling `unchained next` (reserved for standalone mode).

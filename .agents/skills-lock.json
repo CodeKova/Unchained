@@ -10,7 +10,7 @@
       "source": ".agents/skills/codemode-graphify/SKILL.md"
     },
     "spec-apply": {
-      "sha256": "c3d43a9b01f7dad25266867015b1ad12d2a9a07f28aeaa0d0927f0f390f0497c",
+      "sha256": "6336fba66c8a9b43a14d2b2f391efaa77d6673fe77dd05bec879ee92863c5505",
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
@@ -50,7 +50,7 @@
       "source": "skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "fdcc164ee427ee541a37460d9e2364d1f0c4bb79f37b1268c3ac14ab706c504d",
+      "sha256": "b58efe69b779e7071c1d9f951b9a7f8a2f458084037fa0ce3e2eda50b5012d86",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {

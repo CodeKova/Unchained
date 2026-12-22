@@ -7,6 +7,7 @@ import { parse as parseYaml } from 'yaml';
 import { compileSkills } from '../src/core/skill-compiler.js';
 import { computeSha256 } from '../src/core/delta.js';
 import { loadSkillsLock, loadSkillsRegistry } from '../src/core/governance-schemas.js';
+import { CLI_SUBCOMMANDS } from '../src/cli/commands/registry.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n([\s\S]*))?$/;
@@ -57,22 +58,9 @@ function parseFrontmatter(content: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function extractCliSubcommandsFromMain(): Set<string> {
-  const mainSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'cli', 'main.ts'), 'utf8');
-  const switchStart = mainSource.indexOf('switch (command)');
-  expect(switchStart).toBeGreaterThan(-1);
-  const switchBlock = mainSource.slice(switchStart);
-  const commands = new Set<string>();
-  const caseRe = /case\s+'([a-z0-9-]+)'\s*:/g;
-  let m: RegExpExecArray | null = caseRe.exec(switchBlock);
-  while (m !== null) {
-    const cmd = m[1];
-    if (cmd !== undefined) {
-      commands.add(cmd);
-    }
-    m = caseRe.exec(switchBlock);
-  }
-  return commands;
+function getCliSubcommands(): Set<string> {
+  expect(CLI_SUBCOMMANDS.length).toBeGreaterThan(0);
+  return new Set<string>(CLI_SUBCOMMANDS);
 }
 
 afterEach(() => {
@@ -107,23 +95,23 @@ describe('migrate-speckit-and-self-hosting', () => {
     expect(hotfixEntry?.disable_model_invocation).toBe(true);
   });
 
-  it('compiles all 12 skills idempotently and pins matching SHA-256 digests in .agents/skills-lock.json', () => {
-    const repoDryRun = compileSkills({
-      workspaceRoot: REPO_ROOT,
-      dryRun: true,
-      updateLock: false,
-    });
-    expect(repoDryRun.lockUpdated).toBe(false);
-    expect(repoDryRun.skills.length).toBeGreaterThanOrEqual(12);
-    for (const item of repoDryRun.skills) {
-      expect(item.unchanged).toBe(true);
-      expect(item.written).toBe(false);
-    }
-
+  it('compiles all registered skills idempotently and pins matching SHA-256 digests in .agents/skills-lock.json', () => {
     const tmpRoot = createTempFixtureFromRepo();
     const first = compileSkills({ workspaceRoot: tmpRoot, updateLock: true });
     expect(first.lockUpdated).toBe(true);
     expect(first.skills.length).toBeGreaterThanOrEqual(12);
+
+    const dryRun = compileSkills({
+      workspaceRoot: tmpRoot,
+      dryRun: true,
+      updateLock: false,
+    });
+    expect(dryRun.lockUpdated).toBe(false);
+    expect(dryRun.skills.length).toBeGreaterThanOrEqual(12);
+    for (const item of dryRun.skills) {
+      expect(item.unchanged).toBe(true);
+      expect(item.written).toBe(false);
+    }
 
     const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
     expect(second.lockUpdated).toBe(false);
@@ -188,7 +176,7 @@ describe('migrate-speckit-and-self-hosting', () => {
     expect(content).toContain('Manual follow-up');
     expect(content).toContain('.specify/');
 
-    const validCliCommands = extractCliSubcommandsFromMain();
+    const validCliCommands = getCliSubcommands();
     expect(validCliCommands.size).toBeGreaterThanOrEqual(13);
     const cmdRe = /\bunchained\s+([a-z][a-z0-9-]*)\b/g;
 

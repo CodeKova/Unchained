@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "baselines": {
+    "inv-e2e-quota-01": 980
+  }
+}

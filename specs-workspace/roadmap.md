@@ -19,7 +19,6 @@
 ## Next Increment
 <!-- Horizon: next -->
 
-- `test-suite-consolidation-and-agile-philosophy` (Tier 2) — Consolidar contratos `SKILL.md` (`<15 KB`), compartir plantillas Git en `beforeAll` (`251 -> <=70` spawns Git), podar suites solapadas (`69 -> <=52` archivos), publicar `.agents/rules/agile-testing-philosophy.md` (`<80`L) y añadir *ratchet* E2E en `invariants.yaml`. SoT: [roadmap-sot.md#L117-L147](roadmap-sot.md#L117-L147) `L117-L147`
 - `impact-driven-fast-gate-and-digest-cache` (Tier 2) — Implementar `unchained gate --fast` (`<5s` warm) guiado por `src/core/impact.ts` con doble fallback *fail-closed* y caché SHA-256 por contenido. SoT: [roadmap-sot.md#L151-L178](roadmap-sot.md#L151-L178) `L151-L178`
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L41`), minimizando consumo de contexto.
@@ -52,6 +51,7 @@
    - `trigger`: Al cerrar `inprocess-cli-harness-and-vitest5-projects`, antes de `/spec-propose test-suite-consolidation-and-agile-philosophy`.
    - Evidencia esperada: conteo real de `vitest list --project=e2e` frente a `vitest list` demostrando proporción `<=10%`.
    - Medición `2026-12-22` (cierre en Windows): `total: 73`, `unit: 65`, `e2e: 8` (`10.96%` — ligeramente sobre `10%`, insumo base para `test-suite-consolidation-and-agile-philosophy`).
+   - Resolución `2026-12-22` (`spec-interview` — Opción A): `scripts/check-e2e-quota.mjs` reporta *basis points* enteros (`Math.round(e2e/total*10000)`, compatible con `invariants.ts`); al consolidar a `<=52` archivos con `<=5` E2E (`<=1000` bps / `<=10%`), se inicializa `.unchained/invariants-baseline.json` con `inv-e2e-quota-01 <= 1000` (listo para cablearse en `.unchained/invariants.yaml` tras liberar el lock).
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -98,3 +98,4 @@
 - [x] autoroadmap-multilayer-circuit-breaker (archived 2026-12-21)
 - [x] gate-dedup-and-incremental-cache (archived 2026-12-22)
 - [x] inprocess-cli-harness-and-vitest5-projects (archived 2026-12-22)
+- [x] test-suite-consolidation-and-agile-philosophy (archived 2026-12-22)

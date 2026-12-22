@@ -1,20 +1,16 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCliInProcess } from './_helpers/cli-harness.js';
 import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
+import { initGitRepo, runGit } from './_helpers/git-fixture.js';
 
 function runBin(
   args: string[],
   cwd: string,
 ): Promise<{ status: number; stdout: string; stderr: string }> {
   return runCliInProcess(args, { cwd });
-}
-
-function git(args: string[], cwd: string): void {
-  execFileSync('git', args, { cwd, stdio: 'ignore' });
 }
 
 describe('unchained CLI E2E', () => {
@@ -134,14 +130,11 @@ describe('unchained CLI E2E', () => {
     const mainRepo = path.join(baseDir, 'main');
     const worktreeDir = path.join(baseDir, 'worktree');
     try {
-      fs.mkdirSync(mainRepo, { recursive: true });
-      git(['init'], mainRepo);
-      git(['config', 'user.email', 'test@example.com'], mainRepo);
-      git(['config', 'user.name', 'Test User'], mainRepo);
-      fs.writeFileSync(path.join(mainRepo, 'README.md'), '# main\n', 'utf8');
-      git(['add', 'README.md'], mainRepo);
-      git(['commit', '-m', 'init'], mainRepo);
-      git(['worktree', 'add', '-b', 'feat-wt', worktreeDir], mainRepo);
+      initGitRepo(mainRepo, {
+        seedFiles: { 'README.md': '# main\n' },
+        commitMessage: 'init',
+      });
+      runGit(mainRepo, ['worktree', 'add', '-b', 'feat-wt', worktreeDir]);
 
       const realWorktree = fs.realpathSync.native(worktreeDir);
       const realMain = fs.realpathSync.native(mainRepo);
@@ -159,7 +152,7 @@ describe('unchained CLI E2E', () => {
       expect(lintJson.root).toBe(realWorktree);
     } finally {
       try {
-        git(['worktree', 'remove', '--force', worktreeDir], mainRepo);
+        runGit(mainRepo, ['worktree', 'remove', '--force', worktreeDir]);
       } catch {
         // ignore cleanup errors
       }

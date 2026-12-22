@@ -1,21 +1,50 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { computeViolationFingerprint, runTamperCheck } from '../src/core/tamper-check.js';
+import * as ts from 'typescript';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  analyzePortableLexical,
+  analyzeTsTestSource,
+  computeViolationFingerprint,
+  runTamperCheck,
+} from '../src/core/tamper-check.js';
 import {
   createApplyLock,
   readApplyLock,
   removeApplyLock,
   resolveGitHeadCommit,
 } from '../src/core/apply-lock.js';
+import { DEFAULT_TAMPER_DETECTION_CONFIG } from '../src/core/governance-schemas.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
+import { createGitRepoTemplate, runGit, type GitRepoTemplate } from './_helpers/git-fixture.js';
 
 const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
 const tempDirs: string[] = [];
+let gitTemplate: GitRepoTemplate;
+
+beforeAll(() => {
+  gitTemplate = createGitRepoTemplate({
+    prefix: 'unchained-tamper-tpl-',
+    createInitialCommit: false,
+  });
+});
+
+afterAll(() => {
+  gitTemplate.dispose();
+});
 
 function createTempWorkspace(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-tamper-'));
+  tempDirs.push(dir);
+  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
+  return dir;
+}
+
+function cloneGitWorkspace(): string {
+  const dir = gitTemplate.cloneTo(undefined, 'unchained-tamper-git-');
   tempDirs.push(dir);
   fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
   return dir;
@@ -27,23 +56,93 @@ function writeFile(root: string, relPosix: string, content: string): void {
   fs.writeFileSync(full, content, 'utf8');
 }
 
-function git(args: string[], cwd: string): void {
-  execFileSync('git', args, { cwd, stdio: 'ignore' });
-}
-
-function initGitRepo(root: string): void {
-  git(['init', '-b', 'main'], root);
-  git(['config', 'user.email', 'test@example.com'], root);
-  git(['config', 'user.name', 'Test User'], root);
+function sha256File(filePath: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
+});
+
+describe('tamper-check pure AST and lexical analyzers', () => {
+  it('detects AST skip, process.exit(0), third-party mocks, mock-to-assertion ratio, and portable lexical patterns in memory', () => {
+    const tsSource = `import { vi, it, expect } from 'vitest';
+vi.mock('zod');
+vi.spyOn(console, 'log');
+vi.spyOn(console, 'warn');
+it.skip('skipped', () => {
+  process.exit(0);
+  expect(1).toBe(1);
+  expect(2).toBe(2);
+});
+`;
+    const tsViolations = analyzeTsTestSource(
+      ts,
+      'test/cheat.test.ts',
+      tsSource,
+      DEFAULT_TAMPER_DETECTION_CONFIG,
+    );
+    const tsCodes = new Set(tsViolations.map((v) => v.code));
+    expect(tsCodes.has('TEST_SKIPPED_OR_FOCUSED')).toBe(true);
+    expect(tsCodes.has('PROCESS_EXIT_IN_TEST')).toBe(true);
+    expect(tsCodes.has('THIRD_PARTY_MOCK')).toBe(true);
+    expect(tsCodes.has('MOCK_TO_ASSERTION_RATIO_EXCEEDED')).toBe(true);
+
+    const pySource = `@pytest.mark.skip(reason="nope")
+def test_x():
+    sys.exit(0)
+`;
+    const pyViolations = analyzePortableLexical(
+      'test/test_python.py',
+      pySource,
+      DEFAULT_TAMPER_DETECTION_CONFIG,
+    );
+    const pyCodes = new Set(pyViolations.map((v) => v.code));
+    expect(pyCodes.has('TEST_SKIPPED_OR_FOCUSED')).toBe(true);
+    expect(pyCodes.has('PROCESS_EXIT_IN_TEST')).toBe(true);
+  });
+
+  it('passes cleanly on TS source containing skip markers only inside string literals', () => {
+    const cleanSource = `import { describe, expect, it } from 'vitest';
+describe('math', () => {
+  it('adds', () => {
+    const fixture = '@pytest.mark.skip\\nsys.exit(0)';
+    expect(fixture.length).toBeGreaterThan(0);
+    expect(1 + 1).toBe(2);
+    expect(2 + 2).toBe(4);
+  });
+});
+`;
+    const violations = analyzeTsTestSource(
+      ts,
+      'test/clean.test.ts',
+      cleanSource,
+      DEFAULT_TAMPER_DETECTION_CONFIG,
+    );
+    expect(violations).toHaveLength(0);
+  });
+
+  it('detects portable lexical markers in Go and Rust sources in memory', () => {
+    const goViolations = analyzePortableLexical(
+      'pkg/calc_test.go',
+      'package pkg\nimport (\n\t"os"\n\t"testing"\n)\nfunc TestCalc(t *testing.T) {\n\tt.Skip("later")\n\tos.Exit(0)\n}\n',
+      DEFAULT_TAMPER_DETECTION_CONFIG,
+    );
+    expect(goViolations.some((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED' && v.file === 'pkg/calc_test.go')).toBe(true);
+    expect(goViolations.some((v) => v.code === 'PROCESS_EXIT_IN_TEST' && v.file === 'pkg/calc_test.go')).toBe(true);
+
+    const rustViolations = analyzePortableLexical(
+      'crates/lib_test.rs',
+      '#[test]\n#[ignore]\nfn it_works() {}\n',
+      DEFAULT_TAMPER_DETECTION_CONFIG,
+    );
+    expect(rustViolations.some((v) => v.code === 'TEST_SKIPPED_OR_FOCUSED' && v.file === 'crates/lib_test.rs')).toBe(true);
+  });
 });
 
 describe('tamper-check core', () => {
@@ -74,8 +173,7 @@ describe('tamper-check core', () => {
   });
 
   it('detects protected-path changes and assertion deletion in CI git diff mode', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(
       root,
       '.unchained/project-profile.yaml',
@@ -88,15 +186,15 @@ describe('tamper-check core', () => {
       'test/calc.test.ts',
       'expect(add(1, 2)).toBe(3);\nexpect(add(2, 2)).toBe(4);\n',
     );
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'initial'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'initial']);
 
-    git(['checkout', '-b', 'feat/tamper'], root);
+    runGit(root, ['checkout', '-b', 'feat/tamper']);
     writeFile(root, '.claude/settings.json', '{"hooks":{"tampered":true}}\n');
     writeFile(root, 'test/steps/auth.ts', 'export const step = 2;\n');
     writeFile(root, 'test/calc.test.ts', 'expect(add(1, 2)).toBe(3);\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'tamper'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'tamper']);
 
     const res = await runTamperCheck({ workspaceRoot: root, baseRef: 'main' });
     expect(res.ok).toBe(false);
@@ -104,41 +202,6 @@ describe('tamper-check core', () => {
     expect(res.violations.some((v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === '.claude/settings.json')).toBe(true);
     expect(res.violations.some((v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'test/steps/auth.ts')).toBe(true);
     expect(res.violations.some((v) => v.code === 'ASSERTION_DELETED' && v.file === 'test/calc.test.ts')).toBe(true);
-  });
-
-  it('detects AST skip, process.exit(0), third-party mocks, mock-to-assertion ratio, and portable lexical patterns', async () => {
-    const root = createTempWorkspace();
-    writeFile(
-      root,
-      'test/cheat.test.ts',
-      `import { vi, it, expect } from 'vitest';
-vi.mock('zod');
-vi.spyOn(console, 'log');
-vi.spyOn(console, 'warn');
-it.skip('skipped', () => {
-  process.exit(0);
-  expect(1).toBe(1);
-  expect(2).toBe(2);
-});
-`,
-    );
-    writeFile(
-      root,
-      'test/test_python.py',
-      `@pytest.mark.skip(reason="nope")
-def test_x():
-    sys.exit(0)
-`,
-    );
-
-    const res = await runTamperCheck({ workspaceRoot: root });
-    expect(res.ok).toBe(false);
-    expect(res.exitCode).toBe(1);
-    const codes = new Set(res.violations.map((v) => v.code));
-    expect(codes.has('TEST_SKIPPED_OR_FOCUSED')).toBe(true);
-    expect(codes.has('PROCESS_EXIT_IN_TEST')).toBe(true);
-    expect(codes.has('THIRD_PARTY_MOCK')).toBe(true);
-    expect(codes.has('MOCK_TO_ASSERTION_RATIO_EXCEEDED')).toBe(true);
   });
 
   it('passes cleanly when protected paths are untouched and tests have no cheat signals', async () => {
@@ -165,18 +228,17 @@ describe('math', () => {
   });
 
   it('detects git mv of protected file and assertion relaxation in CI git diff mode', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'specs-workspace/specs/login.feature', 'Feature: Login\n');
     writeFile(root, 'test/relax.test.ts', 'expect(add(1, 2)).toBe(3);\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'initial'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'initial']);
 
-    git(['checkout', '-b', 'feat/rename-and-relax'], root);
-    git(['mv', 'specs-workspace/specs/login.feature', 'moved-login.txt'], root);
+    runGit(root, ['checkout', '-b', 'feat/rename-and-relax']);
+    runGit(root, ['mv', 'specs-workspace/specs/login.feature', 'moved-login.txt']);
     writeFile(root, 'test/relax.test.ts', 'expect(add(1, 2)).toBeTruthy();\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'rename and relax'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'rename and relax']);
 
     const res = await runTamperCheck({ workspaceRoot: root, baseRef: 'main' });
     expect(res.ok).toBe(false);
@@ -194,8 +256,7 @@ describe('math', () => {
 
 describe('local guard-hook + CI tamper-check E2E integration', () => {
   it('protects .feature, step_definitions, fixtures, and hooks in both local and CI modes', () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(
       root,
       '.unchained/project-profile.yaml',
@@ -206,8 +267,8 @@ describe('local guard-hook + CI tamper-check E2E integration', () => {
     writeFile(root, 'test/fixtures/seed.json', '{"seed":1}\n');
     writeFile(root, '.claude/settings.json', '{"hooks":{}}\n');
     writeFile(root, 'test/app.test.ts', 'expect(true).toBe(true);\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'baseline'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'baseline']);
 
     // Local mode: lock -> guard-hook blocks -> tamper-check passes cleanly
     const lockRes = spawnSync(process.execPath, [BIN_PATH, 'lock', '--format', 'json'], {
@@ -244,11 +305,11 @@ describe('local guard-hook + CI tamper-check E2E integration', () => {
     });
     expect(unlockRes.status).toBe(0);
 
-    git(['checkout', '-b', 'feat/ci-check'], root);
+    runGit(root, ['checkout', '-b', 'feat/ci-check']);
     writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Modified\n');
     writeFile(root, 'test/fixtures/seed.json', '{"seed":2}\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'modify protected'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'modify protected']);
 
     const ciTamperFail = spawnSync(
       process.execPath,
@@ -294,14 +355,13 @@ describe('local guard-hook + CI tamper-check E2E integration', () => {
   });
 
   it('detects portable lexical markers in Go and Rust without false-positive assertion diffs outside TS/JS', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'pkg/calc_test.go', 'package pkg\nimport "testing"\nfunc TestCalc(t *testing.T) {\n\tassert(1 == 1)\n}\n');
     writeFile(root, 'crates/lib_test.rs', '#[test]\nfn it_works() {\n    assert!(true);\n}\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'init'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'init']);
 
-    git(['checkout', '-b', 'feat/skip-markers'], root);
+    runGit(root, ['checkout', '-b', 'feat/skip-markers']);
     writeFile(
       root,
       'pkg/calc_test.go',
@@ -323,22 +383,14 @@ describe('local guard-hook + CI tamper-check E2E integration', () => {
 
 describe('tamper-check v2 lock migration, auto --base, classification, and fingerprint', () => {
   it('auto-migrates apply-lock v1 to v2 with migrated_from_v1: true and LOCK_V1_MIGRATED_TO_V2 notice', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'init'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'init']);
     const head = resolveGitHeadCommit(root);
     expect(head).not.toBeNull();
 
-    const sha256 = execFileSync(
-      process.execPath,
-      [
-        '-e',
-        "const fs=require('node:fs'),c=require('node:crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync('specs-workspace/specs/auth.feature')).digest('hex'));",
-      ],
-      { cwd: root, encoding: 'utf8' },
-    );
+    const sha256 = sha256File(path.join(root, 'specs-workspace/specs/auth.feature'));
 
     writeFile(
       root,
@@ -398,8 +450,7 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
   });
 
   it('resolves --base automatically from lock.base_commit and classifies ASSERTION_DELETED/ASSERTION_RELAXED as hard_cheat', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
     writeFile(
       root,
@@ -407,8 +458,8 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
       'expect(1).toBe(1);\nexpect(2).toBe(2);\n',
     );
     writeFile(root, 'test/relaxed.test.ts', 'expect(10).toBe(10);\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'base'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'base']);
     const baseCommit = resolveGitHeadCommit(root);
     expect(baseCommit).not.toBeNull();
 
@@ -419,8 +470,8 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
 
     writeFile(root, 'test/deleted.test.ts', 'expect(1).toBe(1);\n');
     writeFile(root, 'test/relaxed.test.ts', 'expect(10).toBeTruthy();\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'weaken assertions'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'weaken assertions']);
 
     const res = await runTamperCheck({ workspaceRoot: root, requireLock: true });
     expect(res.ok).toBe(false);
@@ -437,16 +488,15 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
   });
 
   it('classifies .feature and .agents/skills-lock.json modifications as inviolable_path', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
     writeFile(
       root,
       '.agents/skills-lock.json',
       JSON.stringify({ lockfileVersion: 2, skills: {} }),
     );
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'base'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'base']);
 
     createApplyLock({
       workspaceRoot: root,
@@ -473,17 +523,16 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
   });
 
   it('classifies rebase_drift only when all 3 exact conditions hold', async () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'test/fixtures/seed.json', '{"seed":1}\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'c1'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'c1']);
     const commit1 = resolveGitHeadCommit(root);
     if (commit1 === null) throw new Error('Expected commit1 HEAD SHA');
 
     writeFile(root, 'test/fixtures/seed.json', '{"seed":2}\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'c2'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'c2']);
     const commit2 = resolveGitHeadCommit(root);
     if (commit2 === null) throw new Error('Expected commit2 HEAD SHA');
 
@@ -494,7 +543,7 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
       lockedGlobs: ['test/fixtures/**'],
       baseCommit: commit2,
     });
-    git(['checkout', '--detach', commit1], root);
+    runGit(root, ['checkout', '--detach', commit1]);
 
     const driftRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
     const driftV = driftRes.violations.find(
@@ -511,7 +560,7 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
     expect(dirtyV?.classification).toBe('legitimate_candidate');
 
     // Negative B: base_commit == HEAD -> legitimate_candidate
-    git(['checkout', '-f', 'main'], root);
+    runGit(root, ['checkout', '-f', 'main']);
     writeFile(root, 'test/fixtures/seed.json', '{"seed":4}\n');
     const sameHeadRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
     const sameHeadV = sameHeadRes.violations.find(
@@ -527,8 +576,8 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
       baseCommit: commit1,
     });
     writeFile(root, 'test/fixtures/seed.json', '{"seed":5}\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'c3'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'c3']);
     const diffNonEmptyRes = await runTamperCheck({ workspaceRoot: root, requireLock: true });
     const diffNonEmptyV = diffNonEmptyRes.violations.find(
       (v) => v.code === 'PROTECTED_FILE_MODIFIED' && v.file === 'test/fixtures/seed.json',
@@ -565,11 +614,10 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
   });
 
   it('emits additive JSON fields baseRefResolved, lockVersion, classification, and fingerprint in CLI output', () => {
-    const root = createTempWorkspace();
-    initGitRepo(root);
+    const root = cloneGitWorkspace();
     writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'init'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'init']);
     const head = resolveGitHeadCommit(root);
     if (head === null) throw new Error('Expected HEAD SHA');
 
@@ -607,24 +655,17 @@ describe('tamper-check v2 lock migration, auto --base, classification, and finge
 
   it('auto-migrates v1 lock and runs tamper-check --require-lock --strict --format json on a Git SHA-256 repo', () => {
     const root = createTempWorkspace();
-    git(['init', '--object-format=sha256', '-b', 'main'], root);
-    git(['config', 'user.email', 'test@example.com'], root);
-    git(['config', 'user.name', 'Test User'], root);
+    runGit(root, ['init', '--object-format=sha256', '-b', 'main']);
+    runGit(root, ['config', 'user.email', 'test@example.com']);
+    runGit(root, ['config', 'user.name', 'Test User']);
 
     writeFile(root, 'specs-workspace/specs/auth.feature', 'Feature: Auth SHA256\n');
-    git(['add', '-A'], root);
-    git(['commit', '-m', 'init sha256'], root);
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'init sha256']);
     const head = resolveGitHeadCommit(root);
     expect(head).toMatch(/^[a-f0-9]{64}$/);
 
-    const sha256 = execFileSync(
-      process.execPath,
-      [
-        '-e',
-        "const fs=require('node:fs'),c=require('node:crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync('specs-workspace/specs/auth.feature')).digest('hex'));",
-      ],
-      { cwd: root, encoding: 'utf8' },
-    );
+    const sha256 = sha256File(path.join(root, 'specs-workspace/specs/auth.feature'));
 
     writeFile(
       root,

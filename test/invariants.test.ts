@@ -1,30 +1,10 @@
-import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
-const childProcessMock = vi.hoisted(() => ({
-  spawnImpl: undefined as
-    | ((command: string, options: unknown) => unknown)
-    | undefined,
-}));
-
-vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:child_process')>();
-  return {
-    ...actual,
-    spawn: ((...args: Parameters<typeof actual.spawn>) => {
-      if (childProcessMock.spawnImpl !== undefined) {
-        return childProcessMock.spawnImpl(args[0], args[1]);
-      }
-      return actual.spawn(...args);
-    }) as typeof actual.spawn,
-  };
-});
-
-import { checkInvariants } from '../src/core/invariants.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkInvariants, type InvariantCommandRunner } from '../src/core/invariants.js';
 import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
 const tempDirs: string[] = [];
 
@@ -36,18 +16,10 @@ function createTempWorkspace(): string {
 }
 
 afterEach(() => {
-  childProcessMock.spawnImpl = undefined;
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 30, retryDelay: 150 });
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code;
-        if (process.platform !== 'win32' || (code !== 'EBUSY' && code !== 'EPERM')) {
-          throw err;
-        }
-      }
+      removeDirWithRetry(dir);
     }
   }
 });
@@ -67,17 +39,24 @@ describe('checkInvariants core runner', () => {
       path.join(root, '.unchained', 'invariants.yaml'),
       `invariants:
   - id: always-pass
-    command: 'node -e "process.exit(0)"'
+    command: 'pass-cmd'
   - id: always-fail
-    command: 'node -e "process.exit(1)"'
+    command: 'fail-cmd'
   - id: disabled-check
-    command: 'node -e "process.exit(1)"'
+    command: 'disabled-cmd'
     enabled: false
 `,
       'utf8',
     );
 
-    const res = await checkInvariants({ workspaceRoot: root });
+    const commandRunner: InvariantCommandRunner = async (inv) => {
+      if (inv.id === 'always-pass') {
+        return { exitCode: 0, stdout: '', stderr: '', durationMs: 5, timedOut: false };
+      }
+      return { exitCode: 1, stdout: '', stderr: 'failed', durationMs: 7, timedOut: false };
+    };
+
+    const res = await checkInvariants({ workspaceRoot: root, commandRunner });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.results).toHaveLength(3);
@@ -95,19 +74,37 @@ describe('checkInvariants core runner', () => {
       path.join(root, '.unchained', 'invariants.yaml'),
       `invariants:
   - id: slow-first
-    command: 'node -e "setTimeout(() => console.log(\\"first\\"), 250)"'
+    command: 'slow-cmd'
   - id: disabled-middle
-    command: 'node -e "process.exit(1)"'
+    command: 'disabled-cmd'
     enabled: false
   - id: fast-last
-    command: 'node -e "console.log(\\"last\\")"'
+    command: 'fast-cmd'
 `,
       'utf8',
     );
 
-    const res = await checkInvariants({ workspaceRoot: root });
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const order: string[] = [];
+
+    const commandRunner: InvariantCommandRunner = async (inv) => {
+      if (inv.id === 'slow-first') {
+        await firstGate;
+        order.push('slow-first');
+        return { exitCode: 0, stdout: 'first\n', stderr: '', durationMs: 12, timedOut: false };
+      }
+      order.push(inv.id);
+      releaseFirst();
+      return { exitCode: 0, stdout: 'last\n', stderr: '', durationMs: 1, timedOut: false };
+    };
+
+    const res = await checkInvariants({ workspaceRoot: root, commandRunner });
     expect(res.ok).toBe(true);
     expect(res.exitCode).toBe(0);
+    expect(order).toEqual(['fast-last', 'slow-first']);
     expect(res.results.map((r) => r.id)).toEqual([
       'slow-first',
       'disabled-middle',
@@ -167,29 +164,27 @@ setTimeout(() => {}, 2000);
       'utf8',
     );
 
-    childProcessMock.spawnImpl = (command: string) => {
-      const fakeChild = Object.assign(new EventEmitter(), {
-        pid: 99999,
-        stdout: Object.assign(new EventEmitter(), {
-          setEncoding: () => undefined,
-          destroy: () => undefined,
-        }),
-        stderr: Object.assign(new EventEmitter(), {
-          setEncoding: () => undefined,
-          destroy: () => undefined,
-        }),
-      });
-      queueMicrotask(() => {
-        if (command === 'does-not-matter') {
-          fakeChild.emit('error', new Error('spawn ENOENT'));
-        } else {
-          fakeChild.emit('close', 0);
-        }
-      });
-      return fakeChild;
+    const commandRunner: InvariantCommandRunner = async (inv) => {
+      if (inv.command === 'does-not-matter') {
+        return {
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          durationMs: 1,
+          timedOut: false,
+          spawnError: 'spawn ENOENT',
+        };
+      }
+      return {
+        exitCode: 0,
+        stdout: 'ok',
+        stderr: '',
+        durationMs: 2,
+        timedOut: false,
+      };
     };
 
-    const res = await checkInvariants({ workspaceRoot: root });
+    const res = await checkInvariants({ workspaceRoot: root, commandRunner });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.results).toHaveLength(2);
@@ -208,7 +203,7 @@ setTimeout(() => {}, 2000);
       `invariants:
   - id: lint-warnings
     mode: metric
-    command: 'node -e "console.log(\\"warnings: 5\\")"'
+    command: 'check-warnings'
     count_regex: 'warnings:\\s*(\\d+)'
 `,
       'utf8',
@@ -219,7 +214,15 @@ setTimeout(() => {}, 2000);
       'utf8',
     );
 
-    const res = await checkInvariants({ workspaceRoot: root });
+    const commandRunner: InvariantCommandRunner = async () => ({
+      exitCode: 0,
+      stdout: 'warnings: 5\n',
+      stderr: '',
+      durationMs: 3,
+      timedOut: false,
+    });
+
+    const res = await checkInvariants({ workspaceRoot: root, commandRunner });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.results[0]?.observedCount).toBe(5);
@@ -234,7 +237,7 @@ setTimeout(() => {}, 2000);
       `invariants:
   - id: lint-warnings
     mode: metric
-    command: 'node -e "console.log(2)"'
+    command: 'check-warnings'
 `,
       'utf8',
     );
@@ -245,7 +248,15 @@ setTimeout(() => {}, 2000);
       'utf8',
     );
 
-    const res = await checkInvariants({ workspaceRoot: root, ratchet: true });
+    const commandRunner: InvariantCommandRunner = async () => ({
+      exitCode: 0,
+      stdout: '2\n',
+      stderr: '',
+      durationMs: 2,
+      timedOut: false,
+    });
+
+    const res = await checkInvariants({ workspaceRoot: root, ratchet: true, commandRunner });
     expect(res.ok).toBe(true);
     expect(res.exitCode).toBe(0);
     expect(res.baselineUpdated).toBe(true);
@@ -264,7 +275,7 @@ setTimeout(() => {}, 2000);
       `invariants:
   - id: lint-warnings
     mode: metric
-    command: 'node -e "console.log(6)"'
+    command: 'check-warnings'
 `,
       'utf8',
     );
@@ -275,7 +286,15 @@ setTimeout(() => {}, 2000);
       'utf8',
     );
 
-    const res = await checkInvariants({ workspaceRoot: root, ratchet: true });
+    const commandRunner: InvariantCommandRunner = async () => ({
+      exitCode: 0,
+      stdout: '6\n',
+      stderr: '',
+      durationMs: 2,
+      timedOut: false,
+    });
+
+    const res = await checkInvariants({ workspaceRoot: root, ratchet: true, commandRunner });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.baselineUpdated).toBe(false);

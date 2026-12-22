@@ -84,3 +84,27 @@ Feature: Gobernanza dual con compilación segura de skills
       When se ejecuta "unchained sync --update-lock"
       Then la skill compilada reemplaza el marcador por el idioma configurado en el perfil
       And ".agents/skills-lock.json" fija el SHA-256 del contenido compilado final
+
+  Rule: La suite consolidada mantiene contratos dinámicos con cuota E2E bajo ratchet monotónico
+
+    @sc-agile-01
+    Scenario: Consolidación dinámica de contratos SKILL.md sin scraping de main.ts
+      Given el catálogo ".unchained/skills-registry.yaml" junto con "CLI_SUBCOMMANDS"
+      When se ejecuta la suite consolidada "test/skills-contract.test.ts"
+      Then todos los contratos validan contra el registro dinámico sin regex sobre "src/cli/main.ts"
+      And el archivo "test/skills-contract.test.ts" permanece menor a quince kilobytes
+
+    @sc-agile-02
+    Scenario: Cuota E2E menor o igual al diez por ciento con baseline ratchet determinista
+      Given la configuración "vitest.config.ts" junto con el script "scripts/check-e2e-quota.mjs"
+      When se evalúa la proporción de archivos en el proyecto "e2e" sobre el total de pruebas
+      Then la suite contiene como máximo "52" archivos preservando todos los identificadores de escenario
+      And la cuota medida en puntos básicos no supera "1000" con baseline en ".unchained/invariants-baseline.json"
+
+    @sc-agile-03
+    Scenario: Analizadores puros en tamper-check con ejecutor inyectable en invariants y plantilla Git
+      Given los analizadores AST en "src/core/tamper-check.ts" junto con "commandRunner" en "src/core/invariants.ts"
+      And la plantilla compartida "test/_helpers/git-fixture.ts" para repositorios temporales
+      When se ejecutan las pruebas unitarias en memoria
+      Then "src/core/" preserva "INV-ARCH-01" sin imports hacia CLI ni integraciones
+      And "unchained tamper-check --strict" finaliza en verde con ratio de mocks dentro del límite

@@ -1,10 +1,10 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-closure_implemented/`
+Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-guard/`
 
-> **Estado:** `@codekova/unchained@1.2.0` en `main` (`96e1b8e`, `0` cambios activos); los ciclos previos (Optimización DX, Gates y Suite Lean, *Memoria Potenciadora e Índice Principal Federado*, y *Gobernanza Pre-Código de Intención y Auditoría Fresca*) quedaron 100% archivados en `## Completed`. Nueva iniciativa activa (Fase 3 completada el 2026-12-22, pendiente sellado humano `roadmap-resolve --seal`): **Cierre Empírico de Open Questions (`open-questions-empirical-closure`)**.
+> **Estado:** `@codekova/unchained@1.2.0` en `main` (`d0e7fea`, `47` commits tras `v1.2.0`, `0` cambios activos); los ciclos previos (incluido `open-questions-empirical-closure`) quedaron concluidos. Nueva iniciativa activa (Fase 3 completada el 2026-12-22, pendiente pausa ociosa y sellado `roadmap-resolve --seal`): **Rediseño Documental y Guardrails Anti-Drift (`docs-architecture-and-drift-guard`)**.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md), [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -17,18 +17,20 @@ Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-clo
 ## Active Increment
 <!-- Horizon: now -->
 
+- `docs-drift-guard-and-canonical-reference` (Tier 3, `OUT-2`, `OUT-3`, parcial `OUT-1`; `DEC-03`..`DEC-09`) — Implementa los 6 guardrails deterministas offline (`scripts/check-docs-drift.mjs`, `docs/.i18n-manifest.json`, `scripts/verify-release.mjs --pr-check`, `scripts/smoke-pack.mjs`, `inv-docs-drift-01`, `ci.yml`), crea `docs/reference/{CLI_REFERENCE,SKILLS_AND_CONTRACTS}.md`, compacta `AGENTS.md` (`<=100L`, EN-only), añade `[Unreleased]` en `CHANGELOG.md`, alinea `.agents/rules/post-verify-docs-sync.md` y corrige los 2 enlaces rotos `UG-04`. SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L115-L145](artifacts/docs-architecture-and-drift-guard/sot.md#L115-L145) `L115-L145`
 
 ## Next Increment
 <!-- Horizon: next -->
 
-_(Sin incrementos pendientes en `next`; tras cerrar `memory-embeddings-empirical-benchmark`, evaluar cierre atómico de `open-questions-empirical-closure`.)_
+- `docs-diataxis-hub-and-tier-a-parity` (Tier 2, `OUT-1`, `OUT-2`; `DEC-02`, `DEC-03`, `DEC-07`..`DEC-09`) — Depende de `now`: refactoriza `docs/USER_GUIDE.md` como hub (`~400L`), extrae `docs/guides/{LAYA_SIDECAR,MEMORY_SYSTEM}.md`, archiva `docs/archive/laya-adoption.md`, actualiza `SOURCE_OF_TRUTH.md` (+ stub ES y `.agents/rules/source-of-truth-consult.md`), `WHY_UNCHAINED.md`, `evals/README.md`, `README.md` (`~235L`, enlaces `blob/main/`), espejos ES Tier A y sincroniza `docs/.i18n-manifest.json`. SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L147-L176](artifacts/docs-architecture-and-drift-guard/sot.md#L147-L176) `L147-L176`
+- `agent-and-skill-docs-sync-protocol` (Tier 2, último incremento, `OUT-2`; `DEC-03`, `DEC-04`, `DEC-08`, `DEC-10`) — Depende de `docs-diataxis-hub-and-tier-a-parity`: formaliza cuándo y cómo los agentes, skills y workers Swarm (`planner`, `lane-*`, `gatekeeper`, `archiver`) actualizan la documentación en `.agents/rules/post-verify-docs-sync.md`, `skills/spec-{propose,apply,verify,archive,reconcile,autopilot,autoroadmap,init}/SKILL.md`, `skills/spec-autopilot/references/{subagent-prompts.md,swarm-protocol.md}`, `skills/spec-autoroadmap/references/pilot-contract.md` (`sync --update-lock`) y puntero compacto en `AGENTS.md` (`<=100L`). SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L178-L221](artifacts/docs-architecture-and-drift-guard/sot.md#L178-L221) `L178-L221`
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida (`L9-L578`), minimizando consumo de contexto.
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
 
 
 ### Open Questions
 
-> **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean quedaron cerradas el 2026-12-22. Del ciclo *Memoria Potenciadora*, **OQ #3** (estrategia de reranking System 1) y **OQ #5** (calibración empírica wRRF vs TM2C2) quedaron cerradas al archivar `opt-in-vector-sidecar-and-wrrf-rerank` y `memory-evals-and-loop2-calibration`. El 2026-12-22 también quedaron cerradas **OQ #1** (Trusted Publisher en `npmjs.com`, confirmado por el maintainer en `DEC-01`) y **OQ-IG-04** (saneamiento legacy ejecutado en `goldfish-circuit-breaker-evals-and-bilingual-docs`).
+> **Notas históricas cerradas (referencias `DEC-*` de ciclos previos, distintas de `DEC-01`..`DEC-10` en `docs-architecture-and-drift-guard/decision-log.yaml`):** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean quedaron cerradas el 2026-12-22. Del ciclo *Memoria Potenciadora*, **OQ #3** (estrategia de reranking System 1) y **OQ #5** (calibración empírica wRRF vs TM2C2) quedaron cerradas al archivar `opt-in-vector-sidecar-and-wrrf-rerank` y `memory-evals-and-loop2-calibration`. El 2026-12-22 también quedaron cerradas **OQ #1** (Trusted Publisher en `npmjs.com`, confirmado por el maintainer) y **OQ-IG-04** (saneamiento legacy ejecutado en `goldfish-circuit-breaker-evals-and-bilingual-docs`).
 
 - **OQ-IG-01 — Prueba E2E negativa de aislamiento de host (`AGENTS.md`/`GEMINI.md`) en subagentes de Antigravity CLI (`agy 1.6.1`) — CERRADA (2026-12-22, `agy-host-isolation-negative-e2e`):**
   - `kind`: `technical_default`

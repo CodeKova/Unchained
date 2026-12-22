@@ -1,0 +1,113 @@
+schema_version: "1.0"
+roadmap_slug: "docs-architecture-and-drift-guard"
+decisions:
+  - id: "DEC-01"
+    question: "¿Qué roadmap queda activo tras concluir open-questions-empirical-closure?"
+    decision: "Activar docs-architecture-and-drift-guard como nuevo roadmap activo en specs-workspace/roadmap.md."
+    rationale: "El maintainer confirmó el 2026-12-22 que el roadmap anterior (open-questions-empirical-closure) ya concluyó y priorizó el rediseño documental basado en docs-audit-phase1.md y el blueprint de Fase 2."
+    alternatives_rejected:
+      - "Preparar docs-architecture-and-drift-guard como artefacto paralelo manteniendo open-questions-empirical-closure activo."
+    origin: "human"
+    scope_increments:
+      - "phase-0-5-intent"
+    revisit_trigger: "Solo si surge trabajo pendiente bloqueante de open-questions-empirical-closure."
+  - id: "DEC-02"
+    question: "¿Cómo desacoplar la documentación monolítica sin introducir infraestructura de sitio estático?"
+    decision: "Adoptar arquitectura Diátaxis Hub + Spokes en Markdown nativo de GitHub sin generador de sitio estático (SSG), preservando docs/USER_GUIDE.md como hub operativo (~400L) y separando docs/reference/*, docs/guides/* y docs/archive/laya-adoption.md."
+    rationale: "Conserva compatibilidad con enlaces históricos hacia docs/USER_GUIDE.md, elimina el solapamiento entre Reference y How-to/Explanation, y mantiene navegabilidad nativa en GitHub y npmjs.com sin deuda SSG."
+    alternatives_rejected:
+      - "Mantener un único docs/USER_GUIDE.md monolítico reordenado."
+      - "Construir un sitio web estático (Docusaurus/VitePress/Starlight)."
+    origin: "human"
+    scope_increments:
+      - "OUT-1"
+    revisit_trigger: "Si el volumen documental crece lo suficiente para requerir búsqueda web dedicada fuera de GitHub Markdown."
+  - id: "DEC-03"
+    question: "¿Cómo hacer sostenible la paridad bilingüe EN/ES sin propagar deriva manual?"
+    decision: "Adoptar paridad bilingüe selectiva por niveles (Tiered Bilingualism): Tier A EN/ES bloqueante en CI (README.md, docs/USER_GUIDE.md, WHY_UNCHAINED.md), Tier B opcional (docs/guides/*, evals/README.md) y Tier C EN-only (AGENTS.md, CHANGELOG.md, docs/reference/*, SOURCE_OF_TRUTH.md, convirtiendo docs/spanish/SOURCE_OF_TRUTH.md en stub de redirección)."
+    rationale: "Reduce la superficie espejada manualmente en ~54% (de 1,876 a ~870 líneas por idioma) y evita duplicar referencia técnica volátil de flags, esquemas y contratos en inglés."
+    alternatives_rejected:
+      - "Mantener paridad manual 1:1 en todos los documentos del repositorio, incluida referencia CLI y SOURCE_OF_TRUTH.md."
+      - "Eliminar por completo docs/spanish/ dejando todo el repositorio solo en inglés."
+    origin: "human"
+    scope_increments:
+      - "OUT-2"
+    revisit_trigger: "Si el equipo incorpora mantenimiento comprometido de traducción para algún documento Tier B o Tier C."
+  - id: "DEC-04"
+    question: "¿Cómo estructurar AGENTS.md para evitar sobrecosto de contexto y deriva multi-harness?"
+    decision: "Reconstruir AGENTS.md en <= 100 líneas físicas (objetivo ~44L, EN-only) bajo Punteros sobre Copias, indexando .agents/environment.json, los 8 archivos de .agents/rules/, .agents/skills-lock.json y docs/reference/CLI_REFERENCE.md sin conteos hardcodeados."
+    rationale: "Minimiza tokens fijos en cada sesión, alinea el idioma con comandos/flags CLI y evita divergencias frente a los contratos y reglas autoritativas."
+    alternatives_rejected:
+      - "Mantener listas exhaustivas de flags o conteos hardcodeados de skills/comandos en AGENTS.md."
+      - "Duplicar AGENTS.md en español."
+    origin: "human"
+    scope_increments:
+      - "OUT-2"
+    revisit_trigger: "Si un harness soportado introduce un formato de descubrimiento incompatible con AGENTS.md raíz."
+  - id: "DEC-05"
+    question: "¿Cómo impedir mecánicamente que las 23 brechas documentales reaparezcan?"
+    decision: "Implementar 6 checks deterministas offline con 0 dependencias nuevas en producción (pnpm check:docs + scripts/verify-release.mjs --pr-check + extensión de scripts/smoke-pack.mjs), integrados en .unchained/invariants.yaml y .github/workflows/ci.yml."
+    rationale: "Convierte la sincronía documental en verificación automática determinista de Loop 1 (<2s, 0 tokens) preservando la huella austera de 5 dependencias de producción."
+    alternatives_rejected:
+      - "Depender solo de revisiones manuales en PRs."
+      - "Agregar librerías externas a package.json#dependencies para validar Markdown."
+    origin: "human"
+    scope_increments:
+      - "OUT-3"
+    revisit_trigger: "Si algún check produce falsos positivos recurrentes que frenen PRs legítimos durante el uso real."
+  - id: "DEC-06"
+    question: "¿Cuál es la frontera AP-002 respecto al código productivo y comportamiento del CLI?"
+    decision: "Mantener intacta la lógica de dominio en src/core/ (INV-ARCH-01), no alterar el comportamiento de comandos CLI existentes y conservar release_actions: forbidden."
+    rationale: "La iniciativa es estrictamente documental y de guardrails anti-drift; el maintainer confirmó las fronteras AP-002 en la compuerta humana CFF del 2026-12-22."
+    alternatives_rejected:
+      - "Mezclar refactors de src/core/ o nuevos comandos CLI dentro del rediseño documental."
+    origin: "human"
+    scope_increments:
+      - "phase-0-5-intent"
+    revisit_trigger: "Solo mediante autorización humana explícita en un roadmap o cambio separado."
+  - id: "DEC-07"
+    question: "¿Cómo garantizar la portabilidad dual GitHub / npmjs.com de los enlaces en README.md?"
+    decision: "Mantener enlaces absolutos https://github.com/CodeKova/Unchained/blob/main/... en README.md (EN) y relativos en docs/spanish/README.md, validando localmente en scripts/check-docs-drift.mjs --links que toda ruta blob/main/<ruta> exista en el repositorio y comprobando en scripts/smoke-pack.mjs que el README.md empaquetado tenga cero enlaces relativos rotos."
+    rationale: "Cumple intacta la frontera AP-002 (.github/workflows/publish.yml prohibido) y evita mutar archivos versionados durante npm pack, manteniendo compatibilidad dual en GitHub y npmjs.com."
+    alternatives_rejected:
+      - "Enlaces relativos en README.md con reescritura a blob/v<version>/ en .github/workflows/publish.yml."
+      - "Enlaces relativos en README.md con reescritura efímera en package.json#prepack."
+    origin: "human"
+    scope_increments:
+      - "docs-drift-guard-and-canonical-reference"
+      - "docs-diataxis-hub-and-tier-a-parity"
+    revisit_trigger: "Si en el futuro se requiere que las versiones publicadas en npmjs.com apunten a tags inmutables vX.Y.Z en lugar de main."
+  - id: "DEC-08"
+    question: "¿Cómo particionar la iniciativa en incrementos y qué Risk Tier asignar a cada uno?"
+    decision: "[Extendido por DEC-10 a 3 incrementos] Particionar secuencialmente: (1) now = docs-drift-guard-and-canonical-reference (Risk Tier 3) con los 6 guardrails deterministas, docs/reference/*, AGENTS.md compacto, CHANGELOG.md [Unreleased], reglas .agents/rules/ y corrección de los 2 enlaces rotos UG-04; (2) next = docs-diataxis-hub-and-tier-a-parity (Risk Tier 2) con docs/USER_GUIDE.md hub (~400L), docs/guides/*, docs/archive/laya-adoption.md, SOURCE_OF_TRUTH.md + stub ES, WHY_UNCHAINED.md, evals/README.md, README.md (~235L) y paridad ES Tier A; (3) next final (añadido por DEC-10) = agent-and-skill-docs-sync-protocol (Risk Tier 2)."
+    rationale: "Cierra primero el blindaje automático en CI y la referencia canónica (Tier 3) para que toda la reescritura narrativa Diátaxis y bilingüe Tier A en next quede automáticamente verificada por pnpm check:docs e inv-docs-drift-01."
+    alternatives_rejected:
+      - "Partición en 3 incrementos (now + next-1 + next-2)."
+      - "Un único incremento atómico en now con >20 archivos."
+    origin: "human"
+    scope_increments:
+      - "docs-drift-guard-and-canonical-reference"
+      - "docs-diataxis-hub-and-tier-a-parity"
+    revisit_trigger: "Si durante /spec-propose el diff de algún incremento supera la capacidad manejable de revisión limpia."
+  - id: "DEC-09"
+    question: "¿Qué arquitectura usar para scripts/check-docs-drift.mjs y docs/.i18n-manifest.json?"
+    decision: "Implementar un único script modular scripts/check-docs-drift.mjs usando solo módulos nativos de Node.js (node:fs, node:path, node:crypto; 0 dependencias externas, <2s offline) con flags --cli, --agents, --links, --i18n, --update-manifest y --format json, ejecutado vía pnpm check:docs y cableado como inv-docs-drift-01 en .unchained/invariants.yaml; acompañado de docs/.i18n-manifest.json con tier (A|B|C), ruta ES y huella estructural (en_headings + en_sha256) para Tier A."
+    rationale: "Ofrece diagnóstico granular por dominio, integración nativa con check-invariants, tolerancia a diferencias menores de longitud EN/ES y detección objetiva de secciones o contenido desactualizado en Tier A sin depender de invocaciones git por archivo."
+    alternatives_rejected:
+      - "Script monolítico sin subflags ni docs/.i18n-manifest.json."
+      - "Cuatro scripts separados con last_synced_commit de Git."
+    origin: "human"
+    scope_increments:
+      - "docs-drift-guard-and-canonical-reference"
+      - "docs-diataxis-hub-and-tier-a-parity"
+    revisit_trigger: "Si algún check genera falsos positivos recurrentes o supera el umbral de tiempo (<2s) en CI."
+  - id: "DEC-10"
+    question: "¿Cómo formalizar cuándo y cómo los agentes y skills deben actualizar la documentación?"
+    decision: "Añadir un 3.er y último incremento (agent-and-skill-docs-sync-protocol, next, Risk Tier 2, extendiendo DEC-08) que incorpore los hallazgos empíricos de las 4 sesiones reales (/spec-autopilot --swarm --fully-autonomous): matriz de enrutamiento Diátaxis + Tier A/B/C y reglas cuándo/cómo en .agents/rules/post-verify-docs-sync.md, skills autoritativos skills/spec-{propose,apply,verify,archive,reconcile,autopilot,autoroadmap,init}/SKILL.md, briefs de workers Swarm en skills/spec-autopilot/references/{subagent-prompts.md,swarm-protocol.md} y skills/spec-autoroadmap/references/pilot-contract.md (planner, lane-*, gatekeeper, archiver con ownership único de CHANGELOG.md y docs/.i18n-manifest.json), compilación con node bin/unchained.js sync --update-lock (.agents/skills/** + .agents/skills-lock.json) y puntero compacto en AGENTS.md (<=100L). Se autorizan skills/**, .agents/skills/** y .agents/skills-lock.json en artifacts_allowed."
+    rationale: "El maintainer solicitó explícitamente el 2026-12-22 incluir este último incremento y analizar sus 4 conversaciones reales, donde predominan ejecuciones --swarm --fully-autonomous y se evidenciaron omisiones de CHANGELOG.md (d5f20b6, d0e7fea) y riesgos de H3 huérfanos (R-04/GD-03) o colisiones en archivos compartidos."
+    alternatives_rejected:
+      - "Dejar la actualización documental únicamente en .agents/rules/post-verify-docs-sync.md sin reflejarla en skills/ ni en los briefs de workers Swarm."
+    origin: "human"
+    scope_increments:
+      - "agent-and-skill-docs-sync-protocol"
+    revisit_trigger: "Si se agrega un nuevo skill de flujo SDD o un nuevo rol de worker Swarm que modifique contratos o documentación."

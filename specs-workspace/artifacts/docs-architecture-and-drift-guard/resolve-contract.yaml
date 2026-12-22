@@ -1,0 +1,58 @@
+schema_version: "1.0"
+roadmap_slug: docs-architecture-and-drift-guard
+lifecycle_status: resolved
+risk_tier: 3
+artifacts:
+  intent_brief:
+    path: specs-workspace/artifacts/docs-architecture-and-drift-guard/intent-brief.md
+    sha256: e80242244334b15c7e2e0530ac364d1826478f953e9499ae16a9fadbfdb85e26
+  sot:
+    path: specs-workspace/artifacts/docs-architecture-and-drift-guard/sot.md
+    sha256: 779481af499be9ec0309e061488c68cff4cd3e72766f23a8933b381372a69d6d
+  decision_log:
+    path: specs-workspace/artifacts/docs-architecture-and-drift-guard/decision-log.yaml
+    sha256: 072a53a84e097a8489f0cafb8cb1660534788e04c1b868d91acd9981e8c48d27
+  goldfish_review:
+    path: specs-workspace/artifacts/docs-architecture-and-drift-guard/goldfish-review.md
+    sha256: 51ded2ef2ec5c2950515dbe5abc5aca332bede09681a2bf0a4a30b2e7543d119
+increments_intent_hashes:
+  docs-drift-guard-and-canonical-reference: 25ffc90f69ead41164fe25273cf7e949d7648998fa68b79728b7b760c13a092f
+  docs-diataxis-hub-and-tier-a-parity: 086d634b8fe0645ccdc7f46e4b530063f48d9e694f49a07334d2302ca8fd225b
+  agent-and-skill-docs-sync-protocol: daa8463452049bac0eb0c0e0a2400310ce8271c717dcf630cfb3a39e34ff870b
+goldfish_audit:
+  isolation_mode: fresh_subagent
+  reviewers_requested:
+    - comprehension
+    - decision_fidelity
+    - codebase_details
+    - design_critic
+  reviewers_completed:
+    - comprehension
+    - decision_fidelity
+    - codebase_details
+    - design_critic
+  reviewers_not_run: []
+  rounds_executed: 1
+  clean_rounds_consecutive: 1
+  convergence_status: converged
+  findings:
+    blockers_total: 0
+    blockers_unresolved: 0
+    majors_total: 0
+    majors_unresolved: 0
+    escalations_total: 0
+    escalations_unresolved: 0
+    contested_with_evidence: 0
+    declined_nits: 0
+  report_status_marker: resolved
+human_signoff:
+  approved: true
+  approver: CodeKova
+  approved_at: 2026-12-22T19:07:26.686Z
+  scope_confirmed: true
+  confirmation_mode: interactive_explicit
+  summary_ack: Confirmed scope, premortem, and non-goals.
+autonomous_authorization:
+  allow_autopilot: true
+  allow_autoroadmap: true
+  open_questions_policy: anchored_only

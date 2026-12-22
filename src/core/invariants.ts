@@ -31,11 +31,17 @@ export interface InvariantRunResult {
   stderr?: string;
 }
 
+export type InvariantCommandRunner = (
+  inv: InvariantDefinition,
+  workspaceRoot: string,
+) => Promise<CommandExecutionResult>;
+
 export interface CheckInvariantsOptions {
   workspaceRoot: string;
   ratchet?: boolean;
   invariantsPath?: string;
   baselinePath?: string;
+  commandRunner?: InvariantCommandRunner;
 }
 
 export interface CheckInvariantsResult {
@@ -67,7 +73,7 @@ function extractMetricCount(stdout: string, countRegex?: string): number | null 
   return value;
 }
 
-interface CommandExecutionResult {
+export interface CommandExecutionResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
@@ -257,6 +263,7 @@ export async function checkInvariants(
   options: CheckInvariantsOptions,
 ): Promise<CheckInvariantsResult> {
   const ratchet = options.ratchet ?? false;
+  const commandRunner = options.commandRunner ?? executeInvariantCommand;
   const { profile } = loadProjectProfile(options.workspaceRoot);
 
   const manifestRel =
@@ -304,7 +311,7 @@ export async function checkInvariants(
           if (inv === undefined) {
             continue;
           }
-          executions[idx] = await executeInvariantCommand(inv, options.workspaceRoot);
+          executions[idx] = await commandRunner(inv, options.workspaceRoot);
         }
       })(),
     );

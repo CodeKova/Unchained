@@ -75,8 +75,10 @@ For every proposed change, author `tasks.md` so it can be validated deterministi
    7. **`Must-Be-True` traceability:** Every `## Must-Be-True` criterion and invariant must be backed by concrete tasks and bounded `Verify:` commands.
 6. **Pre-validation:** Run `unchained check-plan specs-workspace/changes/<change-id>/tasks.md` (alongside `unchained lint --corpus` and `unchained archive <change-id> --dry-run`) before closing multi-lane proposals.
 
-## 3. Test Pyramid
-- Maintain a healthy test pyramid with **`<=10%` UI E2E tests**; prioritize unit, integration, and domain/API/CLI-level BDD tests over brittle UI automation.
+## 3. Test Pyramid & Quality Filter (`TestGen-LLM` / `ACH`)
+- Maintain a healthy test pyramid (`70%` unit / `20%` integration / **`<=10%` E2E tests**); prioritize unit, integration, and domain/API/CLI-level BDD tests over brittle UI automation.
+- Filter planned tests through `TestGen-LLM`/`ACH` criteria: each test must be deterministic, add distinct coverage, kill a plausible mutation, and use *Strong assertions* against observable contracts rather than source scraping or brittle wording.
+- Reference `.agents/rules/agile-testing-philosophy.md` when drafting verification criteria and `Verify:` commands (keeping multi-language neutrality: use the project's native build/verification command).
 
 ## 4. Closing Factual Handoff (`unchained next`)
 - `spec-propose` (together with `spec-apply`) is one of the only two skills that invoke `unchained next`.

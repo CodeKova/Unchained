@@ -324,3 +324,12 @@ Feature: Skills de flujo por horizontes con migración Spec Kit
       Then exige leer "specs-workspace/roadmap.md" y emitir un bloque "text" copyable del siguiente incremento
       And indica explícitamente cuándo no quedan incrementos pendientes en el roadmap
       And ".agents/skills-lock.json" conserva "lockfileVersion" igual a 2 con paridad SHA-256
+
+  Rule: La gobernanza híbrida institucionaliza la filosofía ágil de testing dentro del presupuesto de contexto
+
+    @sc-agile-04
+    Scenario: Regla ágil de testing con guías actualizadas preservando neutralidad multi-lenguaje
+      Given la regla ".agents/rules/agile-testing-philosophy.md" junto con ".unchained/project-guidelines.md"
+      When se auditan "spec-propose" junto con "spec-apply" frente al presupuesto de contexto
+      Then la regla permanece menor a ochenta líneas con "AGENTS.md" menor a ciento cincuenta líneas
+      And ambas skills incorporan aserciones fuertes sin mencionar "pnpm build"

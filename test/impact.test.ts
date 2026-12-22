@@ -1,15 +1,35 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildImpactMap } from '../src/core/impact.js';
 import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
+import { createGitRepoTemplate, runGit, type GitRepoTemplate } from './_helpers/git-fixture.js';
 
 const tempDirs: string[] = [];
+let gitTemplate: GitRepoTemplate;
+
+beforeAll(() => {
+  gitTemplate = createGitRepoTemplate({
+    prefix: 'unchained-impact-tpl-',
+    createInitialCommit: false,
+  });
+});
+
+afterAll(() => {
+  gitTemplate.dispose();
+});
 
 function createTempWorkspace(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-impact-'));
+  tempDirs.push(dir);
+  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
+  return dir;
+}
+
+function cloneGitWorkspace(): string {
+  const dir = gitTemplate.cloneTo(undefined, 'unchained-impact-git-');
   tempDirs.push(dir);
   fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
   return dir;
@@ -25,7 +45,7 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
@@ -148,10 +168,7 @@ targets:
   });
 
   it('derives changed source files from --base git diff', () => {
-    const root = createTempWorkspace();
-    execFileSync('git', ['init', '-b', 'main'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: root, stdio: 'ignore' });
+    const root = cloneGitWorkspace();
 
     writeFile(root, 'src/core/math.ts', 'export const add = (a: number, b: number) => a + b;\n');
     writeFile(
@@ -159,13 +176,13 @@ targets:
       'test/math.test.ts',
       "import { add } from '../src/core/math.js';\nconsole.log(add(1, 2));\n",
     );
-    execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['commit', '-m', 'initial'], { cwd: root, stdio: 'ignore' });
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'initial']);
 
-    execFileSync('git', ['checkout', '-b', 'feat/math-update'], { cwd: root, stdio: 'ignore' });
+    runGit(root, ['checkout', '-b', 'feat/math-update']);
     writeFile(root, 'src/core/math.ts', 'export const add = (a: number, b: number) => a + b + 0;\n');
-    execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['commit', '-m', 'update math'], { cwd: root, stdio: 'ignore' });
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'update math']);
 
     const result = buildImpactMap({
       workspaceRoot: root,
@@ -235,10 +252,7 @@ targets:
   });
 
   it('operates in hybrid mode on mixed TS + Go --base diffs while excluding docs, configs, and binaries', () => {
-    const root = createTempWorkspace();
-    execFileSync('git', ['init', '-b', 'main'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: root, stdio: 'ignore' });
+    const root = cloneGitWorkspace();
 
     writeFile(root, 'src/core/calc.ts', 'export const calc = () => 1;\n');
     writeFile(
@@ -249,17 +263,17 @@ targets:
     writeFile(root, 'pkg/worker.go', 'package pkg\nfunc Work() {}\n');
     writeFile(root, 'README.md', '# Initial\n');
     writeFile(root, 'config.yaml', 'mode: dev\n');
-    execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['commit', '-m', 'initial'], { cwd: root, stdio: 'ignore' });
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'initial']);
 
-    execFileSync('git', ['checkout', '-b', 'feat/mixed-change'], { cwd: root, stdio: 'ignore' });
+    runGit(root, ['checkout', '-b', 'feat/mixed-change']);
     writeFile(root, 'src/core/calc.ts', 'export const calc = () => 2;\n');
     writeFile(root, 'pkg/worker.go', 'package pkg\nfunc Work() { println(1) }\n');
     writeFile(root, 'README.md', '# Updated\n');
     writeFile(root, 'config.yaml', 'mode: prod\n');
     writeFile(root, 'specs-workspace/specs/ignored.feature', 'Feature: Ignored\n');
-    execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
-    execFileSync('git', ['commit', '-m', 'mixed update'], { cwd: root, stdio: 'ignore' });
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'mixed update']);
 
     const result = buildImpactMap({
       workspaceRoot: root,

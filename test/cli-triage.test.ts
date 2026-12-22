@@ -1,15 +1,34 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_TRIAGE_PAYLOAD_BYTES } from '../src/integrations/laya/index.js';
 import { runCliInProcess } from './_helpers/cli-harness.js';
 import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
+import { createGitRepoTemplate, runGit, type GitRepoTemplate } from './_helpers/git-fixture.js';
 
 const tempDirs: string[] = [];
 const servers: http.Server[] = [];
+let repoTemplate: GitRepoTemplate;
+
+beforeAll(() => {
+  repoTemplate = createGitRepoTemplate({
+    prefix: 'unchained-cli-triage-tpl-',
+    seedFiles: {
+      '.unchained/project-profile.yaml': '',
+      'src/internal/worker.ts': 'export const a = 1;\n',
+      'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
+    },
+    setup: (repoDir) => {
+      fs.mkdirSync(path.join(repoDir, 'specs-workspace', 'specs'), { recursive: true });
+      fs.mkdirSync(path.join(repoDir, 'specs-workspace', 'changes', 'archive'), { recursive: true });
+    },
+  });
+});
+
+afterAll(() => {
+  repoTemplate.dispose();
+});
 
 afterEach(async () => {
   while (servers.length > 0) {
@@ -27,7 +46,7 @@ afterEach(async () => {
 });
 
 function git(args: string[], cwd: string): void {
-  execFileSync('git', args, { cwd, stdio: 'ignore' });
+  runGit(cwd, args);
 }
 
 function runCli(
@@ -38,23 +57,11 @@ function runCli(
 }
 
 function createRepo(profileContent: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-cli-triage-'));
+  const dir = repoTemplate.cloneTo(undefined, 'unchained-cli-triage-');
   tempDirs.push(dir);
-  git(['init', '-b', 'main'], dir);
-  git(['config', 'user.email', 'test@example.com'], dir);
-  git(['config', 'user.name', 'Test User'], dir);
-
-  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'specs-workspace', 'specs'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'specs-workspace', 'changes', 'archive'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'src', 'internal'), { recursive: true });
-
   fs.writeFileSync(path.join(dir, '.unchained', 'project-profile.yaml'), profileContent, 'utf8');
-  fs.writeFileSync(path.join(dir, 'src', 'internal', 'worker.ts'), 'export const a = 1;\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n', 'utf8');
-
-  git(['add', '.'], dir);
-  git(['commit', '-m', 'init'], dir);
+  git(['add', '.unchained/project-profile.yaml'], dir);
+  git(['commit', '--amend', '--no-edit'], dir);
   return dir;
 }
 

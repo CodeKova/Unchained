@@ -1,7 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  InitCancelledError,
+  isInteractiveTerminal,
+  runInitPrompts,
+} from '../src/cli/init-prompt.js';
+import type { PromptInputStream, PromptOutputStream } from '../src/cli/init-prompt.js';
 import { analyzeCorpus } from '../src/core/corpus.js';
 import { ConfigError, loadProjectProfile, SUPPORTED_AGENTS } from '../src/core/config.js';
 import {
@@ -16,20 +24,54 @@ import {
 } from '../src/core/init.js';
 import { lintFeatureFile } from '../src/core/linter.js';
 import { loadHooksConfig, loadSkillsRegistry } from '../src/core/governance-schemas.js';
+import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const BIN_PATH = path.join(REPO_ROOT, 'bin', 'unchained.js');
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-init-test-'));
+function makeTempDir(prefix = 'unchained-init-test-'): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
+}
+
+function createMockTty(): {
+  stdin: PassThrough & PromptInputStream;
+  stdout: PassThrough & PromptOutputStream;
+  rawModeHistory: boolean[];
+  getOutput: () => string;
+} {
+  const rawModeHistory: boolean[] = [];
+  const stdin = new PassThrough() as PassThrough & PromptInputStream;
+  stdin.isTTY = true;
+  stdin.isRaw = false;
+  stdin.setRawMode = (mode: boolean) => {
+    stdin.isRaw = mode;
+    rawModeHistory.push(mode);
+  };
+
+  const chunks: string[] = [];
+  const stdout = new PassThrough() as PassThrough & PromptOutputStream;
+  stdout.isTTY = true;
+  stdout.on('data', (chunk: Buffer) => {
+    chunks.push(chunk.toString('utf8'));
+  });
+
+  return {
+    stdin,
+    stdout,
+    rawModeHistory,
+    getOutput: () => chunks.join(''),
+  };
 }
 
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });
@@ -528,5 +570,312 @@ describe('core/init initializeWorkspace', () => {
       }),
     ).toThrow(InitValidationError);
     expect(fs.existsSync(path.join(root3, '.unchained'))).toBe(false);
+  });
+});
+
+describe('cli status laya summary', () => {
+  // @sc-cli-02
+  it('exposes laya enabled, model, and endpoint in unchained status --format json', async () => {
+    const dir = makeTempDir('unchained-cli-status-');
+
+    initializeWorkspace({
+      workspaceRoot: dir,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      laya: {
+        enabled: true,
+        model: 'laya-multilingual',
+        endpoint: 'http://127.0.0.1:8123',
+      },
+    });
+
+    const res = await runCliInProcess(['status', '--format', 'json'], { cwd: dir });
+
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout) as {
+      laya?: { enabled: boolean; model: string; endpoint: string };
+    };
+    expect(parsed.laya).toEqual({
+      enabled: true,
+      model: 'laya-multilingual',
+      endpoint: 'http://127.0.0.1:8123',
+    });
+  });
+
+  it('exposes laya disabled defaults in unchained status --format json when laya is not enabled', async () => {
+    const dir = makeTempDir('unchained-cli-status-');
+
+    initializeWorkspace({
+      workspaceRoot: dir,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+    });
+
+    const res = await runCliInProcess(['status', '--format', 'json'], { cwd: dir });
+
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout) as {
+      laya?: { enabled: boolean; model: string; endpoint: string };
+    };
+    expect(parsed.laya).toEqual({
+      enabled: false,
+      model: 'laya-multilingual',
+      endpoint: 'http://127.0.0.1:8000',
+    });
+  });
+});
+
+describe('init-laya portable onboarding', () => {
+  // @sc-laya-43
+  it('emits portable unchained laya setup guidance without ./scripts/laya-sidecar and writes use_calibrated_defaults: true', () => {
+    const dir = makeTempDir('unchained-init-laya-');
+
+    const res = spawnSync(
+      process.execPath,
+      [BIN_PATH, 'init', '--agent', 'antigravity', '--script', 'ps', '--laya'],
+      {
+        cwd: dir,
+        encoding: 'utf8',
+      },
+    );
+
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('unchained laya setup');
+    expect(res.stdout).not.toContain('./scripts/laya-sidecar');
+
+    const profilePath = path.join(dir, '.unchained', 'project-profile.yaml');
+    const rawProfile = fs.readFileSync(profilePath, 'utf8');
+    expect(rawProfile).toContain('use_calibrated_defaults: true');
+
+    const loaded = loadProjectProfile(dir);
+    expect(loaded.profile.laya?.enabled).toBe(true);
+    expect(loaded.profile.laya?.use_calibrated_defaults).toBe(true);
+  });
+
+  it('writes use_calibrated_defaults: true when enabling Laya with --force on an existing profile', () => {
+    const dir = makeTempDir('unchained-init-laya-');
+
+    initializeWorkspace({
+      workspaceRoot: dir,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      laya: { enabled: false },
+    });
+
+    const updated = initializeWorkspace({
+      workspaceRoot: dir,
+      agents: ['antigravity'],
+      scriptType: 'ps',
+      force: true,
+      laya: { enabled: true },
+    });
+
+    expect(updated.laya.enabled).toBe(true);
+    const loaded = loadProjectProfile(dir);
+    expect(loaded.profile.laya?.enabled).toBe(true);
+    expect(loaded.profile.laya?.use_calibrated_defaults).toBe(true);
+  });
+});
+
+describe('cli/init-prompt isInteractiveTerminal', () => {
+  it('returns true only when both stdin and stdout are TTY and not CI/json/nonInteractive', () => {
+    expect(
+      isInteractiveTerminal({
+        stdin: { isTTY: true },
+        stdout: { isTTY: true },
+        env: {},
+        nonInteractive: false,
+        format: 'text',
+      }),
+    ).toBe(true);
+
+    expect(
+      isInteractiveTerminal({
+        stdin: { isTTY: true },
+        stdout: { isTTY: false },
+        env: {},
+      }),
+    ).toBe(false);
+
+    expect(
+      isInteractiveTerminal({
+        stdin: { isTTY: true },
+        stdout: { isTTY: true },
+        env: { CI: 'true' },
+      }),
+    ).toBe(false);
+
+    expect(
+      isInteractiveTerminal({
+        stdin: { isTTY: true },
+        stdout: { isTTY: true },
+        env: {},
+        nonInteractive: true,
+      }),
+    ).toBe(false);
+
+    expect(
+      isInteractiveTerminal({
+        stdin: { isTTY: true },
+        stdout: { isTTY: true },
+        env: {},
+        format: 'json',
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('cli/init-prompt runInitPrompts', () => {
+  it('supports arrow navigation, Space multiselect, and script selection', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: true,
+      missingScript: true,
+      defaultScript: 'sh',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    // Move down to antigravity (1), then claude (2), toggle Space, down to cursor (3), toggle Space, Enter
+    tty.stdin.write('\x1b[B');
+    tty.stdin.write('\x1b[B');
+    tty.stdin.write(' ');
+    tty.stdin.write('\x1b[B');
+    tty.stdin.write(' ');
+    tty.stdin.write('\r');
+
+    // Script selector starts on sh (0); move down to ps (1) and press Enter
+    setImmediate(() => {
+      tty.stdin.write('\x1b[B');
+      tty.stdin.write('\r');
+    });
+
+    const result = await promise;
+    expect(result.agents).toEqual(['claude', 'cursor']);
+    expect(result.scriptType).toBe('ps');
+    expect(tty.stdin.isRaw).toBe(false);
+    expect(tty.getOutput()).toContain('\x1b[?25h');
+  });
+
+  it('supports quick Enter on focused item when nothing was toggled', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: true,
+      missingScript: false,
+      defaultScript: 'ps',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    // Move down once to antigravity and press Enter directly
+    tty.stdin.write('\x1b[B');
+    tty.stdin.write('\r');
+
+    const result = await promise;
+    expect(result.agents).toEqual(['antigravity']);
+    expect(result.scriptType).toBeUndefined();
+  });
+
+  it('supports toggling "all" on and off with Space', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: true,
+      missingScript: false,
+      defaultScript: 'sh',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    // Cursor starts on "all": Space selects all 5, Enter confirms all 5
+    tty.stdin.write(' ');
+    tty.stdin.write('\r');
+
+    const result = await promise;
+    expect(result.agents).toEqual([...SUPPORTED_AGENTS]);
+  });
+
+  it('cancels atomically on Esc or Ctrl+C and restores rawMode and cursor', async () => {
+    const ttyEsc = createMockTty();
+    const escPromise = runInitPrompts({
+      missingAgents: true,
+      missingScript: true,
+      defaultScript: 'sh',
+      stdin: ttyEsc.stdin,
+      stdout: ttyEsc.stdout,
+    });
+    ttyEsc.stdin.write('\x1b');
+    await expect(escPromise).rejects.toThrow(InitCancelledError);
+    expect(ttyEsc.stdin.isRaw).toBe(false);
+    expect(ttyEsc.rawModeHistory).toEqual([true, false]);
+    expect(ttyEsc.getOutput()).toContain('\x1b[?25h');
+
+    const ttyCtrlC = createMockTty();
+    const ctrlCPromise = runInitPrompts({
+      missingAgents: false,
+      missingScript: true,
+      defaultScript: 'ps',
+      stdin: ttyCtrlC.stdin,
+      stdout: ttyCtrlC.stdout,
+    });
+    ttyCtrlC.stdin.write('\x03');
+    await expect(ctrlCPromise).rejects.toThrow(InitCancelledError);
+    expect(ttyCtrlC.stdin.isRaw).toBe(false);
+    expect(ttyCtrlC.rawModeHistory).toEqual([true, false]);
+  });
+
+  it('defaults Laya confirmation to No on Enter without asking model or features', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: false,
+      missingScript: false,
+      missingLaya: true,
+      defaultScript: 'ps',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    tty.stdin.write('\r');
+    const result = await promise;
+    expect(result.laya).toEqual({ enabled: false });
+    expect(tty.stdin.isRaw).toBe(false);
+  });
+
+  it('prompts for Laya model and features when confirmed with y', async () => {
+    const tty = createMockTty();
+    const promise = runInitPrompts({
+      missingAgents: false,
+      missingScript: false,
+      missingLaya: true,
+      defaultScript: 'ps',
+      stdin: tty.stdin,
+      stdout: tty.stdout,
+    });
+
+    // Confirm Laya: y
+    tty.stdin.write('y');
+
+    // Model selector: move down to "laya" and press Enter
+    setImmediate(() => {
+      tty.stdin.write('\x1b[B');
+      tty.stdin.write('\r');
+
+      // Features multiselect: toggle first item (loop2_evals) off and press Enter
+      setImmediate(() => {
+        tty.stdin.write(' ');
+        tty.stdin.write('\r');
+      });
+    });
+
+    const result = await promise;
+    expect(result.laya).toEqual({
+      enabled: true,
+      model: 'laya',
+      features: {
+        loop2_evals: false,
+        soft_guidelines: true,
+        risk_triage: true,
+      },
+    });
+    expect(tty.stdin.isRaw).toBe(false);
   });
 });

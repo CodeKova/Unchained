@@ -1,16 +1,28 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_LAYA_REVISION,
   DEFAULT_LAYA_VERSION,
+  MAX_DIFF_BYTES,
+  REDACTED,
   getLayaSidecarStatus,
+  redactSecrets,
+  resolveLayaApiKey,
   resolveLayaSidecarScript,
   runLayaDoctor,
   runLayaSidecarAction,
+  truncateUtf8,
 } from '../src/integrations/laya/index.js';
 import type { SidecarCommandRunner } from '../src/integrations/laya/index.js';
+
+const repoRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const shPath = path.join(repoRootDir, 'scripts', 'laya-sidecar.sh');
+const psPath = path.join(repoRootDir, 'scripts', 'laya-sidecar.ps1');
+const gitattributesPath = path.join(repoRootDir, '.gitattributes');
 
 const tempDirs: string[] = [];
 
@@ -299,5 +311,115 @@ describe('integrations/laya runLayaSidecarAction', () => {
     const headsCheck = doctor.checks.find((c) => c.id === 'calibrated-heads');
     expect(headsCheck?.status).toBe('warn');
     expect(headsCheck?.message).toContain('guidelines-missing');
+  });
+});
+
+describe('Laya native sidecar scripts (static & portability contracts)', () => {
+  it('keeps scripts/laya-sidecar.sh strictly LF and enforces it in .gitattributes', () => {
+    const shBuffer = fs.readFileSync(shPath);
+    expect(shBuffer.includes(0x0d)).toBe(false);
+
+    const shContent = shBuffer.toString('utf8');
+    expect(shContent.startsWith('#!/usr/bin/env bash\n')).toBe(true);
+
+    const gitattributes = fs.readFileSync(gitattributesPath, 'utf8');
+    expect(gitattributes).toContain('scripts/*.sh text eol=lf');
+  });
+
+  it('embeds pinned version 0.6.0, reviewed revision, loopback 127.0.0.1, idle unload 300, and secret protection in both scripts', () => {
+    const shContent = fs.readFileSync(shPath, 'utf8');
+    const psContent = fs.readFileSync(psPath, 'utf8');
+
+    for (const content of [shContent, psContent]) {
+      expect(content).toContain('0.6.0');
+      expect(content).toContain('reviewed');
+      expect(content).toContain('127.0.0.1');
+      expect(content).toContain('300');
+      expect(content).toContain('laya[serve]==');
+      expect(content).toContain('LAYA_API_KEY');
+      expect(content).toContain('/health');
+    }
+
+    expect(shContent).toContain('chmod 600');
+    expect(psContent).toContain('icacls');
+  });
+
+  it('passes bash -n syntax check when bash is available', () => {
+    const check = spawnSync('bash', ['-n', shPath], { encoding: 'utf8', windowsHide: true });
+    if (check.error) {
+      // bash not installed on this runner; skip static shell check gracefully
+      return;
+    }
+    expect(check.status).toBe(0);
+  });
+
+  it('passes PowerShell AST parser check when powershell.exe is available', () => {
+    const cmd = `$errors = $null; [System.Management.Automation.Language.Parser]::ParseFile('${psPath.replace(/'/g, "''")}', [ref]$null, [ref]$errors) | Out-Null; if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }`;
+    const check = spawnSync('powershell.exe', ['-NoProfile', '-Command', cmd], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    if (check.error) {
+      return;
+    }
+    expect(check.status).toBe(0);
+  });
+});
+
+describe('laya security utilities', () => {
+  it('exposes expected constants', () => {
+    expect(REDACTED).toBe('[REDACTED]');
+    expect(MAX_DIFF_BYTES).toBe(65536);
+  });
+
+  it('resolves LAYA_API_KEY with precedence env > ~/.unchained/laya.env > undefined', () => {
+    const home = makeTempDir('unchained-laya-sec-');
+    const envDir = path.join(home, '.unchained');
+    fs.mkdirSync(envDir, { recursive: true });
+    fs.writeFileSync(path.join(envDir, 'laya.env'), 'LAYA_API_KEY=from-file-secret\n', 'utf8');
+
+    expect(resolveLayaApiKey({ LAYA_API_KEY: '  from-env-secret  ' }, home, 'linux')).toBe(
+      'from-env-secret',
+    );
+    expect(resolveLayaApiKey({}, home, 'linux')).toBe('from-file-secret');
+    expect(resolveLayaApiKey({ LAYA_API_KEY: '   ' }, home, 'linux')).toBe('from-file-secret');
+
+    const emptyHome = makeTempDir('unchained-laya-sec-');
+    expect(resolveLayaApiKey({}, emptyHome, 'linux')).toBeUndefined();
+  });
+
+  it('redacts Bearer tokens, *_API_KEY, *_TOKEN, and sk- secrets', () => {
+    const input = [
+      'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc_123',
+      'OPENAI_API_KEY="super-secret-key"',
+      "GITHUB_TOKEN='ghp_1234567890'",
+      'LAYA_API_KEY=plain_value',
+      'key=sk-proj-abc123XYZ',
+    ].join('\n');
+
+    const redacted = redactSecrets(input);
+    expect(redacted).toContain(`Authorization: Bearer ${REDACTED}`);
+    expect(redacted).toContain(`OPENAI_API_KEY=${REDACTED}`);
+    expect(redacted).toContain(`GITHUB_TOKEN=${REDACTED}`);
+    expect(redacted).toContain(`LAYA_API_KEY=${REDACTED}`);
+    expect(redacted).toContain(`key=${REDACTED}`);
+    expect(redacted).not.toContain('eyJhbGciOiJIUzI1NiJ9');
+    expect(redacted).not.toContain('super-secret-key');
+    expect(redacted).not.toContain('ghp_1234567890');
+    expect(redacted).not.toContain('plain_value');
+    expect(redacted).not.toContain('sk-proj-abc123XYZ');
+  });
+
+  it('truncates UTF-8 strings safely without splitting multi-byte characters', () => {
+    const short = truncateUtf8('hello', 32);
+    expect(short).toEqual({ value: 'hello', truncated: false });
+
+    const emoji = '🚀'.repeat(20); // 4 bytes each = 80 bytes
+    const res = truncateUtf8(emoji, 30);
+    expect(res.truncated).toBe(true);
+    expect(Buffer.byteLength(res.value, 'utf8')).toBeLessThanOrEqual(30);
+    expect(res.value.endsWith('\n…[truncated]')).toBe(true);
+    // Ensure no replacement character from split UTF-8 sequence
+    expect(res.value).not.toContain('\uFFFD');
   });
 });

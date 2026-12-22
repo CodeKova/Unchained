@@ -1,8 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   getApplyLockPath,
   readApplyLock,
@@ -11,15 +9,35 @@ import {
 import { computeFileSha256 } from '../src/core/delta.js';
 import { getHumanApprovalPath, type VerifyAuditFile } from '../src/core/verify-audit.js';
 import { runCliInProcess } from './_helpers/cli-harness.js';
+import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
+import { createGitRepoTemplate, runGit, type GitRepoTemplate } from './_helpers/git-fixture.js';
 
 const tempDirs: string[] = [];
+let repoTemplate: GitRepoTemplate;
 
-function createTempWorkspace(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-governed-unblock-'));
-  tempDirs.push(dir);
-  fs.mkdirSync(path.join(dir, '.unchained'), { recursive: true });
-  return dir;
-}
+beforeAll(() => {
+  repoTemplate = createGitRepoTemplate({
+    prefix: 'unchained-governed-unblock-tpl-',
+    seedFiles: {
+      '.unchained/project-profile.yaml':
+        'testing:\n  step_definitions_globs:\n    - "test/steps/**/*.ts"\n',
+      'specs-workspace/specs/login.feature': 'Feature: Login\n',
+      'test/steps/login.ts':
+        "import { expect } from 'vitest';\nexport function verifyLogin(v: number): void {\n  expect(v).toBe(1);\n}\n",
+      'test/fixtures/user.json': '{"id":1}\n',
+      '.claude/settings.json': '{"hooks":{}}\n',
+      'src/core/app.ts': 'export const ok = true;\n',
+    },
+    setup: (repoDir) => {
+      runGit(repoDir, ['config', 'core.autocrlf', 'false']);
+    },
+    commitMessage: 'init',
+  });
+});
+
+afterAll(() => {
+  repoTemplate.dispose();
+});
 
 function writeFile(root: string, relPosix: string, content: string): string {
   const full = path.join(root, ...relPosix.split('/'));
@@ -28,24 +46,10 @@ function writeFile(root: string, relPosix: string, content: string): string {
   return full;
 }
 
-function initTempGitRepo(root: string): string {
-  execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
-  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, stdio: 'ignore' });
-  execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: root, stdio: 'ignore' });
-  execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: root, stdio: 'ignore' });
-  execFileSync('git', ['add', '.'], { cwd: root, stdio: 'ignore' });
-  execFileSync('git', ['commit', '-m', 'init'], { cwd: root, stdio: 'ignore' });
-  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
-    .trim()
-    .toLowerCase();
-}
-
 function commitAll(root: string, message: string): string {
-  execFileSync('git', ['add', '.'], { cwd: root, stdio: 'ignore' });
-  execFileSync('git', ['commit', '-m', message], { cwd: root, stdio: 'ignore' });
-  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
-    .trim()
-    .toLowerCase();
+  runGit(root, ['add', '.']);
+  runGit(root, ['commit', '-m', message]);
+  return runGit(root, ['rev-parse', 'HEAD']).trim().toLowerCase();
 }
 
 function makeAudit(
@@ -86,28 +90,17 @@ function setupBaseWorkspace(changeId: string, riskTier: 2 | 3 | 4): {
   auditRel: string;
   auditAbs: string;
 } {
-  const root = createTempWorkspace();
-  writeFile(
-    root,
-    '.unchained/project-profile.yaml',
-    `testing:\n  step_definitions_globs:\n    - "test/steps/**/*.ts"\n`,
-  );
+  const root = repoTemplate.cloneTo(undefined, 'unchained-governed-unblock-');
+  tempDirs.push(root);
   writeFile(
     root,
     `specs-workspace/changes/${changeId}/proposal.md`,
     `# Proposal\n\nRisk Tier: ${String(riskTier)}\n`,
   );
-  writeFile(root, 'specs-workspace/specs/login.feature', 'Feature: Login\n');
-  writeFile(
-    root,
-    'test/steps/login.ts',
-    `import { expect } from 'vitest';\nexport function verifyLogin(v: number): void {\n  expect(v).toBe(1);\n}\n`,
-  );
-  writeFile(root, 'test/fixtures/user.json', '{"id":1}\n');
-  writeFile(root, '.claude/settings.json', '{"hooks":{}}\n');
-  writeFile(root, 'src/core/app.ts', 'export const ok = true;\n');
 
-  const headSha = initTempGitRepo(root);
+  runGit(root, ['add', `specs-workspace/changes/${changeId}/proposal.md`]);
+  runGit(root, ['commit', '--amend', '--no-edit']);
+  const headSha = runGit(root, ['rev-parse', 'HEAD']).trim().toLowerCase();
   const auditRel = `specs-workspace/changes/${changeId}/verify-audit.json`;
   const auditAbs = writeFile(
     root,
@@ -127,7 +120,7 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDirWithRetry(dir);
     }
   }
 });

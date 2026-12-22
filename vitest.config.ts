@@ -2,10 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 const E2E_AND_ISOLATED_FILES = [
   'test/cli-bin.e2e.test.ts',
-  'test/cli.e2e.test.ts',
-  'test/cli-triage.test.ts',
   'test/drift.test.ts',
-  'test/invariants.test.ts',
   'test/tamper-check.test.ts',
   'test/verify-governed-unblock.test.ts',
   'test/laya-calibration-kit.test.ts',
@@ -14,6 +11,7 @@ const E2E_AND_ISOLATED_FILES = [
 export default defineConfig({
   test: {
     fsModuleCache: true,
+    // shortcut: 4 workers cap for local CPU/git-fixture contention, raise when CI runner exposes >4 dedicated cores
     maxWorkers: 4,
     projects: [
       {
@@ -23,6 +21,7 @@ export default defineConfig({
           exclude: E2E_AND_ISOLATED_FILES,
           pool: 'threads',
           isolate: false,
+          // shortcut: 30s timeout for Windows git/fs spikes, tighten to 10s once remaining slow fixtures are pure in-memory
           testTimeout: 30_000,
         },
       },
@@ -32,6 +31,7 @@ export default defineConfig({
           include: E2E_AND_ISOLATED_FILES,
           pool: 'forks',
           isolate: true,
+          // shortcut: 30s timeout for real subprocess E2E tests, tighten to 15s after cold-start optimization
           testTimeout: 30_000,
         },
       },

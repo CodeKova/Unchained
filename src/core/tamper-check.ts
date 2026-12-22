@@ -53,7 +53,7 @@ export interface TamperViolation {
   fingerprint: string;
 }
 
-interface RawTamperViolation {
+export interface RawTamperViolation {
   code: TamperViolationCode;
   severity: 'error' | 'warning';
   file: string;
@@ -398,8 +398,14 @@ function inspectAssertionDiffs(
 
   let currentFile: string | null = null;
   for (const line of combined.split(/\r?\n/)) {
-    if (line.startsWith('+++ b/')) {
-      currentFile = toPosixPath(line.slice('+++ b/'.length).trim());
+    if (line.startsWith('diff --git ')) {
+      currentFile = null;
+      continue;
+    }
+    if (line.startsWith('+++ ')) {
+      currentFile = line.startsWith('+++ b/')
+        ? toPosixPath(line.slice('+++ b/'.length).trim())
+        : null;
       continue;
     }
     if (line.startsWith('--- ')) {
@@ -478,7 +484,7 @@ function isThirdPartyModuleSpecifier(specifier: string): boolean {
   return true;
 }
 
-function analyzePortableLexical(
+export function analyzePortableLexical(
   relFile: string,
   content: string,
   config: TamperDetectionConfig,
@@ -523,7 +529,7 @@ function analyzePortableLexical(
   return violations;
 }
 
-function analyzeTsTestSource(
+export function analyzeTsTestSource(
   ts: typeof TsType,
   relFile: string,
   content: string,

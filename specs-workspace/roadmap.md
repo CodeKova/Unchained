@@ -1,10 +1,10 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-governance/`
+Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-closure/`
 
-> **Estado:** `@codekova/unchained@1.2.0` en `main` (`19ce845`, `0` cambios activos); los ciclos previos (Optimización DX, Gates y Suite Lean, y *Memoria Potenciadora e Índice Principal Federado*) quedaron 100% archivados en `## Completed`. Nueva iniciativa activa: **Gobernanza Pre-Código de Intención y Auditoría Fresca (`intent-and-egm-roadmap-governance`)** (1 incremento en `now`, 2 en `next`, 2 en `future`).
+> **Estado:** `@codekova/unchained@1.2.0` en `main` (`96e1b8e`, `0` cambios activos); los ciclos previos (Optimización DX, Gates y Suite Lean, *Memoria Potenciadora e Índice Principal Federado*, y *Gobernanza Pre-Código de Intención y Auditoría Fresca*) quedaron 100% archivados en `## Completed`. Nueva iniciativa activa (Fase 3 completada el 2026-12-22, pendiente sellado humano `roadmap-resolve --seal`): **Cierre Empírico de Open Questions (`open-questions-empirical-closure`)**.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencia histórica anterior en [`roadmap-sot.md`](roadmap-sot.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/open-questions-empirical-closure/sot.md`](artifacts/open-questions-empirical-closure/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -17,50 +17,50 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 ## Active Increment
 <!-- Horizon: now -->
 
+- `agy-host-isolation-negative-e2e` (Tier 2, `OUT-1` / `OQ-IG-01`) — Ejecuta prueba E2E negativa real de aislamiento de host en `agy 1.6.1` y ajusta guías/contratos EN/ES según evidencia. SoT: [artifacts/open-questions-empirical-closure/sot.md#L119-L145](artifacts/open-questions-empirical-closure/sot.md#L119-L145) `L119-L145`
 
 ## Next Increment
 <!-- Horizon: next -->
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y las secciones compartidas (`L1-L392`), minimizando consumo de contexto.
+- `memory-embeddings-empirical-benchmark` (Tier 2, `OUT-2` / `OQ #2`) — Expone `--vector-dimensions` en `src/evals/cli.ts`, corre comparativa local `--suite memory` (`768` vs `512`) y confirma o actualiza el default en `src/core/config.ts`. SoT: [artifacts/open-questions-empirical-closure/sot.md#L147-L173](artifacts/open-questions-empirical-closure/sot.md#L147-L173) `L147-L173`
+
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/open-questions-empirical-closure/sot.md`](artifacts/open-questions-empirical-closure/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida (`L62-L87`), minimizando consumo de contexto.
 
 
 ### Open Questions
 
-> **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean quedaron cerradas el 2026-12-22. Del ciclo *Memoria Potenciadora*, **OQ #3** (estrategia de reranking System 1) y **OQ #5** (calibración empírica wRRF vs TM2C2) quedaron cerradas como provisionales/implementadas al archivar `opt-in-vector-sidecar-and-wrrf-rerank` y `memory-evals-and-loop2-calibration`. Se conservan abajo **OQ #1**, **OQ #2** y **OQ #4** vigentes.
+> **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean quedaron cerradas el 2026-12-22. Del ciclo *Memoria Potenciadora*, **OQ #3** (estrategia de reranking System 1) y **OQ #5** (calibración empírica wRRF vs TM2C2) quedaron cerradas al archivar `opt-in-vector-sidecar-and-wrrf-rerank` y `memory-evals-and-loop2-calibration`. El 2026-12-22 también quedaron cerradas **OQ #1** (Trusted Publisher en `npmjs.com`, confirmado por el maintainer en `DEC-01`) y **OQ-IG-04** (saneamiento legacy ejecutado en `goldfish-circuit-breaker-evals-and-bilingual-docs`).
 
-- **OQ-IG-01 — Fuga de instrucciones de host (`AGENTS.md`/`GEMINI.md`) en subagentes de Antigravity CLI (issue #237):** verificar si las versiones vigentes de `agy` (`>=1.5.29` / PR `#715`) permiten excluir instrucciones de host en subagentes Goldfish o si se requiere un encabezado de aislamiento explícito en el prompt de `comprehension`.
+- **OQ-IG-01 — Prueba E2E negativa de aislamiento de host (`AGENTS.md`/`GEMINI.md`) en subagentes de Antigravity CLI (`agy 1.6.1`) — EN ALCANCE (`agy-host-isolation-negative-e2e` / `OUT-1`, `DEC-02`):**
+  - `kind`: `technical_default`
+  - `anchor_ref`: `DEC-02`
   - `owner`: Maintainer
-  - `trigger`: durante `/spec-explore adaptive-intent-interview-and-egm-skills` (antes de sellar P.5 para Tier 3–4).
-  - Evidencia esperada: prueba E2E de aislamiento de subagente `comprehension` en Antigravity CLI registrando ausencia de lectura implícita de `AGENTS.md`/`GEMINI.md`.
-  - **Resolución (2026-12-22 — Opción A):** Verificado en entorno local `agy.exe` `1.6.1` (`agy --help` y `agy changelog`): no existe flag nativo para excluir `AGENTS.md`/`GEMINI.md` en subagentes y las reglas de workspace siguen auto-inyectándose con prioridad sobre instrucciones integradas. Se exige encabezado explícito de aislamiento de host en el prompt del revisor `comprehension` (en `skills/spec-roadmap/references/egm-intent-and-personas.md` y sub-paso P.5 de `spec-autopilot`) junto con declaración honesta de `isolation_mode` y advertencia de host en `goldfish-review.md`. La prueba E2E negativa en `agy 1.6.1` queda como verificación posterior sin bloquear `spec-propose`.
-- **OQ-IG-02 — Recalibración de umbrales Loop 2 (`XY >= 75%`, `ReqAlign >= 0.75`, enmienda CFF `>10%`) y línea base de latencia Goldfish:** fijar umbrales definitivos tras medir el baseline real en Unchained (comparando `2×5` previo vs. protocolo adaptativo y `1` revisor fresco vs. `3–4` lentes).
+  - `trigger`: activo en `now` (`agy-host-isolation-negative-e2e`).
+  - Evidencia esperada: prueba E2E negativa real en `agy 1.6.1` documentando si el subagente `comprehension` respeta el encabezado de aislamiento, y ajuste de guías/contratos según el resultado.
+  - **Nota previa:** En `agy.exe 1.6.1` no existe flag nativo para excluir `AGENTS.md`/`GEMINI.md`; ya rige el encabezado explícito de aislamiento en `skills/spec-roadmap/references/egm-intent-and-personas.md` y la declaración honesta de `isolation_mode` en `goldfish-review.md`.
+- **OQ-IG-02 — Recalibración de umbrales Loop 2 (`XY >= 75%`, `ReqAlign >= 0.75`, enmienda CFF `>10%`) y línea base de latencia Goldfish — ABIERTA (diferida explícitamente, `DEC-03`):**
+  - `kind`: `intent_or_outcome`
   - `owner`: Maintainer
-  - `trigger`: al completar `goldfish-circuit-breaker-evals-and-bilingual-docs`.
+  - `trigger`: al priorizar la recalibración empírica de `--suite agent` en un ciclo posterior a `open-questions-empirical-closure`.
   - Evidencia esperada: reporte JSON reproducible de `pnpm eval:agent --suite agent` guardado en `evals/results/` + primera auditoría mensual Lean.
-- **OQ-IG-03 — Volumen de trazas para activar `Laya` Capa 1 en perfilado de arquetipos:** confirmar que existan `40–200` trazas reales/sintéticas auditadas antes de habilitar entrenamiento de cabeza calibrada (evitando degradación *zero-shot* y colapso de prior).
+- **OQ-IG-03 — Volumen de trazas para activar `Laya` Capa 1 en perfilado de arquetipos — EXCLUIDA / `future` (`DEC-06`):**
+  - `kind`: `intent_or_outcome`
   - `owner`: Maintainer
-  - `trigger`: antes de promover `laya-intent-archetype-calibrated-head` de `Future` a `Next Increment`.
+  - `trigger`: antes de promover `laya-intent-archetype-calibrated-head` de `Future` a `Next Increment` (excluida por ahora de `open-questions-empirical-closure`).
   - Evidencia esperada: dataset versionado bajo `evals/datasets/` con validación *held-out* logrando `ECE < 0.05` y precisión `>= 90%` en casos no abstenidos.
-- **OQ-IG-04 — Disposición de archivos legacy (`roadmap-laya.md`, `roadmap.md.ignoredontreadthisfile`, `Memoria Potenciadora e Índice Principal Federado.md`):** confirmar tras inspección literal si `roadmap-laya.md` se consolida en `artifacts/laya-integration_implemented/`, si `roadmap.md.ignoredontreadthisfile` se elimina y si `Memoria Potenciadora...md` permanece en `artifacts/` o pasa a `artifacts/memoria-potenciadora_implemented/`.
+- **OQ #2 heredada — Selección del modelo local de *embeddings* por defecto y dimensión Matryoshka (`768` vs `512`) — EN ALCANCE (`memory-embeddings-empirical-benchmark` / `OUT-2`, `DEC-04`):**
+  - `kind`: `technical_default`
+  - `anchor_ref`: `DEC-04`
   - `owner`: Maintainer
-  - `trigger`: durante `/spec-explore` previo a `goldfish-circuit-breaker-evals-and-bilingual-docs`.
-  - Evidencia esperada: auditoría de referencias cruzadas con `rg` sobre el repositorio y `unchained roadmap-index --check` en verde.
-  - **Resolución (2026-12-22 — anclada en `sot.md` D-10):** `roadmap.md.ignoredontreadthisfile` (plantilla vacía) se elimina; `roadmap-laya.md` se consolida con `git mv` en `artifacts/laya-integration_implemented/` actualizando el enlace de la cabecera; `Memoria Potenciadora e Índice Principal Federado.md` permanece intacto en `artifacts/`. Ejecución en `goldfish-circuit-breaker-evals-and-bilingual-docs` (T4).
-
-1. **Registro de Trusted Publisher en npmjs.com (OQ #1 heredada):**
-   - `owner`: Maintainer
-   - `trigger`: Antes de hacer `git push` del primer tag de release con Trusted Publisher tras `release-1-1-and-tag-publish`.
-   - Evidencia esperada: `.github/workflows/publish.yml` configurado como Trusted Publisher para `@codekova/unchained` en npmjs.com.
-2. **Selección del modelo local de *embeddings* por defecto y dimensión Matryoshka (`768` vs `512`) (OQ #2 heredada):**
-   - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore opt-in-vector-sidecar-and-wrrf-rerank` y validación empírica en `memory-evals-and-loop2-calibration`.
-   - Evidencia esperada: comparación en Loop 2 (`qwen3-embedding:0.6b` vs `bge-m3` vs `harrier-oss-v1-0.6b`) reportando `Recall@5`, `nDCG@10`, tamaño en `vectors.sqlite` y latencia p95 en hardware local.
-   - **Resolución provisional (2026-12-22 — Opción A):** Se mantiene `qwen3-embedding:0.6b` y `dimensions: 768` (ya definidos en `src/core/config.ts` y `<=772 B` Int8+scale en `@sc-mem-int8-01`); la comparativa empírica `768` vs `512` y modelos alternativos queda diferida a Loop 2 (`--suite memory`).
-4. **Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted* (OQ #4 heredada):**
-   - `owner`: Maintainer
-   - `trigger`: Tras operar `memory check` en modo consultivo durante al menos 1 ciclo completo después de `phase-fail-closed-quarantine-and-rot-guard`.
-   - Evidencia esperada: tasa medida de falsos positivos de `orphaned-anchor` y `stale-signature` antes de decidir si activar el bloqueo estricto en el CI del propio repo.
-   - **Resolución provisional (2026-12-22 — Opción A):** `memory-evals-and-loop2-calibration` mantiene `memory check` en modo consultivo (sin activar `fail_ci_on_orphaned_anchors` todavía) hasta recopilar un ciclo completo de falsos positivos reales.
+  - `trigger`: al promover `memory-embeddings-empirical-benchmark` de `next` a `now`.
+  - Evidencia esperada: comparación en Loop 2 (`qwen3-embedding:0.6b` vs `bge-m3` vs `harrier-oss-v1-0.6b`, `768` vs `512`) reportando `Recall@5`, `nDCG@10`, tamaño en `vectors.sqlite` y latencia p95 en hardware local, confirmando o actualizando el default.
+  - **Provisional vigente hasta cierre:** `qwen3-embedding:0.6b` y `dimensions: 768` (`src/core/config.ts`).
+- **OQ #4 heredada — Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted* — CERRADA (2026-12-22, `federated-memory-self-hosted-ci`):**
+  - `kind`: `technical_default`
+  - `anchor_ref`: `DEC-05`
+  - `owner`: Maintainer
+  - `trigger`: cumplida al archivar `federated-memory-self-hosted-ci` (`DEC-09`).
+  - Resolución: memoria federada activada en `Unchained`, notas canónicas reales en `.unchained/memory/` y `memory check --format json` corriendo en modo **consultivo** en el job `static` de `.github/workflows/ci.yml` (`fail_ci_on_orphaned_anchors: false`) para medir falsos positivos rumbo a la evaluación agéntica en 1 mes.
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -123,3 +123,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 - [x] roadmap-slug-artifacts-and-resolve-gate (archived 2026-12-22)
 - [x] adaptive-intent-interview-and-egm-skills (archived 2026-12-22)
 - [x] goldfish-circuit-breaker-evals-and-bilingual-docs (archived 2026-12-22)
+- [x] federated-memory-self-hosted-ci (archived 2026-12-22)

@@ -39,3 +39,31 @@ Feature: Cuarentena fail-closed por fase en verify junto a guardia AST contra me
       Given una nota con ancla hacia un archivo eliminado junto a un ADR sin "superseded_by" recíproco
       When el desarrollador ejecuta "unchained memory check --strict --format json"
       Then el reporte lista ambos hallazgos con severidad alta retornando código de salida uno
+
+  Rule: El perfil self-hosted explicita memoria activa con fallo de anclas huérfanas desactivado en CI
+
+    @sc-mem-ci-01
+    Scenario: Declaración explícita del bloque memory con política consultiva en el perfil
+      Given un repositorio Git con perfil ".unchained/project-profile.yaml" válido
+      When se audita la sección "memory" de ".unchained/project-profile.yaml"
+      Then "memory.enabled" está explícitamente fijado en verdadero
+      And "memory.staleness.fail_ci_on_orphaned_anchors" está explícitamente fijado en falso
+
+  Rule: Las notas canónicas reales pasan indexación local junto a verificación consultiva sin secretos
+
+    @sc-mem-ci-02
+    Scenario: Conjunto inicial de notas canónicas ancladas validado por memory check JSON
+      Given el almacén ".unchained/memory/" poblado con notas canónicas reales ancladas
+      When el desarrollador ejecuta "unchained memory check --format json" tras "unchained memory index"
+      Then el comando retorna código de salida cero
+      And el reporte JSON informa al menos cinco en "scannedNotes"
+      And no registra hallazgos "residual-secret" ni "invalid-frontmatter"
+
+  Rule: El job static de CI ejecuta memory check consultivo una sola vez sin duplicarlo en verify
+
+    @sc-mem-ci-03
+    Scenario: Paso único consultivo de memory check en el hub static de ci.yml
+      Given el flujo de integración continua ".github/workflows/ci.yml"
+      When se inspeccionan los pasos configurados para cada job del workflow
+      Then "static" contiene exactamente un paso con "node ./bin/unchained.js memory check --format json" sin "--strict"
+      And "verify" no duplica la ejecución de "memory check"

@@ -1,0 +1,58 @@
+schema_version: "1.0"
+roadmap_slug: open-questions-empirical-closure
+lifecycle_status: resolved
+risk_tier: 3
+artifacts:
+  intent_brief:
+    path: specs-workspace/artifacts/open-questions-empirical-closure/intent-brief.md
+    sha256: c58974a60114a8c37ece6c77bd758906a6ab26732cd3a4536eea854d25f87d4b
+  sot:
+    path: specs-workspace/artifacts/open-questions-empirical-closure/sot.md
+    sha256: b3a2069e71055b97781cb9f748797a81abd07fc51317fe800d24c8c4b764e84a
+  decision_log:
+    path: specs-workspace/artifacts/open-questions-empirical-closure/decision-log.yaml
+    sha256: 3875a24d1398a3f71da38bbc75190637d50e37c2ca06d5b7fa292e576b9670b0
+  goldfish_review:
+    path: specs-workspace/artifacts/open-questions-empirical-closure/goldfish-review.md
+    sha256: 84f46e7ca58474301f05c77d12ab44dc5c3c4909455b900fec3523d3eff55eb8
+increments_intent_hashes:
+  federated-memory-self-hosted-ci: a9300937ba7382649c27ee7f49c3657c2fd675e78ccf2d3f7a47e35c7061b83a
+  agy-host-isolation-negative-e2e: 9ca5c3a263a89a03a9cca2300128ec4ff5d0d160971f9124e9c3de14c4d372dd
+  memory-embeddings-empirical-benchmark: ec4cc88de2a291d7def797c1d052c16df8f0cd6b4785db9c3539931176049d72
+goldfish_audit:
+  isolation_mode: fresh_subagent
+  reviewers_requested:
+    - comprehension
+    - decision_fidelity
+    - codebase_details
+    - design_critic
+  reviewers_completed:
+    - comprehension
+    - decision_fidelity
+    - codebase_details
+    - design_critic
+  reviewers_not_run: []
+  rounds_executed: 1
+  clean_rounds_consecutive: 1
+  convergence_status: converged
+  findings:
+    blockers_total: 0
+    blockers_unresolved: 0
+    majors_total: 0
+    majors_unresolved: 0
+    escalations_total: 0
+    escalations_unresolved: 0
+    contested_with_evidence: 0
+    declined_nits: 0
+  report_status_marker: resolved
+human_signoff:
+  approved: true
+  approver: CodeKova
+  approved_at: 2026-12-22T18:03:09.987Z
+  scope_confirmed: true
+  confirmation_mode: interactive_explicit
+  summary_ack: Confirmed scope, premortem, and non-goals.
+autonomous_authorization:
+  allow_autopilot: true
+  allow_autoroadmap: true
+  open_questions_policy: anchored_only

@@ -311,4 +311,48 @@ describe('migrate-speckit-and-self-hosting', () => {
       fs.existsSync(path.join(REPO_ROOT, '.agents', 'rules', 'post-verify-docs-sync.md')),
     ).toBe(true);
   });
+
+  it('configures self-hosted federated memory and runs a single advisory memory check in CI static job', () => {
+    const profileYaml = parseYaml(
+      fs.readFileSync(path.join(REPO_ROOT, '.unchained', 'project-profile.yaml'), 'utf8'),
+    ) as {
+      memory?: {
+        enabled?: boolean;
+        staleness?: {
+          fail_ci_on_orphaned_anchors?: boolean;
+        };
+      };
+    };
+
+    expect(profileYaml.memory?.enabled).toBe(true);
+    expect(profileYaml.memory?.staleness?.fail_ci_on_orphaned_anchors).toBe(false);
+
+    const ciWorkflow = parseYaml(
+      fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'),
+    ) as {
+      jobs?: {
+        static?: {
+          steps?: Array<{ run?: unknown }>;
+        };
+        verify?: {
+          steps?: Array<{ run?: unknown }>;
+        };
+      };
+    };
+
+    const staticSteps = ciWorkflow.jobs?.static?.steps ?? [];
+    const memoryCheckSteps = staticSteps.filter(
+      (step): step is { run: string } =>
+        typeof step.run === 'string' &&
+        step.run.includes('node ./bin/unchained.js memory check --format json'),
+    );
+    expect(memoryCheckSteps).toHaveLength(1);
+    expect(memoryCheckSteps[0]?.run).not.toContain('--strict');
+
+    const verifySteps = ciWorkflow.jobs?.verify?.steps ?? [];
+    const verifyMemoryCheckSteps = verifySteps.filter(
+      (step) => typeof step.run === 'string' && step.run.includes('memory check'),
+    );
+    expect(verifyMemoryCheckSteps).toHaveLength(0);
+  });
 });

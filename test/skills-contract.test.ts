@@ -36,14 +36,16 @@ const CORE_WORKFLOW_SKILLS = [
 
 const REQUIRED_SOURCE_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
   ['spec-init', ['.unchained/', 'specs-workspace/', 'unchained init', 'unchained status --format json', 'unchained laya setup', 'use_calibrated_defaults: true', 'unchained doctor --format json', 'project.user_language', 'gherkin_keywords_language: "en"']],
-  ['spec-interview', ['now', 'next', 'future', 'Open Questions', 'Example Mapping', 'unchained steps --format json', 'A/B/C', 'specs-workspace/roadmap-sot.md']],
-  ['spec-roadmap', ['specs-workspace/roadmap.md', 'specs-workspace/roadmap-sot.md', 'sot:increment', 'sot:section id="shared-architecture"', 'unchained roadmap-index --reindex', 'ANCHOR_MISSING', 'ANCHOR_DUPLICATE', 'ANCHOR_UNCLOSED']],
-  ['spec-explore', ['specs-workspace/specs/', 'specs-workspace/roadmap-sot.md', 'shared-architecture', 'unchained roadmap-index --check', 'RANGE_STALE', 'unchained resolve-skills --phase spec-explore --format json', '/spec-hotfix', '/spec-reconcile', 'unchained memory note']],
-  ['spec-propose', ['unchained resolve-skills --phase spec-propose --format json', 'content: |', 'unchained archive <change-id> --dry-run', '## Parallel Execution Plan', '| Wave | Lane | Tasks | Exclusive files | Depends on |', 'unchained check-plan', '## Must-Be-True', 'roadmap-sot.md#L<start>-L<end>', 'TestGen-LLM', 'ACH', 'agile-testing-philosophy.md', 'unchained next', '--phase propose']],
+  ['spec-interview', ['now', 'next', 'future', 'Open Questions', 'Example Mapping', 'unchained steps --format json', 'A/B/C', 'ZPD', 'EVOI', 'Fase 0.5', 'Crítico de Premisas', 'Contingent Shift', '/clear', 'Opción 1', 'egm-intent-and-personas.md']],
+  ['spec-roadmap', ['specs-workspace/roadmap.md', 'specs-workspace/artifacts/<slug>/sot.md', 'sot:increment', 'sot:section id="shared-architecture"', 'unchained roadmap-index --reindex', 'unchained roadmap-index --check', 'roadmap-resolve --seal', 'egm-intent-and-personas.md', 'ANCHOR_MISSING', 'ANCHOR_DUPLICATE', 'ANCHOR_UNCLOSED']],
+  ['spec-explore', ['specs-workspace/specs/', 'specs-workspace/artifacts/<slug>/sot.md', '## Completed', 'shared-architecture', 'unchained roadmap-index --check', 'RANGE_STALE', 'unchained resolve-skills --phase spec-explore --format json', 'Lane 0', 'Tier 1', 'Above Tier 1', '/spec-hotfix', '/spec-reconcile', 'unchained memory note']],
+  ['spec-propose', ['unchained resolve-skills --phase spec-propose --format json', 'content: |', 'unchained archive <change-id> --dry-run', '## Parallel Execution Plan', '| Wave | Lane | Tasks | Exclusive files | Depends on |', 'unchained check-plan', '## Must-Be-True', 'specs-workspace/artifacts/<slug>/sot.md#L<start>-L<end>', 'intent_ref', 'intent_digest', 'OUT-n', 'TestGen-LLM', 'ACH', 'agile-testing-philosophy.md', 'unchained next', '--phase propose']],
   ['spec-reconcile', ['Lane 0', 'needs-spec-reconcile', 'unchained drift --format json', 'delta.yaml', 'base_sha256: null', 'unchained lint --corpus', '/spec-verify <change-id>']],
   ['spec-apply', ['## 1. Clean-Session Start and Oracle Lock', 'unchained lock --change <id>', 'unchained impact --change <id>', 'unchained resolve-skills --phase spec-apply --change <id> --format json', 'unchained gate --fast', 'TestGen-LLM', 'ACH', 'locked_paths_during_apply', 'Orchestrated Lane Mode', 'applier-<lane>', '[escape-valve]', '[blocked]', 'unchained next', '--phase apply', '.unchained/memory/adrs/**']],
-  ['spec-verify', ['unchained tamper-check --require-lock --strict', 'unchained check-invariants', 'Must-Be-True', '.unchained/project-guidelines.md', 'ponytail-oracle-rubric.md', 'lock --reconcile', 'lock --mark-verified', 'tamper-revert', 'verify-audit.json', 'LOCK_V1_MIGRATED_TO_V2', 'unchained memory note', '--phase verify --change <id>', 'strict-git-unavailable', '<unchained-memory-data>']],
-  ['spec-archive', ['.unchained/.apply-lock.json', 'unchained archive <change-id> --dry-run', 'git merge-tree', 'specs-workspace/specs/', 'unchained lint --corpus', 'specs-workspace/roadmap.md', '/spec-roadmap', 'unchained memory note']],
+  ['spec-verify', ['unchained tamper-check --require-lock --strict', 'unchained check-invariants', 'Must-Be-True', '.unchained/project-guidelines.md', 'ponytail-oracle-rubric.md', 'intent_ref', 'intent_digest', 'OUT-n', 'Non-goals', 'Falsified by', 'AP-002', 'lock --reconcile', 'lock --mark-verified', 'tamper-revert', 'verify-audit.json', 'LOCK_V1_MIGRATED_TO_V2', 'unchained memory note', '--phase verify --change <id>', 'strict-git-unavailable', '<unchained-memory-data>']],
+  ['spec-archive', ['.unchained/.apply-lock.json', 'unchained archive <change-id> --dry-run', 'git merge-tree', 'specs-workspace/specs/', 'unchained lint --corpus', 'specs-workspace/roadmap.md', '/spec-roadmap', 'unchained roadmap-complete', 'unchained memory note']],
+  ['spec-autopilot', ['--max-retries', '--max-parallel', '--fully-autonomous', '--auto-archive', './references/swarm-protocol.md', 'P.5', '## Active Increment', '## Next Increment']],
+  ['spec-autoroadmap', ['roadmap-resolve --check', 'anchored_only', 'AUTOROADMAP_INTENT_UNRESOLVED', 'roadmap-complete', 'specs-workspace/artifacts/<slug>/sot.md']],
   ['spec-wire', ['.unchained/wires/', '--to all', 'unwire', 'unchained sync --update-lock', 'unchained resolve-skills']],
   ['spec-hotfix', ['hotfix/<slug>', 'unchained check-invariants', 'needs-spec-reconcile', 'unchained drift --format json', '/spec-reconcile']],
   ['spec-laya', ['unchained laya status --format json', 'unchained laya setup', 'unchained laya start --daemon', 'unchained laya doctor --format json', '--review-dataset', 'unchained laya calibrate', 'unchained laya heads promote', '## Guardrails']],
@@ -108,8 +110,9 @@ beforeAll(() => {
 });
 afterAll(() => { if (tmpRoot && fs.existsSync(tmpRoot)) fs.rmSync(tmpRoot, { recursive: true, force: true }); });
 describe('skills-contract (consolidated)', () => {
-  // @sc-wf-14
+  // @sc-wf-14 @sc-egm-01 @sc-egm-06
   test('registers every base skill dynamically and keeps AGENTS.md <150 lines', () => {
+    expect(BASE_SKILL_NAMES).toHaveLength(16);
     expect(BASE_SKILL_NAMES.length).toBeGreaterThanOrEqual(CORE_WORKFLOW_SKILLS.length);
     for (const name of BASE_SKILL_NAMES) {
       const entry = registry.skills.find((s) => s.name === name);
@@ -119,6 +122,11 @@ describe('skills-contract (consolidated)', () => {
     }
     expect(lock.lockfileVersion).toBe(2);
     expect(refs.agentsLines).toBeLessThan(150);
+    const agentsMd = readRepo('AGENTS.md');
+    for (const name of BASE_SKILL_NAMES) {
+      expect(agentsMd, `AGENTS.md missing /${name}`).toContain(`/${name}`);
+    }
+    expect(agentsMd).toContain('other 14 skills');
   });
   // @sc-ape-01 @sc-ape-04 @sc-wf-13
   test.each(BASE_SKILL_NAMES)('validates frontmatter, Language Check, and CLI commands for %s', (name) => {
@@ -164,12 +172,16 @@ describe('skills-contract (consolidated)', () => {
     const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
     expect(second.lockUpdated).toBe(false);
     for (const item of second.skills) { expect(item.written).toBe(false); expect(item.unchanged).toBe(true); }
-    for (const n of ['spec-autopilot', 'spec-autoroadmap']) {
+    for (const n of ['spec-roadmap', 'spec-autopilot', 'spec-autoroadmap']) {
       const sr = path.join(REPO_ROOT, 'skills', n, 'references');
       const cr = path.join(REPO_ROOT, '.agents', 'skills', n, 'references');
       const files = listMd(sr);
       expect(listMd(cr)).toEqual(files);
       for (const f of files) expect(computeSha256(fs.readFileSync(path.join(cr, f), 'utf8'))).toBe(computeSha256(fs.readFileSync(path.join(sr, f), 'utf8')));
+    }
+    const egmRef = readRepo('skills', 'spec-roadmap', 'references', 'egm-intent-and-personas.md');
+    for (const t of ['MIT', 'Apache-2.0', 'Paraphrase First', 'decision_fidelity', 'codebase_details', 'design_critic', 'zoom_out', 'OQ-IG-01', 'AP-002', '/clear']) {
+      expect(egmRef, `egm-intent-and-personas.md missing '${t}'`).toContain(t);
     }
     expect(fs.existsSync(path.join(tmpRoot, '.agents', 'skills', 'spec-verify', 'references', 'ponytail-oracle-rubric.md'))).toBe(true);
     expect(getSnap('spec-apply').source).not.toContain('ponytail-oracle-rubric');
@@ -190,6 +202,38 @@ describe('skills-contract (consolidated)', () => {
     expect(refs.prompts).not.toContain('proposer.md');
     expect(refs.prompts).not.toContain('gate-<k>.md');
     for (const f of ['--max-retries', '--max-parallel', '--fully-autonomous', '--auto-archive', './references/swarm-protocol.md', '## Active Increment', '## Next Increment']) expect(getSnap('spec-autopilot').source).toContain(f);
+    expect(getSnap('spec-autopilot').source).not.toContain('Gemini Neon (Medium)');
+    expect(refs.swarm).toContain('P.5');
+    expect(refs.swarm).toContain('comprehension');
+    expect(refs.swarm).toContain('OQ-IG-01');
+    const failureModes = readRepo('skills', 'spec-autopilot', 'references', 'failure-modes-and-gates.md');
+    expect(failureModes).not.toContain('workflow-skills-contract');
+    expect(failureModes).toContain('test/skills-contract.test.ts');
+  });
+  // @sc-egm-03 @sc-egm-05 @sc-egm-06
+  test('enforces sot.md write exclusivity and bans &&/|| in PowerShell 5.1 skill blocks', () => {
+    expect(getSnap('spec-roadmap').source).toMatch(/only.*skill.*authorized.*sot\.md|única skill autorizada.*sot\.md|exclusive.*write.*ownership.*spec-roadmap/i);
+    for (const n of ['spec-explore', 'spec-propose', 'spec-verify', 'spec-archive']) {
+      expect(getSnap(n).source, `${n} must forbid editing sot.md`).toMatch(/exclusive write ownership belongs to `\/spec-roadmap`|prohibido crear, editar o reescribir/i);
+    }
+    const autopilotBundle = [
+      getSnap('spec-autopilot').source,
+      fs.readFileSync(path.join(REPO_ROOT, 'skills/spec-autopilot/references/swarm-protocol.md'), 'utf8'),
+      fs.readFileSync(path.join(REPO_ROOT, 'skills/spec-autopilot/references/subagent-prompts.md'), 'utf8'),
+    ].join('\n');
+    expect(autopilotBundle).not.toContain('Siempre auto-responde con Opción A');
+    expect(autopilotBundle).not.toContain('<= 5 preguntas A/B/C');
+    expect(autopilotBundle).not.toContain('forces Option A auto-answers');
+    for (const f of collectFiles(path.join(REPO_ROOT, 'skills')).filter((p) => p.endsWith('.md'))) {
+      const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+      let inPs = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        if (/^\s*```(powershell|ps1)\b/i.test(line)) { inPs = true; continue; }
+        if (inPs && /^\s*```/.test(line)) { inPs = false; continue; }
+        if (inPs) expect(line, `${f}:${i + 1} uses &&/|| in PowerShell 5.1`).not.toMatch(/&&|\|\|/);
+      }
+    }
   });
   // @sc-ar-02 @sc-ar-03 @sc-ar-04
   test('validates spec-autoroadmap flags, bootstrap, push policy, and docs parity', () => {
@@ -197,7 +241,9 @@ describe('skills-contract (consolidated)', () => {
     for (const t of ['--only-active', '--only ', '--from ', '--max-specs', '--max-retries', '--max-parallel', 'roadmap-bootstrap', 's<N>-pilot', 'git remote get-url origin', 'PUSHED_ORIGIN_MAIN: NO (no-remote)', 'FAILED_MERGE_OR_PUSH']) expect(ar).toContain(t);
     expect(ar).not.toContain('## 4. Protocolo de Quiesce');
     expect(refs.pilot).toContain('swarm budget-check --change <change-id>');
+    expect(refs.pilot).toContain('anchored_only');
     expect(refs.recovery).toContain('OQ #5');
+    expect(refs.recovery).toContain('roadmap-resolve --check');
     expect(refs.initTs).toContain("'auto-prompt-engineering':");
     expect(refs.initTs).toContain("'spec-autoroadmap':");
     for (const g of [refs.enGuide, refs.esGuide]) {

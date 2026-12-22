@@ -23,7 +23,6 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y las secciones compartidas (`L1-L392`), minimizando consumo de contexto.
 
-- `adaptive-intent-interview-and-egm-skills`: **Protocolo adaptativo de intención, Goldfish pre-código directo y fin de Opción A ciega:** reimplementar bajo `MIT` `skills/spec-roadmap/references/egm-intent-and-personas.md` y actualizar `spec-roadmap`, `spec-interview`, `spec-explore`, `spec-propose`, `spec-verify`, `spec-archive`, `spec-autopilot` y `spec-autoroadmap` (preservando exactos `16` directorios en `skills/`), imponiendo flujo ZPD/EVOI + Crítico de Premisas + CFF *premortem* + `/clear`, exclusividad de `/spec-roadmap` sobre `sot.md`, despacho Goldfish directo sin sintetizador anidado, formalizador de razonamiento alto en `spec-propose`, política `anchored_only` en `spec-autoroadmap` y sincronización de `AGENTS.md` (`16` skills). Depende de: `roadmap-slug-artifacts-and-resolve-gate`. SoT: [artifacts/intent-and-egm-roadmap-governance/sot.md#L481-L497](artifacts/intent-and-egm-roadmap-governance/sot.md#L481-L497) `L481-L497`
 - `goldfish-circuit-breaker-evals-and-bilingual-docs`: **Presupuesto Goldfish en Circuit Breaker, detección `S4`/`S5`, evals Loop 2 y paridad bilingüe:** contabilizar rondas/tokens Goldfish por Risk Tier y detectar *churn* `S4`/`S5` vía `seen_fingerprints` (BLAKE2b) en `src/core/swarm-circuit-breaker.ts`; agregar tareas `T7`/`T8` a `evals/agent-evals.yaml` y simuladores de 4 arquetipos en `src/evals/`; sanear artefactos legacy (`roadmap-laya.md`, `roadmap.md.ignoredontreadthisfile`) y sincronizar los 5 espejos de `docs/spanish/`. Depende de: `roadmap-slug-artifacts-and-resolve-gate`, `adaptive-intent-interview-and-egm-skills`. SoT: [artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516](artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516) `L501-L516`
 
 ### Open Questions
@@ -34,6 +33,7 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
   - `owner`: Maintainer
   - `trigger`: durante `/spec-explore adaptive-intent-interview-and-egm-skills` (antes de sellar P.5 para Tier 3–4).
   - Evidencia esperada: prueba E2E de aislamiento de subagente `comprehension` en Antigravity CLI registrando ausencia de lectura implícita de `AGENTS.md`/`GEMINI.md`.
+  - **Resolución (2026-12-22 — Opción A):** Verificado en entorno local `agy.exe` `1.6.1` (`agy --help` y `agy changelog`): no existe flag nativo para excluir `AGENTS.md`/`GEMINI.md` en subagentes y las reglas de workspace siguen auto-inyectándose con prioridad sobre instrucciones integradas. Se exige encabezado explícito de aislamiento de host en el prompt del revisor `comprehension` (en `skills/spec-roadmap/references/egm-intent-and-personas.md` y sub-paso P.5 de `spec-autopilot`) junto con declaración honesta de `isolation_mode` y advertencia de host en `goldfish-review.md`. La prueba E2E negativa en `agy 1.6.1` queda como verificación posterior sin bloquear `spec-propose`.
 - **OQ-IG-02 — Recalibración de umbrales Loop 2 (`XY >= 75%`, `ReqAlign >= 0.75`, enmienda CFF `>10%`) y línea base de latencia Goldfish:** fijar umbrales definitivos tras medir el baseline real en Unchained (comparando `2×5` previo vs. protocolo adaptativo y `1` revisor fresco vs. `3–4` lentes).
   - `owner`: Maintainer
   - `trigger`: al completar `goldfish-circuit-breaker-evals-and-bilingual-docs`.
@@ -121,3 +121,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 - [x] opt-in-vector-sidecar-and-wrrf-rerank (archived 2026-12-22)
 - [x] memory-evals-and-loop2-calibration (archived 2026-12-22)
 - [x] roadmap-slug-artifacts-and-resolve-gate (archived 2026-12-22)
+- [x] adaptive-intent-interview-and-egm-skills (archived 2026-12-22)

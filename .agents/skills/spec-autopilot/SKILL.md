@@ -18,7 +18,7 @@ disable-model-invocation: true
 3. Keep contract parity: author `specs-workspace/` artifacts in `project.user_language` while preserving machine-contract markers, YAML keys, CLI commands, and Gherkin keywords (`Feature`, `Rule`, `Scenario`, `Given`, `When`, `Then`, `And`, `But`) in exact English.
 
 ## Canonical Protocol Source
-All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, quiesce, Escape Valve, 4-case Tamper Triage, worker naming, XML brief template, and the single table of 5 allowed differences vs `/spec-autoroadmap`) live exclusively in [references/swarm-protocol.md](./references/swarm-protocol.md). Do not duplicate or override protocol rules here.
+All operational rules for the `P -> P.5 -> L -> A -> G -> X` workflow (parallel waves, direct parallel Goldfish review, quiesce, Escape Valve, 4-case Tamper Triage, worker naming, XML brief template, and the single table of 5 allowed differences vs `/spec-autoroadmap`) live exclusively in [references/swarm-protocol.md](./references/swarm-protocol.md). Do not duplicate or override protocol rules here.
 
 - Role contracts and `SystemPrompt` definitions: [references/subagent-prompts.md](./references/subagent-prompts.md)
 - Known failure modes, shell/build cautions, and gates: [references/failure-modes-and-gates.md](./references/failure-modes-and-gates.md)
@@ -28,14 +28,14 @@ All operational rules for the `P -> L -> A -> G -> X` workflow (parallel waves, 
 - `<change-id>` (required; or roadmap slug/topic to promote).
 - `--max-retries <N>` (optional, default `3`): maximum `gate <-> applier` rounds and `applier <-> lverif` cycles per lane.
 - `--max-parallel <N>` (optional, default `4`): maximum number of appliers running concurrently inside a single wave.
-- `--fully-autonomous` (optional, default `false` when invoking `/spec-autopilot` directly; implicitly `true` under `/spec-autoroadmap`): forces Option A auto-answers on `spec-interview` questions without pausing on UX or configuration ambiguities.
+- `--fully-autonomous` (optional, default `false` when invoking `/spec-autopilot` directly; implicitly `true` under `/spec-autoroadmap`): enforces the `anchored_only` policy on `spec-interview` questions (auto-answers only `kind: technical_default` items backed by a verifiable `anchor_ref`; stops fail-closed with `AUTOROADMAP_INTENT_UNRESOLVED` on `intent_or_outcome` or unanchored items).
 - `--auto-archive` (optional, default `true`): automatically spawns a final `archiver` worker (`MODE: AUTOPILOT`, or `unchained-archiver` subagent in `SEQUENTIAL_FALLBACK`) after gatekeeper approval to archive the change; pass `--no-auto-archive` (or `--auto-archive=false`) to skip auto-archiving. **Blocked if `SOURCE_OF_TRUTH_NOTES` is non-empty** until explicit human confirmation.
 
 ## Default Worker Models
 | Phase / Role | Workers | Default Model |
 | :--- | :--- | :--- |
 | `explore`, `interview` | `proposer` (initial phase) | `Gemini Helium (High)` |
-| `propose` | `proposer` (switched via `swarm{action:"model"}` after interview, or dedicated subagent in `SEQUENTIAL_FALLBACK`) | `Gemini Neon (Medium)` |
+| `propose` | `proposer` (keeps high-reasoning model; no downgrade to medium) | `Gemini Helium (High)` |
 | `apply` | `applier-<lane>`, `featfix-<ronda>` | `Gemini Helium (Medium)` |
 | `verify` | `lverif-<k>`, `gate-<ronda>` | `Gemini Helium (High)` |
 | `archive` | `archiver` | `Gemini Helium (Medium)` |

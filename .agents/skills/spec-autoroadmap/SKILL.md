@@ -3,9 +3,12 @@ name: spec-autoroadmap
 description: >-
   Orquesta automáticamente la ejecución secuencial de un roadmap Unchained completo
   (`## Active Increment` en orden topológico y promoción automática de `## Next Increment`
-  resolviendo `Open Questions` con Opción A), lanzando un piloto de swarm `s<N>-pilot`
+  bajo política `anchored_only`: solo `kind: technical_default` con `anchor_ref`,
+  deteniéndose *fail-closed* con `AUTOROADMAP_INTENT_UNRESOLVED` ante preguntas
+  `intent_or_outcome` o no ancladas), lanzando un piloto de swarm `s<N>-pilot`
   por cada spec (appliers paralelos por lane + verificadores de lane + gatekeeper)
-  hasta archivar, mergear y pushear a `origin/main` sin saturar el contexto raíz.
+  hasta archivar, mergear, cerrar con `roadmap-complete` y pushear a `origin/main`
+  sin saturar el contexto raíz.
   Usar cuando el usuario invoca /spec-autoroadmap o pide ejecutar múltiples specs del
   roadmap de forma autónoma en sesiones largas.
 disable-model-invocation: true
@@ -22,14 +25,14 @@ disable-model-invocation: true
 Todo el ciclo interno de cada spec (`propose -> lock -> apply (waves paralelas) -> verify (lane verifiers + gatekeeper) -> escape valve -> tamper triage -> cierre`), el **Blackboard tipado `4A`** (`.unchained/.swarm-tmp/<change-id>/{state.json,briefs/,handoffs/,digests/,logs/}` vía `unchained swarm brief|packet|digest` con eventos de board de `1–3` líneas) y las únicas diferencias permitidas con `/spec-autopilot` se definen exclusivamente en [../spec-autopilot/references/swarm-protocol.md](../spec-autopilot/references/swarm-protocol.md). No duplicar ni sobrescribir esas reglas aquí.
 
 ## 2. Parámetros de Invocación
-- **Sin parámetros (default):** ejecuta todas las specs pendientes de `## Active Increment` (ordenadas topológicamente por `Depende de:`) y, al agotarlas, **promueve y ejecuta automáticamente** los ítems de `## Next Increment` (también ordenados topológicamente por `Depende de:`) resolviendo sus `Open Questions` asociadas con **Opción A**. **Nunca** promueve `## Future Possibilities`.
+- **Sin parámetros (default):** ejecuta todas las specs pendientes de `## Active Increment` (ordenadas topológicamente por `Depende de:`) y, al agotarlas, **promueve y ejecuta automáticamente** los ítems de `## Next Increment` (también ordenados topológicamente por `Depende de:`) aplicando la política **`anchored_only`** sobre sus `Open Questions` (solo auto-resuelve `kind: technical_default` con `anchor_ref` verificable; ante cualquier `intent_or_outcome` o pregunta no anclada detiene *fail-closed* con **`AUTOROADMAP_INTENT_UNRESOLVED`**). **Nunca** promueve `## Future Possibilities`.
 - `--only-active`: ejecuta únicamente las specs pendientes de `## Active Increment` sin promover `## Next Increment`.
 - `--only <slug1,slug2,...>`: ejecuta solo los slugs indicados (respetando dependencias declaradas si ambos están en la lista).
 - `--from <slug>`: inicia la cola a partir del slug indicado (útil para reanudar o saltar manualmente).
 - `--max-specs <N>`: limita la cantidad máxima de specs a procesar en la sesión actual.
 - `--max-retries <N>` (opcional, default `3`): cantidad máxima de rondas `gate <-> applier` y de ciclos `applier <-> lverif` por lane dentro de cada piloto.
 - `--max-parallel <N>` (opcional, default `4`): cantidad máxima de appliers ejecutándose en paralelo dentro de una misma wave.
-- `--fully-autonomous` (implícito `true` en `/spec-autoroadmap`): todas las `Open Questions` y preguntas de `spec-interview` se resuelven automáticamente con Opción A.
+- **Política `anchored_only` (reemplaza la antigua Opción A ciega):** en `/spec-autoroadmap` está prohibido auto-resolver `Open Questions` o preguntas de `spec-interview` eligiendo una "Opción A" sin ancla. Solo se permiten resoluciones autónomas cuando **`kind: technical_default`** y existe un **`anchor_ref`** verificable (`SOURCE_OF_TRUTH.md`, `specs-workspace/artifacts/<slug>/sot.md` o `.unchained/invariants.yaml`). Cualquier pregunta `intent_or_outcome` o sin `anchor_ref` dispara detención *fail-closed* con código **`AUTOROADMAP_INTENT_UNRESOLVED`**.
 
 ## 3. Arquitectura Swarm de 2 Niveles y Reglas de Aislamiento
 Para evitar la saturación de contexto en sesiones largas, el sistema opera en **2 niveles estrictos** dentro del mismo swarm:
@@ -56,15 +59,16 @@ Para evitar la saturación de contexto en sesiones largas, el sistema opera en *
    - `Test-Path .unchained/.apply-lock.json` debe ser `False`.
    - Ejecutar `node bin/unchained.js status --format json`.
    - Si alguna precondición falla, **detener *fail-closed*** y reportar el diagnóstico exacto para reanudación.
-2. **Bootstrap automático de roadmap (antes de crear cualquier rama `feat/`):**
-   - Comprobar `Test-Path specs-workspace/roadmap.md` y `Test-Path specs-workspace/roadmap-sot.md`.
-   - Si falta cualquiera de los dos: invocar un subagente dedicado (`roadmap-bootstrap` / `unchained-roadmap-bootstrap`) que ejecute el flujo completo de `/spec-roadmap` (2 rondas fijas de 5 preguntas `A/B/C` al usuario, creación/actualización de `specs-workspace/roadmap.md` y `specs-workspace/roadmap-sot.md`, y `node bin/unchained.js roadmap-index --reindex`).
-   - Validar `node bin/unchained.js roadmap-index --check` en verde antes de construir la cola o crear ramas `feat/<slug>`. Si el usuario cancela o falla el índice, **detener *fail-closed*** sin crear ramas.
-3. Leer `specs-workspace/roadmap.md`, listar `specs-workspace/changes/archive/` (más `specs-workspace/changes/` activos) y **extraer el índice de rangos de `specs-workspace/roadmap-sot.md`**:
+2. **Bootstrap y compuerta *fail-closed* de roadmap en Fase 0 (antes de crear cualquier rama `feat/`):**
+   - Comprobar `Test-Path specs-workspace/roadmap.md` y `Test-Path specs-workspace/artifacts/<slug>/sot.md`.
+   - Si falta cualquiera de los dos: invocar un subagente dedicado (`roadmap-bootstrap` / `unchained-roadmap-bootstrap`) que ejecute el flujo completo de `/spec-roadmap` (protocolo adaptativo ZPD/EVOI de [../spec-roadmap/references/egm-intent-and-personas.md](../spec-roadmap/references/egm-intent-and-personas.md), creación/actualización de `specs-workspace/roadmap.md` y `specs-workspace/artifacts/<slug>/sot.md`, pausa ociosa previa a `node bin/unchained.js roadmap-resolve --seal`, y `node bin/unchained.js roadmap-index --reindex`).
+   - Validar **obligatoriamente** en verde `node bin/unchained.js roadmap-index --check` **y** `node bin/unchained.js roadmap-resolve --check --slug <slug>` antes de construir la cola o crear ramas `feat/<slug>`. Si el usuario cancela, falla el índice o falla `roadmap-resolve --check`, **detener *fail-closed*** sin crear ramas.
+   - Aplicar política **`anchored_only`** sobre las `Open Questions` asociadas a cada ítem: si existe alguna `Open Question` de tipo **`intent_or_outcome`** o sin `anchor_ref` verificable, **detener *fail-closed*** con **`AUTOROADMAP_INTENT_UNRESOLVED`** antes de crear ramas `feat/<slug>`.
+3. Leer `specs-workspace/roadmap.md`, listar `specs-workspace/changes/archive/` (más `specs-workspace/changes/` activos) y **extraer el índice de rangos de `specs-workspace/artifacts/<slug>/sot.md`**:
    - Omitir automáticamente cualquier `<change-id>` ya listado en `## Completed` o archivado en `specs-workspace/changes/archive/`.
-   - Parsear las viñetas `` - `<change-id>` (Orden N | Depende de: ... | SoT: [roadmap-sot.md#L<inicio>-L<fin>](...) `L<inicio>-L<fin>`) — ... `` bajo `## Active Increment` y `## Next Increment`.
+   - Parsear las viñetas `` - `<change-id>` (Orden N | Depende de: ... | SoT: [sot.md#L<inicio>-L<fin>](...) `L<inicio>-L<fin>`) — ... `` bajo `## Active Increment` y `## Next Increment`.
    - Construir el grafo de dependencias y el **orden topológico determinista** tanto para `## Active Increment` como para `## Next Increment` usando `Depende de:` (solo cuentan dependencias que **no** estén en `## Completed` o `archive/`). Si hay ciclos o dependencias inexistentes sin archivar, detener *fail-closed*.
-   - Para cada ítem, extraer su rango `SoT` exacto (`specs-workspace/roadmap-sot.md#L<inicio>-L<fin>` + sección `shared-architecture`) y asociar únicamente las `### Open Questions` numeradas cuyo `trigger` o título corresponda al `<change-id>` (ignorando preguntas de releases ajenas como Trusted Publisher).
+   - Para cada ítem, extraer su rango `SoT` exacto (`specs-workspace/artifacts/<slug>/sot.md#L<inicio>-L<fin>` + sección `shared-architecture`) y asociar únicamente las `### Open Questions` numeradas cuyo `trigger` o título corresponda al `<change-id>` (ignorando preguntas de releases ajenas como Trusted Publisher).
    - Aplicar filtros `--only-active`, `--only`, `--from` y `--max-specs`. Si la cola queda vacía, informar al usuario y finalizar en verde.
 4. Preparar el swarm (`title`, y `monitor` si está disponible) y publicar el checklist de specs con `update_steps`.
 
@@ -85,14 +89,15 @@ Para cada `<slug>` de la cola (posición `<N>`, 1-indexada):
    - Si `STATUS: FAILED_*` (incluido `FAILED_MERGE_OR_PUSH`) o `STATUS: ABORTED_*`:
      - **Fail-fast global:** marcar la spec `failed` en `update_steps`, hacer `kill` de `s<N>-pilot` solo tras confirmar que no dejó trabajo pendiente de recuperación (o dejarlo si se necesita inspeccionar), **no** modificar `main` (preservar el merge local si ya ocurrió antes de un push rechazado), **no** ejecutar `node bin/unchained.js unlock`, `git reset --hard` ni `git push --force`, y saltar de inmediato a Fase 2.
 
-### Fase 2 — Reporte Final Consolidado (o de Interrupción y Reanudación)
-1. Postear `[done] <resumen>` sin `@` si hay monitor y actualizar `update_steps` con el estado final de la cola.
-2. Presentar en el idioma del usuario:
+### Fase 2 — Cierre de Roadmap y Reporte Final Consolidado (o de Interrupción y Reanudación)
+1. **Cierre del roadmap `<slug>`:** cuando la cola del roadmap termine con `0` incrementos pendientes y `main` limpio, ejecutar `node bin/unchained.js roadmap-complete --slug <slug>` para marcar formalmente el cierre de `specs-workspace/artifacts/<slug>/sot.md` e indexar su estado final.
+2. Postear `[done] <resumen>` sin `@` si hay monitor y actualizar `update_steps` con el estado final de la cola.
+3. Presentar en el idioma del usuario:
    - Tabla resumen de todas las specs procesadas (`slug`, `origen`, `estado`, `Tier`, `EXECUTION_MODE`, `lanes`, `rondas gate`, `commit` en `main` / `rama`, `PUSHED_ORIGIN_MAIN`).
-   - Lista de `Open Questions` promovidas y resueltas automáticamente con Opción A.
+   - Lista de `Open Questions` resueltas bajo política `anchored_only` (`kind: technical_default` + `anchor_ref` exacto) o bloqueo `AUTOROADMAP_INTENT_UNRESOLVED` si corresponde.
    - Bloque consolidado de **`SOURCE_OF_TRUTH_NOTES`** pendientes de aprobación humana (recordar que `SOURCE_OF_TRUTH.md` nunca se editó automáticamente).
    - Destacados no bloqueantes del Advisory Judge y `ESCAPE_VALVE_NOTES`.
-   - Si hubo detención *fail-fast* (incluido `FAILED_MERGE_OR_PUSH`): causa exacta, estado de la rama `feat/<slug>` / `main` / `.unchained/.apply-lock.json` y pasos concretos para destrabar y reanudar `/spec-autoroadmap`.
+   - Si hubo detención *fail-fast* (incluido `FAILED_MERGE_OR_PUSH` o `AUTOROADMAP_INTENT_UNRESOLVED`): causa exacta, estado de la rama `feat/<slug>` / `main` / `.unchained/.apply-lock.json` y pasos concretos para destrabar y reanudar `/spec-autoroadmap`.
 
 ## 5. Política de `git push` Automático (`OQ #5`)
 - Verificar existencia de remoto con `git remote get-url origin`.
@@ -102,7 +107,8 @@ Para cada `<slug>` de la cola (posición `<N>`, 1-indexada):
 ## 6. Guardrails No Negociables
 - Delegar siempre `spec-propose`, `spec-apply`, `spec-verify` y `spec-archive` a un `s<N>-pilot` nuevo por spec, manteniendo el orquestador raíz enfocado exclusivamente en la cola y la salud del swarm.
 - Procesar las specs de forma estrictamente secuencial (`1` a la vez), porque el repositorio mantiene un único `.apply-lock.json` y una única copia de trabajo compartida.
-- Validar `specs-workspace/roadmap.md`, `specs-workspace/roadmap-sot.md` y `node bin/unchained.js roadmap-index --check` antes de crear cualquier rama `feat/`, asegurando que las dependencias y rangos `SoT` sean consistentes.
+- Validar `specs-workspace/roadmap.md`, `specs-workspace/artifacts/<slug>/sot.md`, `node bin/unchained.js roadmap-index --check` y `node bin/unchained.js roadmap-resolve --check --slug <slug>` antes de crear cualquier rama `feat/`, aplicando política `anchored_only` (`AUTOROADMAP_INTENT_UNRESOLVED` ante `intent_or_outcome` o falta de `anchor_ref`).
+- Cerrar el roadmap completado ejecutando `node bin/unchained.js roadmap-complete --slug <slug>` sobre `main` limpio cuando queden `0` incrementos pendientes.
 - Detener la cola inmediatamente (**fail-fast global**) ante cualquier fallo irrecuperable, preservando intacta la evidencia para diagnosticar y reanudar de forma segura.
 - Mantener `SOURCE_OF_TRUTH.md` intacto durante la ejecución autónoma; acumular las notas en `SOURCE_OF_TRUTH_NOTES` para que el humano apruebe explícitamente cualquier enmienda canónica.
 - Preservar la integridad de `main` y de las compuertas anti-tamper usando `git push origin main` sin `--force` y reportando con honestidad cualquier conflicto de merge o alerta de `tamper-check`.

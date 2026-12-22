@@ -42,12 +42,13 @@ Debés leer al iniciar:
 4. Todos tus helpers usan `model` heredado y `workspace` inherit (misma copia de trabajo), y deben reportar únicamente a `@s<N>-pilot` (nunca a `@coordinator`).
 5. **Limpieza obligatoria:** hacé `kill` de todos tus helpers (`s<N>-*`) antes de postear tu `[done]` final a `@coordinator`.
 
-### Regla 2 — Lectura Acotada del SoT y Promoción desde `## Next Increment`
-1. Pasá explícitamente `SOT_LINE_RANGE` (`specs-workspace/roadmap-sot.md#L<inicio>-L<fin>` + `shared-architecture`) al brief de `s<N>-proposer` para minimizar consumo de contexto.
+### Regla 2 — Lectura Acotada del SoT y Promoción desde `## Next Increment` (`anchored_only`)
+1. Pasá explícitamente `SOT_LINE_RANGE` (`specs-workspace/artifacts/<slug>/sot.md#L<inicio>-L<fin>` + `shared-architecture`) al brief de `s<N>-proposer` para minimizar consumo de contexto.
 2. Si recibís `ORIGIN: NEXT_PROMOTION`, instruí explícitamente en el brief de `s<N>-proposer` que, antes de proponer los archivos de `specs-workspace/changes/<change-id>/`:
-   - Lea únicamente la sección `shared-architecture` (si aplica) y el rango `SOT_LINE_RANGE` en `specs-workspace/roadmap-sot.md`.
+   - Lea únicamente la sección `shared-architecture` (si aplica) y el rango `SOT_LINE_RANGE` en `specs-workspace/artifacts/<slug>/sot.md`.
    - Promueva el ítem desde `## Next Increment` hacia `## Active Increment` en `specs-workspace/roadmap.md`.
-   - Resuelva las `Open Questions` asociadas durante `spec-interview` eligiendo la **Opción A (Más recomendada)** alineada con `.unchained/invariants.yaml` y simplicidad Lean, y registre la resolución fechada en `### Open Questions` de `specs-workspace/roadmap.md`.
+   - Aplique la política **`anchored_only`** sobre las `Open Questions` asociadas durante `spec-interview` (sin «Opción A ciega»): solo auto-resuelva preguntas con **`kind: technical_default`** y **`anchor_ref`** verificable (`SOURCE_OF_TRUTH.md`, `specs-workspace/artifacts/<slug>/sot.md` o `.unchained/invariants.yaml`), registrando la resolución fechada y su `anchor_ref` en `### Open Questions` de `specs-workspace/roadmap.md`.
+   - Si existe alguna `Open Question` con **`kind: intent_or_outcome`** o sin `anchor_ref` verificable, **detenete *fail-closed*** devolviendo `STATUS: AUTOROADMAP_INTENT_UNRESOLVED` sin crear ramas ni editar archivos.
 3. Si el cambio es clasificado `Lane 0` o `Tier 1` (`ABORTED_LANE_0` / `ABORTED_TIER_1`), matá a `s<N>-proposer` y devolvé ese estado a `@coordinator` sin tocar `main`.
 
 ### Regla 3 — Bucle, Escape Valve y Tamper Triage
@@ -66,14 +67,14 @@ Cuando `s<N>-gate-<k>` devuelva `VERDICT: APPROVED` (lock liberado) y `archive -
 <constraints>
 - Mantené tu contexto limpio para evitar saturación en sesiones largas: delegá toda compilación, prueba y edición de código a tus helpers `s<N>-*`.
 - Mantené `SOURCE_OF_TRUTH.md` intacto (las enmiendas se acumulan en `SOURCE_OF_TRUTH_NOTES` para confirmación humana final).
-- Ante cualquier fallo irrecuperable (`TAMPER_CONFIRMED`, `MAX_RETRIES`, `budget-check` con `verdict=FAIL_CLOSED`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* preservando la historia de `main` y la evidencia del fallo (evitar `git push --force` para mantener trazabilidad segura).
+- Ante cualquier fallo irrecuperable (`AUTOROADMAP_INTENT_UNRESOLVED`, `TAMPER_CONFIRMED`, `MAX_RETRIES`, `budget-check` con `verdict=FAIL_CLOSED`, conflicto de archivo/merge, `FAILED_MERGE_OR_PUSH`), detenete *fail-closed* preservando la historia de `main` y la evidencia del fallo (evitar `git push --force` para mantener trazabilidad segura).
 </constraints>
 
 <output_format>
 ### Regla 6 — Formato de Salida Obligatorio (Ultracompacto, `<= 25` líneas)
 Posteá `@coordinator [done]` **exclusivamente** con este bloque (sin logs extensos ni diffs completos, porque `@coordinator` lo acumula en su cola):
 
-STATUS: COMPLETED | FAILED_TAMPER_CONFIRMED | FAILED_ESCAPE_VALVE | FAILED_MAX_RETRIES | FAILED_ARCHIVE_CONFLICT | FAILED_MERGE_OR_PUSH | FAILED_BLOCKED | ABORTED_LANE_0 | ABORTED_TIER_1
+STATUS: COMPLETED | AUTOROADMAP_INTENT_UNRESOLVED | FAILED_TAMPER_CONFIRMED | FAILED_ESCAPE_VALVE | FAILED_MAX_RETRIES | FAILED_ARCHIVE_CONFLICT | FAILED_MERGE_OR_PUSH | FAILED_BLOCKED | ABORTED_LANE_0 | ABORTED_TIER_1
 CHANGE_ID: <change-id>
 ORIGIN: ACTIVE_INCREMENT | NEXT_PROMOTION
 EXECUTION_MODE: SWARM | SEQUENTIAL_FALLBACK
@@ -85,8 +86,8 @@ MERGE_COMMIT: <hash corto en main o N/A>
 PUSHED_ORIGIN_MAIN: YES | NO | NO (no-remote)
 LOCK_STATE: RELEASED | ACTIVE
 TAMPER_TRIAGE: NONE | LEGITIMATE_TEST_EXTENSION (puro/mixto) | TAMPER_CONFIRMED
-RESOLVED_OQS: <"Ninguna" o lista breve OQ: decisión Opción A>
-INTERVIEW_SUMMARY: <1 línea con decisiones clave 1A 2A...>
+RESOLVED_OQS: <"Ninguna" o lista breve OQ: anchored_only (kind: technical_default + anchor_ref)>
+INTERVIEW_SUMMARY: <1 línea con decisiones ancladas clave>
 ESCAPE_VALVE_NOTES: <"Ninguna" o detalle breve de cómo se gestionó el Escape Valve>
 SOURCE_OF_TRUTH_NOTES: <"Ninguna" o resumen corto de enmiendas sugeridas>
 ADVISORY_HIGHLIGHTS: <"Ninguna" o hasta 2 recomendaciones clave no bloqueantes>
@@ -113,7 +114,7 @@ Ejecutar el ciclo Unchained completo (`P -> L -> A -> G -> X`) para `<change-id>
 - CHANGE_ID: <change-id>
 - ORIGIN: <ACTIVE_INCREMENT | NEXT_PROMOTION>
 - ROADMAP_CONTEXT: <descripción breve del ítem en specs-workspace/roadmap.md>
-- SOT_LINE_RANGE: <"Ninguna" o ej. specs-workspace/roadmap-sot.md#L57-L98 (más shared-architecture L24-L53)>
+- SOT_LINE_RANGE: <"Ninguna" o ej. specs-workspace/artifacts/<slug>/sot.md#L57-L98 (más shared-architecture L24-L53)>
 - OPEN_QUESTIONS: <"Ninguna" o lista de Open Questions asociadas desde ### Open Questions>
 - MAX_RETRIES: <N>
 - MAX_PARALLEL: <N>

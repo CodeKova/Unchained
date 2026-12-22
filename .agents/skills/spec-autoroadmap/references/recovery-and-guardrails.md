@@ -6,21 +6,22 @@ Referencia operativa para el orquestador raíz (`spec-autoroadmap`) en Windows P
 
 ## 1. Ordenamiento Topológico y Promoción de `specs-workspace/roadmap.md`
 
-1. **Bootstrap automático de roadmap en Fase 0 (antes de crear ramas `feat/`):**
-   - Comprobar `Test-Path specs-workspace/roadmap.md` y `Test-Path specs-workspace/roadmap-sot.md`.
-   - Si falta cualquiera de los dos, invocar un subagente dedicado (`roadmap-bootstrap` / `unchained-roadmap-bootstrap`) que ejecute el flujo completo de `/spec-roadmap` (2 rondas fijas de 5 preguntas `A/B/C` al usuario, creación/actualización de ambos archivos y `node bin/unchained.js roadmap-index --reindex`).
-   - Validar `node bin/unchained.js roadmap-index --check` en verde antes de construir la cola. Si el usuario cancela o falla el índice, detener *fail-closed* sin crear ramas.
+1. **Bootstrap y validación *fail-closed* de roadmap en Fase 0 (antes de crear ramas `feat/`):**
+   - Comprobar `Test-Path specs-workspace/roadmap.md` y `Test-Path specs-workspace/artifacts/<slug>/sot.md`.
+   - Si falta cualquiera de los dos, invocar un subagente dedicado (`roadmap-bootstrap` / `unchained-roadmap-bootstrap`) que ejecute el flujo completo de `/spec-roadmap` (protocolo adaptativo ZPD/EVOI, creación/actualización de `specs-workspace/roadmap.md` y `specs-workspace/artifacts/<slug>/sot.md`, pausa ociosa previa a `node bin/unchained.js roadmap-resolve --seal` y `node bin/unchained.js roadmap-index --reindex`).
+   - Validar en verde `node bin/unchained.js roadmap-index --check` **y** `node bin/unchained.js roadmap-resolve --check --slug <slug>` antes de construir la cola. Si el usuario cancela, falla el índice o falla `roadmap-resolve --check`, detener *fail-closed* sin crear ramas.
+   - Aplicar política **`anchored_only`**: detener *fail-closed* con **`AUTOROADMAP_INTENT_UNRESOLVED`** si alguna `Open Question` asociada tiene `kind: intent_or_outcome` o carece de `anchor_ref` verificable (solo se auto-resuelven `kind: technical_default` con `anchor_ref`).
 2. **Detección de ítems ya completados:**
    - Leer `## Completed` en `specs-workspace/roadmap.md` y los nombres de carpeta en `specs-workspace/changes/archive/`.
    - Cualquier `<change-id>` presente en alguno de los dos se considera completado y se omite de la cola.
 3. **Ordenamiento topológico de `## Active Increment` y `## Next Increment`:**
-   - Parsear las viñetas `` - `<change-id>` (Orden N | Depende de: ... | SoT: [roadmap-sot.md#L<inicio>-L<fin>](...) `L<inicio>-L<fin>`) — ... `` en `specs-workspace/roadmap.md`.
+   - Parsear las viñetas `` - `<change-id>` (Orden N | Depende de: ... | SoT: [sot.md#L<inicio>-L<fin>](...) `L<inicio>-L<fin>`) — ... `` en `specs-workspace/roadmap.md`.
    - Unir dependencias declaradas en `Depende de:` (solo cuentan las que **no** estén en `## Completed` ni en `specs-workspace/changes/archive/`).
    - Construir un orden topológico determinista respetando el orden numérico declarado (`Orden N`) cuando no haya dependencias pendientes.
    - Si existe una dependencia circular o una dependencia que no está ni en `## Completed`/`archive/` ni en la cola activa: **detener *fail-closed*** antes de lanzar pilotos.
 4. **Promoción automática de `## Next Increment` y rangos SoT:**
    - Al finalizar `## Active Increment` (salvo que el usuario haya pasado `--only-active` o `--only`), encolar los ítems de `## Next Increment` en su orden topológico.
-   - Extraer para cada ítem su rango `SoT: [roadmap-sot.md#L<inicio>-L<fin>]` (junto con `shared-architecture` si aplica) para que `s<N>-proposer` lea únicamente esa sección y minimice consumo de contexto.
+   - Extraer para cada ítem su rango `SoT: [sot.md#L<inicio>-L<fin>]` dentro de `specs-workspace/artifacts/<slug>/sot.md` (junto con `shared-architecture` si aplica) para que `s<N>-proposer` lea únicamente esa sección y minimice consumo de contexto.
    - Asociar únicamente las filas de `### Open Questions` cuyo `trigger` o título corresponda al `<change-id>` (ignorando preguntas de releases ajenas como Trusted Publisher).
    - Mantener `## Future Possibilities` intacto hasta una decisión explícita de planificación, evitando promover alcance prematuro.
 
@@ -47,7 +48,8 @@ Si llega `[Notice] All your background tasks have been stopped due to server res
 
 | Estado detectado en Pre-flight | Diagnóstico | Acción obligatoria |
 | :--- | :--- | :--- |
-| `main` limpia, sin `.apply-lock.json`, falta `roadmap.md` o `roadmap-sot.md` | Repositorio aún sin roadmap/SoT inicializados | Invocar subagente `roadmap-bootstrap` (`/spec-roadmap`, 2×5 preguntas `A/B/C` + `roadmap-index --reindex`) y validar `roadmap-index --check` antes de crear ramas `feat/` |
+| `main` limpia, sin `.apply-lock.json`, falta `roadmap.md` o `specs-workspace/artifacts/<slug>/sot.md` | Repositorio aún sin roadmap/SoT inicializados | Invocar subagente `roadmap-bootstrap` (`/spec-roadmap` + `roadmap-index --reindex`) y validar `roadmap-index --check` + `roadmap-resolve --check --slug <slug>` antes de crear ramas `feat/` |
+| `main` limpia, sin `.apply-lock.json`, `roadmap-resolve --check --slug <slug>` falla o hay `Open Question` `intent_or_outcome` / sin `anchor_ref` | Intención o preguntas abiertas no ancladas (`anchored_only`) | Detener *fail-closed* con `AUTOROADMAP_INTENT_UNRESOLVED` sin crear ramas `feat/` e indicar resolver con `/spec-roadmap` |
 | `main` limpia, sin `.apply-lock.json` | Última spec terminó e integró limpio (o no inició) | Construir cola con specs restantes en `roadmap.md` y continuar |
 | `main` limpia, pero existe carpeta activa `specs-workspace/changes/<slug>` | Propuesta o archivo interrumpido en `main` | Detener *fail-closed* e informar para revisar/limpiar `changes/<slug>` |
 | Rama actual `feat/<slug>` con `.apply-lock.json` activo y workers del swarm vivos | Swarm aún activo o recién interrumpido | Conservar el piloto/helpers existentes; ejecutar `swarm{action:"status"}` y reanudar con estado exacto + `<objective>` + `<scope>` |
@@ -89,8 +91,9 @@ git branch --show-current; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 git status --porcelain; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Test-Path .unchained/.apply-lock.json
 Test-Path specs-workspace/roadmap.md
-Test-Path specs-workspace/roadmap-sot.md
+Test-Path specs-workspace/artifacts/<slug>/sot.md
 node bin/unchained.js roadmap-index --check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+node bin/unchained.js roadmap-resolve --check --slug <slug>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 node bin/unchained.js status --format json; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
@@ -103,6 +106,7 @@ pnpm test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 node bin/unchained.js check-invariants; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 node bin/unchained.js lint specs-workspace/specs --corpus; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 node bin/unchained.js sync --update-lock; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+node bin/unchained.js roadmap-complete --slug <slug>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 git remote get-url origin
 ```
 

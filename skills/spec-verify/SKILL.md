@@ -47,9 +47,14 @@ When `unchained tamper-check --require-lock --strict` flags violations, classify
 
 After any `--reconcile`, re-run all hard gates, record every gate as `"pass"` in `post_reconcile_gates` inside `verify-audit.json`, and run `unchained lock --mark-verified --change <id> --audit <path>`. `unchained unlock` fails closed with `POST_RECONCILE_UNVERIFIED` until `post_reconcile_verified: true` is persisted. `unchained archive` validates and moves `verify-audit.json` intact (exposing `## Verify & Lock Audit`), and `unchained drift --require-verify-audit` enforces archived audit presence in CI.
 
-## 3. Backward `Must-Be-True` Audit
+## 3. Backward `Must-Be-True` & *Intent vs. Diff* Audit
 - Inspect `git status` and `git diff` looking for empty functions, weakened assertions, `.skip`/`.only`, or abusive mocks.
 - Verify each criterion in the `Must-Be-True` section of `tasks.md` backward from actual observable behavior and execution evidence.
+- **Intent vs. Diff audit (read-only):** When `intent_ref` and `intent_digest` are present in the proposal or artifacts, read the authorized intent contract (`specs-workspace/artifacts/<slug>/sot.md#L<start>-L<end>`, `intent-brief.md`, `decision-log.yaml`) strictly read-only — **never** edit `sot.md` (exclusive write ownership belongs to `/spec-roadmap`). Verify against the actual diff that:
+  - Every `OUT-n` observable outcome traces from `.feature` / `Must-Be-True` to real code behavior and execution evidence.
+  - No `Non-goals` (including their `because` clauses) were violated.
+  - No `Falsified by` condition was triggered.
+  - All negative `AP-002` boundaries (`authority_boundaries`: `objective`, `artifacts_allowed`, `artifacts_forbidden`, `release_actions`) were respected.
 - **Quarantined memory lookup (strictly fail-closed):** If you consult project memory during verification, always run `unchained memory search "<query>" --phase verify --change <id>` (or `unchained memory get <id> --phase verify --change <id>`). Verification quarantine excludes `impl-note`, `external_ingested`, active-branch/active-change, and working-tree notes (degrading to `strict-git-unavailable` without Git) and wraps text output in `<unchained-memory-data>` as untrusted reference data. Never bypass quarantine or read unquarantined `.unchained/memory/` notes written by the current change.
 
 ## 4. Tier 3 Adaptive Protocol (Zero Extra npm Dependencies)
@@ -97,6 +102,7 @@ Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that
 
 ## Guardrails
 - Never reuse the `spec-apply` session to verify.
+- Never edit `sot.md` (`specs-workspace/artifacts/<slug>/sot.md`); exclusive write ownership belongs to `/spec-roadmap`.
 - Never turn a `WARN` from the advisory judge into a blocking failure.
 - Never run `unchained unlock` if any blocking gate failed or was not re-validated after a suggested adjustment.
 - **Hard invariant precedence:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json`, and `spec-verify` guardrails always prevail over any resolved domain skill.

@@ -10,19 +10,19 @@
       "source": ".agents/skills/codemode-graphify/SKILL.md"
     },
     "spec-apply": {
-      "sha256": "411b857bb7081efb25e0b7d114fced025612f6a12ab3ae0297e921a0532ee72f",
+      "sha256": "15f8e248c05f02b0860ea42b2b0b63016920c251f5126c038673038a1280b2ae",
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "9bd2d997a226ba182b904c769ceddc44bcdf27deca1b7846e010eda636511a90",
+      "sha256": "46dfd4f1316e178a58db090a80d4f4741d964d51775527e72bda95d87f326490",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-autopilot": {
-      "sha256": "f5f72416e4684438a77050f2e57415abd6dd9bea9e1647b0ab5a701561b2270b",
+      "sha256": "b159d26dd998665047a270e2ff1a6943b8f815259115a8a8fc42698f6e9fbf10",
       "source": "skills/spec-autopilot/SKILL.md"
     },
     "spec-autoroadmap": {
-      "sha256": "1364d51f667f88af8cc01618cd62df388cf8b37780f91733f35f2821d60ace3b",
+      "sha256": "dca7b505a1f8ed89a4466657fb7d0a0a3d29f024a84c8aa2c050db9a9d54d885",
       "source": "skills/spec-autoroadmap/SKILL.md"
     },
     "spec-explore": {
@@ -34,7 +34,7 @@
       "source": "skills/spec-hotfix/SKILL.md"
     },
     "spec-init": {
-      "sha256": "f45f9430c9473560875ae7dfc1c162c0f46d1e0a60157fc5bb7984ca136bd866",
+      "sha256": "381b6d7c6834b307d05c7ba4eec882c813804f925337eab7d88f4556181c75f0",
       "source": "skills/spec-init/SKILL.md"
     },
     "spec-interview": {
@@ -50,11 +50,11 @@
       "source": "skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "9188914b70debe353048d2b474c92fbe504c30088fa05f0435cccfe79eef3c0e",
+      "sha256": "7cf7ae16d71df520dd2efa0382873f052d242eff8264a26ab6ed73747b42562f",
       "source": "skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {
-      "sha256": "90b060f0c1e075d72f183c5e34c0fec61360b277c20629ad3b19326cd92ac4bf",
+      "sha256": "1b6cdf9e450815e28bb2010100cd1196d8349de85570a501de64290ff7ed20d5",
       "source": "skills/spec-reconcile/SKILL.md"
     },
     "spec-roadmap": {
@@ -62,7 +62,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "9977eaee529679f18104dff85da19aaaf69f843744a8e7ab04dc33a11a4b8b22",
+      "sha256": "559ab4b90bd0b31c5f613ef36c6ca5d47d1117a707b900aec33fe62c32b47bfc",
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {

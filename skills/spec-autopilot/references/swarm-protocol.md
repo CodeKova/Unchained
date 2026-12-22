@@ -113,7 +113,7 @@ Recorrer las waves del `## Parallel Execution Plan` en orden estricto (`Wave 0`,
    - Agregar un `applier-<lane>` por cada lane de la wave.
    - Agregar `ceil(n / 2)` verificadores de lane (`lverif-1`, `lverif-2`, ..., mínimo `1`), asignando explícitamente en cada brief qué lanes le corresponden auditar.
 2. **Ejecución del applier:**
-   - Implementa únicamente las tareas y archivos de su lane (sin tocar `tasks.md`).
+   - Implementa únicamente las tareas y archivos de su lane (sin tocar `tasks.md`, `SOURCE_OF_TRUTH.md` ni `.agents/skills-lock.json`). Respecto de documentación (`.agents/rules/post-verify-docs-sync.md`), `CHANGELOG.md` y `docs/.i18n-manifest.json` tienen ownership exclusivo de un único lane/wave; solo el lane dueño de `docs/.i18n-manifest.json` ejecuta `node scripts/check-docs-drift.mjs --update-manifest` tras consolidar ediciones Tier A.
    - Corre los `Verify:` acotados de su lane (`pnpm exec vitest run <archivo> [-t "<patrón>"]`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <archivos del lane>`). En waves paralelas (`n > 1`) **no** corre `pnpm build` para evitar carreras sobre `dist/`.
    - Error de compilación o tipos en archivo ajeno: **no tocarlo**; postear 1 línea al `@applier-<dueño>` y esperar.
    - Archivo compartido no previsto: postear `@coordinator [blocked]` (o `@s<N>-pilot [blocked]`). El coordinador concede un **lease temporal** a un único lane (`@applier-b lease package.json hasta tu [done]`); los demás no lo tocan hasta que el lease termine.
@@ -158,7 +158,7 @@ Cuando un applier postea `@coordinator [escape-valve]` (o `@s<N>-pilot [escape-v
 - Esta política rige **idénticamente** en `/spec-autopilot` y `/spec-autoroadmap` (paridad total).
 
 ### Fase X — Cierre y Limpieza
-1. Verificar en solo lectura que `.unchained/.apply-lock.json` **no** existe y ejecutar `node bin/unchained.js archive <change-id> --dry-run` (debe salir con código `0` y sin conflictos `git merge-tree` o *span*).
+1. Verificar en solo lectura que `.unchained/.apply-lock.json` **no** existe, ejecutar `pnpm check:docs` (paridad documental según `.agents/rules/post-verify-docs-sync.md`) y ejecutar `node bin/unchained.js archive <change-id> --dry-run` (debe salir con código `0` y sin conflictos `git merge-tree` o *span*).
 2. Hacer `kill` de todos los helpers de la spec (`applier-*`, `lverif-*`, `gate-*`, `featfix-*`).
 3. Ejecutar el cierre según la tabla de diferencias (§5): en `/spec-autopilot` con `--auto-archive` activo (por defecto) y sin `SOURCE_OF_TRUTH_NOTES` pendientes, o en `/spec-autoroadmap`, agregar `archiver` (`s<N>-archiver`, o subagente `unchained-archiver` en `SEQUENTIAL_FALLBACK`), esperar su `[done]` y hacer `kill` del `archiver`. En `/spec-autopilot` solo con `--no-auto-archive` (o bloqueo por `SOURCE_OF_TRUTH_NOTES`), presentar el resumen ejecutivo y el bloque `/spec-archive <change-id>`.
 

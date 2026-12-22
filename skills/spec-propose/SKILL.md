@@ -77,6 +77,17 @@ For every proposed change, author `tasks.md` so it can be validated deterministi
    7. **`Must-Be-True` and `OUT-n` traceability:** Every `OUT-n` outcome referenced via `intent_ref` / `intent_digest`, every `## Must-Be-True` criterion, and every invariant must trace directly to executable `.feature` scenarios, concrete tasks, and bounded `Verify:` commands.
 6. **Pre-validation:** Run `unchained check-plan specs-workspace/changes/<change-id>/tasks.md` (alongside `unchained lint --corpus` and `unchained archive <change-id> --dry-run`) before closing multi-lane proposals.
 
+### 2.1 Documentation Impact Classification (Diátaxis + Tier A/B/C)
+Per `.agents/rules/post-verify-docs-sync.md`, classify documentation impact in `tasks.md` for every proposal:
+- **Diátaxis & Tier A/B/C routing:**
+  - CLI/flags → `docs/reference/CLI_REFERENCE.md` (Tier C)
+  - Skills/contracts → `docs/reference/SKILLS_AND_CONTRACTS.md` (Tier C)
+  - Operational flow → `docs/USER_GUIDE.md` + `docs/spanish/USER_GUIDE.md` (Tier A mirror)
+  - Top-level pillar only → `README.md` + `docs/spanish/README.md` (Tier A mirror); **forbid orphan H3 headings** (`###` subsections without a coherent parent H2 or appended at the bottom of an unrelated H2, as in `R-04`/`GD-03`)
+  - Non-doc changes → `CHANGELOG.md` under `## [Unreleased]` (Tier C)
+  - Constitutional changes → emit `SOURCE_OF_TRUTH_NOTES` (never auto-edit `SOURCE_OF_TRUTH.md`)
+- **Single-lane ownership for shared doc files:** Assign `CHANGELOG.md` and `docs/.i18n-manifest.json` each to a **single designated lane/wave** in `Exclusive files` to avoid parallel collisions.
+
 ## 3. Test Pyramid & Quality Filter (`TestGen-LLM` / `ACH`)
 - Maintain a healthy test pyramid (`70%` unit / `20%` integration / **`<=10%` E2E tests**); prioritize unit, integration, and domain/API/CLI-level BDD tests over brittle UI automation.
 - Filter planned tests through `TestGen-LLM`/`ACH` criteria: each test must be deterministic, add distinct coverage, kill a plausible mutation, and use *Strong assertions* against observable contracts rather than source scraping or brittle wording.

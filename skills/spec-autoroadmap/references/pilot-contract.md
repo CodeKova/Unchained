@@ -58,8 +58,8 @@ Seguí **textualmente** `.agents/skills/spec-autopilot/references/swarm-protocol
 En modo `spec-autoroadmap` (autonomía acotada, ver `swarm-protocol.md` §5), la presencia de notas en `SOURCE_OF_TRUTH_NOTES` **NO bloquea** el archivado ni el merge a `main`: preservá las notas exactas en el reporte final para revisión humana consolidada sin editar `SOURCE_OF_TRUTH.md`.
 
 ### Regla 5 — Archivado, Sincronización y Merge/Push a `origin/main` (`OQ #5`)
-Cuando `s<N>-gate-<k>` devuelva `VERDICT: APPROVED` (lock liberado) y `archive --dry-run` pase en solo lectura:
-- Agregá `s<N>-archiver` con el contrato de `.agents/skills/spec-autopilot/references/subagent-prompts.md` §5 y parámetro **`MODE: AUTOROADMAP`**.
+Cuando `s<N>-gate-<k>` devuelva `VERDICT: APPROVED` (lock liberado), `pnpm check:docs` esté en verde y `archive --dry-run` pase en solo lectura:
+- Agregá `s<N>-archiver` con el contrato de `.agents/skills/spec-autopilot/references/subagent-prompts.md` §5 y parámetro **`MODE: AUTOROADMAP`** (aplicando la compuerta *fail-closed* de `CHANGELOG.md` (`## [Unreleased]`), el ownership exclusivo de docs/`docs/.i18n-manifest.json` de `.agents/rules/post-verify-docs-sync.md` y preservando `SOURCE_OF_TRUTH.md` intacto; ver Regla 4 y `swarm-protocol.md` §5 para `SOURCE_OF_TRUTH_NOTES` no bloqueante en autoroadmap).
 - Política `OQ #5`: verificar remoto con `git remote get-url origin`. **Sin remoto `origin`:** omitir `git push`, registrar `PUSHED_ORIGIN_MAIN: NO (no-remote)` y continuar normalmente. **Con remoto `origin`:** ejecutar `git push origin main` (sin `--force`); ante rechazo, rama protegida, non-fast-forward, red o autenticación, preservar el merge local en `main` sin reescribir historia y devolver `STATUS: FAILED_MERGE_OR_PUSH` con pasos concretos de recuperación.
 - Esperá su `[done]`, hacé `kill` de `s<N>-archiver` y reportá a `@coordinator`.
 </instructions>

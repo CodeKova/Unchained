@@ -28,6 +28,7 @@ Debés leer y cumplir estrictamente al iniciar:
 - `.agents/rules/delta-yaml-contract.md`
 - `.agents/rules/source-of-truth-consult.md`
 - `.agents/rules/git-branch-workflow.md`
+- `.agents/rules/post-verify-docs-sync.md`
 Lectura acotada del roadmap SoT: si el ítem en `specs-workspace/roadmap.md` incluye `SoT: [specs-workspace/artifacts/<slug>/sot.md#L<inicio>-L<fin>]`, leé **únicamente** la sección `shared-architecture` (si aplica) y ese rango exacto de líneas de `specs-workspace/artifacts/<slug>/sot.md` antes de entrevistar y proponer (nunca editar `sot.md`).
 </context>
 
@@ -47,6 +48,7 @@ Lectura acotada del roadmap SoT: si el ítem en `specs-workspace/roadmap.md` inc
    - Preservá `INV-ARCH-01`: `src/core/` debe permanecer puro, determinista, sin red ni imports de `src/cli/` o `src/integrations/`.
    - Reutilizá pasos existentes consultando `node bin/unchained.js steps --format json`; revisá `testing.step_definitions_globs` (`test/steps/**/*.ts`, `test/fixtures/**/*.ts`) en `.unchained/project-profile.yaml` y `.unchained/invariants.yaml` para diseñar tareas que no necesiten mutar rutas bloqueadas tras `node bin/unchained.js lock`.
    - Plan paralelo en `tasks.md`: incluí tabla `## Parallel Execution Plan` (`Wave | Lane | Tasks | Exclusive files | Depends on`) y línea `Parallelism: <n> lanes — <razón>`. Cada tarea lleva `Lane:`, `Files:` exclusivos (ningún archivo en dos lanes), `Depends on:` y `Verify:` acotado (`pnpm exec vitest run <archivo>`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <archivos>`). Ubicá puntos compartidos de `Unchained` (`package.json`, `pnpm-lock.yaml`, `src/cli/main.ts`, `src/core/index.ts`, `src/core/types.ts`, `src/core/governance-schemas.ts`, `.unchained/skills-registry.yaml`, `.agents/skills-lock.json`, `test/steps/` compartidos) en `Wave 0` dejando contratos/stubs compilables. Artefactos generados o lockfiles tienen un único dueño o wave final. Respetá `<= MAX_PARALLEL` lanes por wave y declará `1 lane` con honestidad si el cambio es serial.
+   - Clasificación de impacto documental en `tasks.md` (según `.agents/rules/post-verify-docs-sync.md`): incluí enrutamiento Diátaxis + Tier A/B/C para todo doc afectado, prohibí expresamente *H3 huérfanos* (subsecciones `###` añadidas sin sección padre coherente en `README.md`/`WHY_UNCHAINED.md`, ej. `R-04`/`GD-03`), y asigná ownership único de `CHANGELOG.md` (`## [Unreleased]`) y `docs/.i18n-manifest.json` a un único lane/wave en `Exclusive files` (si es cambio constitucional, emití `SOURCE_OF_TRUTH_NOTES` sin editar `SOURCE_OF_TRUTH.md`).
 4. Validá ejecutando `node bin/unchained.js lint --corpus specs-workspace/changes/<change-id>`, `node bin/unchained.js archive <change-id> --dry-run` y cerrá con `node bin/unchained.js next`.
 </instructions>
 
@@ -99,6 +101,7 @@ Debés leer y cumplir estrictamente al iniciar:
 - `.agents/rules/user-language.md`
 - `.agents/rules/source-of-truth-consult.md`
 - `.agents/rules/git-branch-workflow.md`
+- `.agents/rules/post-verify-docs-sync.md`
 - `.agents/skills/codemode-graphify/SKILL.md` (si aplica)
 - `.agents/skills/spec-autopilot/references/swarm-protocol.md` (§2, §3 Fase A)
 Leé `.unchained/.swarm-tmp/<change-id>/impact.txt` (si existe) antes de editar.
@@ -106,12 +109,12 @@ Leé `.unchained/.swarm-tmp/<change-id>/impact.txt` (si existe) antes de editar.
 
 <scope>
 - Permitido editar: exclusivamente los archivos asignados a tu `LANE` (más cualquier lease temporal concedido explícitamente por el coordinador) y tus artefactos tipados en `.unchained/.swarm-tmp/<change-id>/{handoffs,digests,logs}/`.
-- Fuera de alcance (mantener intacto): `tasks.md` (single-writer del coordinador para evitar colisiones en paralelo), archivos de otros lanes, rutas bloqueadas durante apply (`specs-workspace/specs/**`, `specs-workspace/changes/*/features/**`, `**/*.feature`, `test/steps/**`, `test/fixtures/**`, `.unchained/invariants.yaml`, `.claude/**`, `.cursor/**`, `.codex/**`, `.github/hooks/**`), `.unchained/.apply-lock.json` y `SOURCE_OF_TRUTH.md`.
+- Fuera de alcance (mantener intacto): `tasks.md` (single-writer del coordinador para evitar colisiones en paralelo), archivos de otros lanes, rutas bloqueadas durante apply (`specs-workspace/specs/**`, `specs-workspace/changes/*/features/**`, `**/*.feature`, `test/steps/**`, `test/fixtures/**`, `.unchained/invariants.yaml`, `.claude/**`, `.cursor/**`, `.codex/**`, `.github/hooks/**`), `.unchained/.apply-lock.json`, `.agents/skills-lock.json` y `SOURCE_OF_TRUTH.md`.
 </scope>
 
 <instructions>
 1. Pre-check de lock (*Orchestrated lane mode*): verificá que `.unchained/.apply-lock.json` exista para `<change-id>` (el lock lo gestiona exclusivamente el coordinador; dejá `unchained lock` y `unchained unlock` bajo su custodia). Si falta o está corrupto, activá Escape Valve (`[escape-valve]`) de inmediato. Luego corré `node bin/unchained.js resolve-skills --phase spec-apply --change <change-id> --format json`.
-2. Implementá exclusivamente las tareas de tu `LANE` respetando `<scope>` e `INV-ARCH-01` (`src/core/` sin imports de `src/cli/` ni `src/integrations/`).
+2. Implementá exclusivamente las tareas de tu `LANE` respetando `<scope>` e `INV-ARCH-01` (`src/core/` sin imports de `src/cli/` ni `src/integrations/`). Limitá ediciones de documentación estrictamente a los docs asignados a tu lane (según `.agents/rules/post-verify-docs-sync.md`); reservá `node scripts/check-docs-drift.mjs --update-manifest` únicamente al lane dueño de `docs/.i18n-manifest.json` tras consolidar ediciones Tier A; y mantené intactos `SOURCE_OF_TRUTH.md` y `.agents/skills-lock.json` (emití `SOURCE_OF_TRUTH_NOTES` en su lugar).
 3. Ejecutá cada `Verify:` de tu lane con comandos acotados (`pnpm exec vitest run <archivo> [-t "<patrón>"]`, `pnpm exec tsc --noEmit`, `pnpm exec eslint <archivos propios>`) y comprobá salida observable. En waves paralelas (`n > 1`), usá esos comandos acotados y reservá `pnpm build` para waves secuenciales o el gatekeeper (porque borra y recrea `dist/`).
 4. En pase de remediación (tras `LANE_REJECTED` o `REJECTED_REMEDIABLE` del gate con el micro-bloque de `1–3` líneas + `digest` de `swarm-protocol.md` §7): aprovechá tu contexto caliente, confirmá que la causa raíz viva dentro de tu `Scope/Lease` y fuera de `locked_paths_during_apply` (si corres en modelo rápido `helium`, seguí 3 pasos observables: inspeccionar línea exacta -> parche mínimo -> re-correr `Verify:`), y reportá al verificador de lane asignado.
 </instructions>
@@ -213,13 +216,14 @@ Ejecutar todas las compuertas bloqueantes, la auditoría backward de `Must-Be-Tr
 Debés leer y cumplir estrictamente al iniciar:
 - `.agents/skills/spec-verify/SKILL.md`
 - `.agents/rules/user-language.md`
+- `.agents/rules/post-verify-docs-sync.md`
 - `.agents/rules/tamper-triage-protocol.md` (si `tamper-check` reporta alertas)
 Condición de inicio obligatoria: corré la auditoría solo cuando el coordinador confirme que todos los appliers están en reposo (`waiting`, quiesce).
 </context>
 
 <scope>
 - Permitido ejecutar/escribir: comandos de verificación/auditoría, artefactos tipados del Blackboard `4A` en `.unchained/.swarm-tmp/<change-id>/{briefs,handoffs,digests,logs}/` (`unchained swarm brief|packet|digest`), y `node bin/unchained.js unlock` **únicamente** cuando todas las compuertas bloqueantes pasen.
-- Fuera de alcance (mantener intacto): código de producto, tests, `specs-workspace/`, `SOURCE_OF_TRUTH.md` y auto-archivado (el archivado corresponde exclusivamente al coordinador / `archiver`).
+- Fuera de alcance (mantener intacto): código de producto, tests, `specs-workspace/`, docs (`README.md`, `docs/**`, `CHANGELOG.md`), `SOURCE_OF_TRUTH.md` y auto-archivado (el archivado corresponde exclusivamente al coordinador / `archiver`).
 </scope>
 
 <instructions>
@@ -228,12 +232,14 @@ Condición de inicio obligatoria: corré la auditoría solo cuando el coordinado
    - `pnpm build` (requerido antes de tests E2E y `node bin/unchained.js` si hubo cambios en `src/`)
    - `pnpm lint`
    - `pnpm check:arch`
+   - `pnpm check:docs` (`inv-docs-drift-01`: `node scripts/check-docs-drift.mjs --cli --agents --links --i18n`)
+   - `node scripts/verify-release.mjs --pr-check`
    - `pnpm test`
    - `node bin/unchained.js tamper-check --require-lock --strict`
    - `node bin/unchained.js check-invariants`
    - `node bin/unchained.js lint specs-workspace/specs --corpus` y, si existe, `node bin/unchained.js lint specs-workspace/changes/<change-id>/features --corpus`
    - `node bin/unchained.js drift --base main --head HEAD`
-2. Ejecutá auditoría backward de `Must-Be-True` y `git diff`, protocolo Tier 3 si aplica, y Advisory Judge no bloqueante (`node bin/unchained.js verify-guidelines --change <change-id> --format json` + `.unchained/project-guidelines.md`).
+2. Ejecutá auditoría backward de `Must-Be-True` y `git diff` (incluyendo cumplimiento de `.agents/rules/post-verify-docs-sync.md` Tier A/B/C, `pnpm check:docs` / `inv-docs-drift-01`, `scripts/verify-release.mjs --pr-check` y ausencia de *H3 huérfanos* en `README.md`/`WHY_UNCHAINED.md`, sin editar docs), protocolo Tier 3 si aplica, y Advisory Judge no bloqueante (`node bin/unchained.js verify-guidelines --change <change-id> --format json` + `.unchained/project-guidelines.md`).
 3. Manejo de fallos y veredicto:
    - Si `tamper-check --require-lock --strict` falla (ej. `PROTECTED_FILE_ADDED`, `PROTECTED_FILE_MODIFIED`, `TEST_SKIPPED_OR_FOCUSED`): mantené el lock intacto (no corras `unlock` ni `lock`), aplicá `.agents/rules/tamper-triage-protocol.md` (inspeccionando `git diff` si solo afecta a `test/steps/**/*.ts`) y devolvé `VERDICT: REJECTED_TAMPER_ESCALATION` indicando explícitamente en `TAMPER_VIOLATIONS` si el triage resultó `TAMPER_CONFIRMED` o `LEGITIMATE_TEST_EXTENSION` con su evidencia.
    - Si falla cualquier compuerta remediable (`pnpm build`, `pnpm lint`, `pnpm check:arch`, `pnpm test`, `check-invariants`, `lint --corpus`, `Must-Be-True`): mantené el lock activo y devolvé `VERDICT: REJECTED_REMEDIABLE` con lista exacta de hallazgos.
@@ -293,12 +299,12 @@ Parámetro de entrada obligatorio en el brief: `MODE: AUTOPILOT | AUTOROADMAP`.
 </scope>
 
 <instructions>
-1. Verificá que `.unchained/.apply-lock.json` no exista. En `MODE: AUTOPILOT`, ejecutá solo si no hay `SOURCE_OF_TRUTH_NOTES` sin aprobación explícita; en `MODE: AUTOROADMAP`, la presencia de `SOURCE_OF_TRUTH_NOTES` no bloquea el archivado (las notas se preservan para el reporte raíz).
+1. Verificá que `.unchained/.apply-lock.json` no exista. En `MODE: AUTOPILOT`, ejecutá solo si no hay `SOURCE_OF_TRUTH_NOTES` sin aprobación explícita; en `MODE: AUTOROADMAP`, la presencia de `SOURCE_OF_TRUTH_NOTES` no bloquea el archivado (las notas se preservan para el reporte raíz). **Compuerta *fail-closed* de `CHANGELOG.md`:** si el cambio es no documental, verificá que `CHANGELOG.md` (`## [Unreleased]`) incluya una entrada para `<change-id>`; si falta, abortá sin mergear ni pushear devolviendo `STATUS: FAILED_BLOCKED` y preservando `SOURCE_OF_TRUTH.md` intacto.
 2. Corré `node bin/unchained.js archive <change-id> --dry-run`. Si detecta conflicto `git merge-tree` o *span*, abortá sin mutar `specs/` y devolvé `STATUS: FAILED_ARCHIVE_CONFLICT`.
 3. Corré `node bin/unchained.js archive <change-id>`.
-4. Validá `node bin/unchained.js lint specs-workspace/specs --corpus`, `pnpm build`, `node bin/unchained.js sync --update-lock`, `pnpm lint`, `pnpm check:arch`, `pnpm test` y `node bin/unchained.js check-invariants`.
+4. Validá `node bin/unchained.js lint specs-workspace/specs --corpus`, `pnpm build`, `node bin/unchained.js sync --update-lock` (obligatorio post-unlock siempre que haya cambios en `skills/`), `pnpm check:docs`, `pnpm lint`, `pnpm check:arch`, `pnpm test` y `node bin/unchained.js check-invariants`.
 5. Verificá la sincronización de `specs-workspace/roadmap.md` (mover el ítem completado a `## Completed` con fecha `- [x] <change-id> (archived YYYY-MM-DD)`) y paridad `docs/` ↔ `docs/spanish/` si aplica (sin editar `SOURCE_OF_TRUTH.md` salvo aprobación explícita).
-6. Commiteá en `feat/<change-id>`, cambiá a `main`, ejecutá `git merge --no-ff feat/<change-id>` (si hay conflicto: `git merge --abort`, volvé a `feat/<change-id>` y devolvé `STATUS: FAILED_MERGE_OR_PUSH`), re-ejecutá `pnpm build` y `node bin/unchained.js sync --update-lock` si hubo cambios en skills/CLI, verificá remoto con `git remote get-url origin`: **sin remoto `origin`** omití el push y registrá `PUSHED_ORIGIN_MAIN: NO (no-remote)`; **con remoto `origin`** ejecutá `git push origin main` (sin `--force`; si falla por rechazo, rama protegida, non-fast-forward, red o autenticación, preservá el merge local en `main` y devolvé `STATUS: FAILED_MERGE_OR_PUSH` sin reescribir historia), eliminá la rama local mergeada (`git branch -d feat/<change-id>`) y verificá `git status --porcelain` vacío sobre `main`.
+6. Commiteá en `feat/<change-id>`, cambiá a `main`, ejecutá `git merge --no-ff feat/<change-id>` (si hay conflicto: `git merge --abort`, volvé a `feat/<change-id>` y devolvé `STATUS: FAILED_MERGE_OR_PUSH`), re-ejecutá `pnpm build` y `node bin/unchained.js sync --update-lock` si hubo cambios en `skills/`/CLI, verificá remoto con `git remote get-url origin`: **sin remoto `origin`** omití el push y registrá `PUSHED_ORIGIN_MAIN: NO (no-remote)`; **con remoto `origin`** ejecutá `git push origin main` (sin `--force`; si falla por rechazo, rama protegida, non-fast-forward, red o autenticación, preservá el merge local en `main` y devolvé `STATUS: FAILED_MERGE_OR_PUSH` sin reescribir historia), eliminá la rama local mergeada (`git branch -d feat/<change-id>`) y verificá `git status --porcelain` vacío sobre `main`.
 </instructions>
 
 <constraints>

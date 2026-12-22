@@ -17,12 +17,9 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 ## Active Increment
 <!-- Horizon: now -->
 
-
-
 ## Next Increment
 <!-- Horizon: next -->
 
-- `agent-and-skill-docs-sync-protocol` (Tier 2, último incremento, `OUT-2`; `DEC-03`, `DEC-04`, `DEC-08`, `DEC-10`) — Depende de `docs-diataxis-hub-and-tier-a-parity`: formaliza cuándo y cómo los agentes, skills y workers Swarm (`planner`, `lane-*`, `gatekeeper`, `archiver`) actualizan la documentación en `.agents/rules/post-verify-docs-sync.md`, `skills/spec-{propose,apply,verify,archive,reconcile,autopilot,autoroadmap,init}/SKILL.md`, `skills/spec-autopilot/references/{subagent-prompts.md,swarm-protocol.md}`, `skills/spec-autoroadmap/references/pilot-contract.md` (`sync --update-lock`) y puntero compacto en `AGENTS.md` (`<=100L`). SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L178-L221](artifacts/docs-architecture-and-drift-guard/sot.md#L178-L221) `L178-L221`
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
 
@@ -132,3 +129,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 - [x] memory-embeddings-empirical-benchmark (archived 2026-12-22)
 - [x] docs-drift-guard-and-canonical-reference (archived 2026-12-22)
 - [x] docs-diataxis-hub-and-tier-a-parity (archived 2026-12-22)
+- [x] agent-and-skill-docs-sync-protocol (archived 2026-12-22)

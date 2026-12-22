@@ -25,6 +25,7 @@ Reconcile production hotfixes applied under **Lane 0** (`<24h` grace window tagg
    - Generate a minimal `tasks.md` that includes the hotfix regression test verification (`Verify:`) and `Must-Be-True`.
    - **No prior living spec case:** If the hotfix modified source code with no prior `.feature` file in `specs-workspace/specs/`, create a new target `.feature` file and explicitly record `base_sha256: null` in `delta.yaml` v2.
 4. **Validate Gherkin quality:** Run `unchained lint --corpus specs-workspace/changes/<change-id>` on generated `.feature` files until zero errors remain before proceeding to verification and archiving. Lane 0 drift remains active until the change is archived in `specs-workspace/changes/archive/`.
+5. **Synchronize affected documentation (`<24h` post-hotfix):** Review `.agents/rules/post-verify-docs-sync.md` and update affected docs using the Diátaxis + Tier A/B/C matrix (`docs/reference/*` for CLI/flags/contracts, Tier A EN/ES mirrors when user-facing guides change, and `CHANGELOG.md` under `## [Unreleased]` for non-doc fixes). Never introduce orphan H3 subsections in `README.md` or `WHY_UNCHAINED.md`, and keep `SOURCE_OF_TRUTH.md` unchanged (emit `SOURCE_OF_TRUTH_NOTES` if a constitutional amendment is needed).
 
 ## Closing Recommended Handoff (LLM in `text` Block)
 - Upon completing reconciliation, present a single copyable `text` block (`` ```text ``) containing:
@@ -34,4 +35,5 @@ Reconcile production hotfixes applied under **Lane 0** (`<24h` grace window tagg
 ## Guardrails
 - Do not skip the `<24h` window or remove the `needs-spec-reconcile` marker without having generated and validated `.feature` + `delta.yaml` v2.
 - Never fabricate a non-existent `base_sha256` for new specifications; strictly use `base_sha256: null`.
+- Do not close reconciliation of a `/spec-hotfix` without checking `.agents/rules/post-verify-docs-sync.md` (Diátaxis + Tier A/B/C, no orphan H3s, and `CHANGELOG.md` `## [Unreleased]`).
 - **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

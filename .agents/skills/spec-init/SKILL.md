@@ -44,7 +44,7 @@ Initialize or normalize a **greenfield** or **brownfield** repository to operate
    - **`AGENTS.md`:**
      - If `AGENTS.md` already exists, append an additive Unchained section without overwriting prior instructions; if missing, create a concise guide.
    - **Strict Opt-In Artifacts (Never Overwrite Without Confirmation):**
-     - Stack-specific or documentation-sync rules (`post-verify-docs-sync.md`, etc.), `.unchained/wires/`, `.unchained/overrides/`, CI workflow templates, and `CODEOWNERS`.
+     - Stack-specific or documentation-sync rules (`post-verify-docs-sync.md`, aligned with the Diátaxis + Tier A/B/C matrix and prohibiting orphan H3 subsections in public docs), `.unchained/wires/`, `.unchained/overrides/`, CI workflow templates, and `CODEOWNERS`.
    - Author `specs-workspace/roadmap.md` in `project.user_language`.
 4. **Conditional Migration (`spec-migrate`):**
    - If `.specify/` or `openspec/` exists and the user confirmed migration, execute the `spec-migrate` contract before compiling skills.

@@ -27,6 +27,7 @@ TypeScript/Node.js (`>=22`) CLI for *brownfield* Spec-Driven Development + execu
   6. **Escape valve:** on contradictory/broken tests during `/spec-apply`, **stop and report** without running `unchained unlock`, weakening assertions, or adding `.skip`.
   7. **Archive & merge:** after `/spec-verify` (checking `.agents/rules/post-verify-docs-sync.md`), Tier `<= 2` auto-archives fail-closed and Tier `>= 3` uses `/spec-archive` the same day; then merge to `main` and run `pnpm build` + `node bin/unchained.js sync --update-lock`.
   8. **Handoffs:** only `/spec-propose` and `/spec-apply` invoke `unchained next`; the other 14 skills emit a recommended LLM handoff block.
+  9. **Docs sync protocol:** follow [`.agents/rules/post-verify-docs-sync.md`](.agents/rules/post-verify-docs-sync.md) (Diátaxis + Tier A/B/C matrix, no orphan H3 in `README.md`/`WHY_UNCHAINED.md`, exclusive Swarm ownership of `CHANGELOG.md` & `docs/.i18n-manifest.json`, `SOURCE_OF_TRUTH_NOTES` only).
 
 ## Optional Laya Sidecar
 

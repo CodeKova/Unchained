@@ -27,8 +27,9 @@ Run in order and stop approval if any fails:
    - **Automatic `--base` resolution:** When `--base` is omitted, `tamper-check` resolves it automatically from `lock.base_commit` in `.unchained/.apply-lock.json` v2.
    - **Additive JSON contract (`--format json`):** Reports `baseRefResolved`, `lockVersion`, and per-violation `classification` (`inviolable_path` | `hard_cheat` | `rebase_drift` | `legitimate_candidate`) and `fingerprint` (`BLAKE2b-64`, 16 hex chars).
    - **Auto-migration notice:** A legacy v1 lock in a valid Git repository is auto-migrated to v2 (`migrated_from_v1: true`) and emits the `LOCK_V1_MIGRATED_TO_V2` degradation notice (without a valid Git/`HEAD`, it fails *fail-closed* with `LOCKFILE_CORRUPT`).
-2. **Project invariants:** `unchained check-invariants`
+2. **Project invariants:** `unchained check-invariants` (includes `inv-docs-drift-01`: `node scripts/check-docs-drift.mjs --cli --agents --links --i18n`).
 3. **Full repository gates:** build, lint, full test suite, and architecture check.
+4. **Documentation sync & release consistency (`.agents/rules/post-verify-docs-sync.md`):** Confirm Tier A/B/C parity via `inv-docs-drift-01`, verify `node scripts/verify-release.mjs --pr-check` is green, and reject orphan H3 headings (`R-04`/`GD-03` — `###` subsections without a coherent parent H2 or appended under an unrelated H2) in `README.md` or `WHY_UNCHAINED.md`.
 
 ### 2.1 Governed Tamper Triage & Unblock (5-Class Taxonomy)
 When `unchained tamper-check --require-lock --strict` flags violations, classify every finding deterministically before taking any lock action (see `.agents/rules/tamper-triage-protocol.md`). **Laya has zero deterministic authority** over `--reconcile`, `ponytail-review`, `tamper-revert`, or `unlock`.
@@ -75,7 +76,9 @@ Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that
 
 ## 6. Safe Suggested Adjustments, Lock Release, and Risk-Tier Auto-Archiving
 1. **Read risk tier:** Read the `Risk Tier` field in `specs-workspace/changes/<change-id>/proposal.md` (if absent or ambiguous, treat as Tier 3 *fail-closed*).
-2. **Safe suggested adjustments under lock:** If the audit or advisory judge identifies small, safe adjustments (e.g., documentation cleanup or minor polish) in paths **outside** `locked_paths_during_apply`, they may be applied while keeping `.unchained/.apply-lock.json` active; after any adjustment, it is **mandatory to re-validate all hard gates** (section 2) before approving.
+2. **Safe suggested adjustments under lock (mode-specific):**
+   - **Swarm gatekeeper (`unchained-verifier`):** Never edit production files or documentation; emit `REJECTED_REMEDIABLE` so the owning lane fixes the defect and re-passes its lane verifier.
+   - **Interactive `/spec-verify`:** Small, safe adjustments (e.g., documentation cleanup or minor polish) in paths **outside** `locked_paths_during_apply` may be applied while keeping `.unchained/.apply-lock.json` active; after any adjustment, it is **mandatory to re-validate all hard gates** (section 2) before `unchained unlock`.
 3. **Conditional lock release:**
    - **Approved:** Only when all blocking gates (sections 2, 3, and 4 when Tier 3+ applies) are green after any adjustment, emit an approval verdict and run `unchained unlock` to release `.unchained/.apply-lock.json`.
    - **Rejected:** If any blocking gate fails, report the failure with concrete evidence, **DO NOT** run `unchained unlock`, and route the handoff to `/spec-apply <change-id>` with the lock active.

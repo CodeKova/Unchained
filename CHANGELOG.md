@@ -5,6 +5,29 @@ All notable changes to `@codekova/unchained` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-22
+
+### Added
+
+- **Anti-Tamper Lock v2 & Governed Verification Unblock:** Added base-diff `tamper-check`, lockfile v2 schema (`tamper-base-diff-and-lock-v2`), governed tamper unblock workflow, `tamper-revert`, and verification audit trail (`verify-governed-unblock-and-audit-trail`).
+- **Typed Swarm Blackboard & Multi-Layer Circuit Breaker:** Added typed 4A swarm blackboard (`unchained swarm brief|packet|digest`) with redacted `FailureDigest` artifacts (`swarm-typed-blackboard-and-failure-digest`) and multi-layer budget/recidivism circuit breaker (`unchained swarm budget-check|budget-reset`) (`autoroadmap-multilayer-circuit-breaker`).
+- **Federated Memory & Master Index (FTS5):**
+  - Canonical Markdown memory store with secret scanning and `unchained memory note` CLI (`memory-canonical-store-and-note-cli`).
+  - Federated SQLite FTS5 master index with TS BM25 fallback (`federated-master-index-and-fts5-engine`).
+  - Phase-scoped fail-closed quarantine and rot/staleness guard (`phase-fail-closed-quarantine-and-rot-guard`).
+  - Opt-in loopback vector sidecar and wRRF reranking (`opt-in-vector-sidecar-and-wrrf-rerank`).
+  - Memory evaluation suite (`--suite memory`) with Loop 2 calibration (`memory-evals-and-loop2-calibration`) and `--vector-dimensions <n>` plus real temporary SQLite storage metrics (`dbBytes`, `averageStoredBytes`) (`memory-embeddings-empirical-benchmark`).
+  - Self-hosted repository memory activation with real canonical notes in `.unchained/memory/` and advisory `memory check --format json` step in `.github/workflows/ci.yml` (`federated-memory-self-hosted-ci`).
+- **Pre-Code Intent Governance & Fresh Goldfish Audit:**
+  - Slug-scoped roadmap artifacts topology (`specs-workspace/artifacts/<slug>/`), `intent:` contract, and `unchained roadmap-resolve` / `roadmap-complete` gates (`roadmap-slug-artifacts-and-resolve-gate`).
+  - Adaptive ZPD/EVOI intent interview and EGM Goldfish persona review skills (`adaptive-intent-interview-and-egm-skills`).
+  - Goldfish circuit-breaker evaluations and bilingual docs parity (`goldfish-circuit-breaker-evals-and-bilingual-docs`).
+  - Empirical negative E2E verification of host-rule isolation in Antigravity (`agy-host-isolation-negative-e2e`), closing `OQ-IG-01` and documenting `[HOST ISOLATION HEADER — OQ-IG-01]` as advisory/best-effort.
+
+### Changed
+
+- **Gate Deduplication, Lean Suite & Fast Gate:** Deduplicated CI/verify gates with incremental caching (`gate-dedup-and-incremental-cache`), added in-process CLI test harness with Vitest 5 projects (`inprocess-cli-harness-and-vitest5-projects`), consolidated the test suite (`test-suite-consolidation-and-agile-philosophy`), and introduced impact-driven `gate --fast` with SHA-256 digest cache (`impact-driven-fast-gate-and-digest-cache`).
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

@@ -42,7 +42,8 @@ Unchained/
 │   │   ├── bin.ts                       # CLI execution wrapper
 │   │   ├── index.ts                     # Re-export of runCli
 │   │   ├── init-prompt.ts               # Interactive TTY selector for unchained init
-│   │   └── main.ts                      # Flag parser + dispatch of 15 CLI subcommands
+│   │   ├── commands/registry.ts         # Canonical registry of 27 CLI subcommands (CLI_SUBCOMMANDS)
+│   │   └── main.ts                      # Flag parser + dispatch of 27 CLI subcommands
 │   ├── core/                            # Pure logic — FORBIDDEN to import src/cli/ or src/integrations/ (INV-ARCH-01)
 │   │   ├── index.ts                     # Public barrel + dynamic UNCHAINED_VERSION
 │   │   ├── init.ts                      # Deterministic workspace bootstrap & --with-example scaffolding
@@ -92,28 +93,34 @@ Unchained/
 │       ├── sandbox.ts                   # Isolated temp sandbox for eval runs
 │       └── schema.ts                    # Strict Zod schema for evals/agent-evals.yaml
 ├── test/                                # Deterministic unit and E2E suites in Vitest
-├── skills/                              # 13 source workflow skills for unchained
+├── skills/                              # 16 bundled workflow skills for unchained
 ├── .unchained/                          # Git-versioned adaptive layer (dual governance)
 ├── .agents/
-│   ├── rules/                           # gherkin-semantics.md, git-branch-workflow.md, post-verify-docs-sync.md, source-of-truth-consult.md, user-language.md
-│   ├── skills/                          # Compiled skills for unchained
-│   └── skills-lock.json                 # SHA-256 pinning (lockfileVersion: 2)
+│   ├── rules/                           # 8 rules: agile-testing-philosophy.md, delta-yaml-contract.md, gherkin-semantics.md, git-branch-workflow.md, post-verify-docs-sync.md, source-of-truth-consult.md, tamper-triage-protocol.md, user-language.md
+│   ├── skills/                          # Compiled skills for unchained (16 bundled + 1 local: codemode-graphify)
+│   └── skills-lock.json                 # SHA-256 pinning (lockfileVersion: 2; 17 locked skills)
 ├── specs-workspace/                     # Self-hosting living specifications
 │   ├── roadmap.md                       # Horizon roadmap (now/next/future) and Open Questions
 │   ├── specs/                           # Canonical consolidated .feature files
 │   └── changes/archive/                 # Archive of completed changes
-├── evals/                               # Dual Loop: on-demand Agent Evals (6 tasks) + DORA/Lean metrics
+├── evals/                               # Dual Loop: on-demand Agent Evals (8 tasks) + DORA/Lean metrics
 ├── scripts/
-│   └── smoke-pack.mjs                   # E2E npm pack smoke test in isolated temp repo (pnpm test:pack)
+│   ├── build-incremental.mjs            # Incremental dist/ compiler (pnpm build / pnpm build:clean)
+│   ├── check-docs-drift.mjs             # Documentation drift guard (pnpm check:docs)
+│   ├── smoke-pack.mjs                   # E2E npm pack smoke test in isolated temp repo (pnpm test:pack)
+│   └── verify-release.mjs               # Deterministic release & PR checks
 ├── docs/
-│   ├── USER_GUIDE.md                    # Complete English user guide (workflow summary + deep dive)
-│   └── spanish/                         # Spanish mirror of the 5 active repository docs
+│   ├── USER_GUIDE.md                    # Operational hub guide (English)
+│   ├── guides/                          # Tier B optional deep-dive guides (LAYA_SIDECAR.md, MEMORY_SYSTEM.md)
+│   ├── reference/                       # Canonical Tier C references (CLI_REFERENCE.md, SKILLS_AND_CONTRACTS.md)
+│   ├── archive/                         # Archived historical docs (Tier C)
+│   └── spanish/                         # Tier A ES mirrors + SOURCE_OF_TRUTH.md redirect stub
 ├── archive/                             # Read-only historical documentation
 ├── .github/
 │   ├── CODEOWNERS                       # Protects hooks, invariants.yaml, and skills-lock.json
 │   ├── hooks/unchained.json             # Static adapter for Copilot
 │   └── workflows/ci.yml                 # CI pipeline (Node 22 + pnpm)
-├── AGENTS.md                            # Root agent index (<150 lines)
+├── AGENTS.md                            # Root agent index (<100 lines)
 └── .dependency-cruiser.cjs              # no-core-to-cli and no-circular rules
 ```
 
@@ -122,7 +129,7 @@ Unchained/
 * **`no-circular`:** Zero circular dependencies between modules.
 * **Minimal production dependencies:** `package.json` depends in production only on `@cucumber/gherkin`, `@cucumber/messages`, `typescript` (used for AST analysis in `tamper-check.ts`), `yaml`, and `zod`.
 * **Extreme strict TypeScript:** `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`.
-* **Isolated distributable build (`dist/` vs `dist-evals/`):** `pnpm build` clears `dist/` and compiles only `src/cli/**/*.ts` and `src/core/**/*.ts` with `sourceMap: false` (`tsconfig.build.json`). `pnpm build:evals` compiles `src/evals/**/*.ts` into `dist-evals/` (`tsconfig.evals.json`, gitignored) so `evals/` and `*.js.map` never leak into the npm tarball.
+* **Isolated distributable build (`dist/` vs `dist-evals/`):** `pnpm build` runs `scripts/build-incremental.mjs` (incremental TypeScript build of `src/cli/**/*.ts` and `src/core/**/*.ts` with `sourceMap: false` via `tsconfig.build.json`; `pnpm build:clean` clears `dist/` and rebuilds cleanly). `pnpm build:evals` compiles `src/evals/**/*.ts` into `dist-evals/` (`tsconfig.evals.json`, gitignored) so `evals/` and `*.js.map` never leak into the npm tarball.
 
 ---
 
@@ -145,34 +152,40 @@ Unchained/
 
 ## 4. Implemented Contracts (CLI, Linter, and Zod Schemas)
 
-### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `1.x` Freeze Policy (`CLI-first`)
-All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
+### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `2.0.0` Policy (`CLI-first`)
+All 27 subcommands (registered in `src/cli/commands/registry.ts` as `CLI_SUBCOMMANDS` and documented canonically in [`docs/reference/CLI_REFERENCE.md`](docs/reference/CLI_REFERENCE.md)) resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
 
-**SemVer `1.x` Freeze Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (`1.x`, frozen from `1.0.0`, currently `1.1.1`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 15 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer in `1.x`. Releases are tracked in `CHANGELOG.md` and published via `v*` tags (`.github/workflows/publish.yml` with OIDC `--provenance` and deterministic validation via `scripts/verify-release.mjs`).
+**SemVer `2.x` Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (currently **`2.0.0`**, following the `1.x` freeze from `1.0.0`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 27 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer. Releases are tracked in `CHANGELOG.md` and published via `v*` tags (`.github/workflows/publish.yml` with OIDC `--provenance` and deterministic validation via `scripts/verify-release.mjs`).
 
 | Command | Implemented Flags | Purpose and Core Module |
 | :--- | :--- | :--- |
 | `unchained init` | `[--agent\|--ai <list\|all>] [--script <sh\|ps>] [--laya\|--no-laya] [--laya-model <laya\|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text\|json]` | Initializes `.unchained/` and `specs-workspace/` with interactive TTY selector or deterministic flags (`init.ts`, `init-prompt.ts`, `main.ts`) |
-| `unchained status` | `[--format json]` | Reports active root/worktree, `userLanguage`, `laya` summary (`enabled`, `model`, `endpoint`), and configuration state (`workspace.ts`, `config.ts`) |
-| `unchained doctor` | `[--format text\|json] [--strict]` | Unified environment/governance diagnostics (`node-version`, `git-repo`, `project-profile`, `skills-lock`, `invariants`, `tamper-check`, opt-in `laya-sidecar`, and `memory-index` with `ENABLE_FTS5` probe, `WAL` mode, and `master-index.json` freshness), emitting `{ ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] }`; exit `0` ok, `1` fail (or warn with `--strict`), `2` invalid flags (`src/core/doctor/index.ts`, `src/cli/commands/doctor.ts`) |
 | `unchained lint [path]` | `[--corpus] [--format json]` | Layer 1A linter (file/structure) and Layer 1B (`--corpus`: duplicates, conjunctions, language) (`parser.ts`, `linter.ts`, `corpus.ts`) |
 | `unchained steps [path]` | `[--unused] [--format json]` | Extracts step catalog sorted by frequency and chains unused-steps command (`steps.ts`) |
 | `unchained archive <change-id>` | `[--dry-run] [--base-ref <ref>] [--format json]` | Validates `delta.yaml` v2, runs `git merge-tree`, executes fail-closed surgical merge, reconciles scenario count, archives, syncs `roadmap.md`, and performs degradable incremental lexical refresh of the Master Index (`archive.ts`, `delta.ts`, `span-merge.ts`, `git-merge-check.ts`, `roadmap.ts`) |
-| `unchained drift` | `[--base <ref>] [--head <ref>] [--source-prefix <dir>] [--format json]` | Detects modified code without delta or reconciliation; enforces Lane 0 24h grace window (`needs-spec-reconcile`) (`drift.ts`) |
+| `unchained drift` | `[--base <ref>] [--head <ref>] [--source-prefix <dir>] [--require-verify-audit] [--format json]` | Detects modified code without delta or reconciliation; enforces Lane 0 24h grace window (`needs-spec-reconcile`) and optional verify audit trail (`drift.ts`, `verify-audit.ts`) |
+| `unchained roadmap-index` | `[--check\|--reindex] [--roadmap <path>] [--sot <path>] [--format text\|json]` | Verifies or regenerates the anchored 1:1 roadmap index against `roadmap-sot.md` (`roadmap.ts`) |
+| `unchained roadmap-resolve` | `--check\|--seal --slug <slug> [...] [--format text\|json]` | Checks or seals human-approved `intent:` resolution gates for a roadmap slug (`roadmap-resolve.ts`) |
+| `unchained roadmap-complete` | `--slug <slug> [--dry-run] [--format text\|json]` | Marks a roadmap slug completed and promotes eligible downstream items (`roadmap.ts`) |
+| `unchained check-plan` | `[tasks-path] [--max-parallel <n>] [--format text\|json]` | Validates `## Parallel Execution Plan` lanes, dependencies, and disjoint file ownership (`parallel-plan.ts`) |
+| `unchained swarm` | `<brief\|packet\|digest\|budget-check\|budget-reset> [options] [--format text\|json]` | Generates/validates typed swarm micro-briefs (`RoleMicroBriefSchema`), handoff packets (`SwarmHandoffPacketSchema`), 0-token redacted failure digests (`FailureDigestSchema`, `<=25` lines × `<=160` chars), and circuit-breaker budgets (`swarm-protocol.ts`, `swarm-circuit-breaker.ts`) |
 | `unchained check-invariants` | `[--ratchet] [--format text\|json]` | Runs `binary` and `metric` invariants; `--ratchet` only allows tightening the baseline (monotonic) (`invariants.ts`, `governance-schemas.ts`) |
 | `unchained sync` | `[--update-lock] [--dry-run] [--platform <win32\|linux\|darwin>] [--format text\|json]` | Compiles skills validating SHA-256 (`skills-lock.json`), forbids frontmatter hooks, and generates static adapters (`sync.ts`, `skill-compiler.ts`, `hook-adapters.ts`) |
-| `unchained lock` | `[--change <id>] [--format text\|json]` | Creates `.unchained/.apply-lock.json` with SHA-256 digests of protected paths (`apply-lock.ts`) |
+| `unchained lock` | `[--change <id>] [--reconcile\|--mark-verified ...] [--format text\|json]` | Creates or updates `.unchained/.apply-lock.json` with SHA-256 digests of protected paths (`apply-lock.ts`, `lock-governance.ts`) |
 | `unchained unlock` | `[--format text\|json]` | Idempotently removes `.unchained/.apply-lock.json` (`apply-lock.ts`) |
 | `unchained guard-hook` | `[--mode apply-lock]` | Reads payload from `stdin` in `<50` ms; blocks writes and shell commands on locked paths; *fail-closed* on corrupt lockfile or invalid stdin (`guard-hook.ts`) |
-| `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Builds reverse TS/JS import graph, merges `delta.yaml` `impact_map` + `@sc-...` tags (including multi-language tests), detects global root manifests (`fullSuiteRequired`, `fullSuiteReasons`), includes untracked files, flags `GIT_DIFF_UNAVAILABLE` fail-closed on invalid `--base`, and emits `degraded` / `notices` (`IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS`) for non-TS/JS `--base` sources (`impact.ts`) |
 | `unchained gate` | `--fast [--base <ref>] [--no-cache] [--format text\|json]` | Impact-driven Fast Gate (`tsc --noEmit --incremental`, cached ESLint on changed files, `vitest run --project=unit <impactedTests>`) with atomic 2-level SHA-256 content cache (`node_modules/.cache/unchained-gates/`), fail-closed double fallback to Full Gate on `fullSuiteRequired`, `impact.degraded`, corrupt cache, `--no-cache`, or `CI=true`, never caching failures, and JSON contract (`mode`, `cached`, `impactedTests`, `skippedTestsCount`, `durationMs`) (`gate-cache.ts`, `src/cli/commands/gate.ts`) |
+| `unchained impact` | `[--change <id>] [--files <paths...>] [--base <ref>] [--format text\|json]` | Builds reverse TS/JS import graph, merges `delta.yaml` `impact_map` + `@sc-...` tags (including multi-language tests), detects global root manifests (`fullSuiteRequired`, `fullSuiteReasons`), includes untracked files, flags `GIT_DIFF_UNAVAILABLE` fail-closed on invalid `--base`, and emits `degraded` / `notices` (`IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS`) for non-TS/JS `--base` sources (`impact.ts`) |
 | `unchained tamper-check` | `[--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text\|json]` | Verifies integrity against `.apply-lock.json` and `git diff`, analyzes TS/JS AST, applies portable lexical checks (Python/Go/Rust), and emits `degraded` / `notices` (`AST_SKIPPED_NON_TS_JS`) (`tamper-check.ts`) |
+| `unchained tamper-revert` | `--change <id> --digest-out <path> [--format text\|json]` | Reverts tampered protected paths for a change and writes a redacted digest report (`lock-governance.ts`) |
 | `unchained next` | `[--change <id>] [--base <ref>] [--triage] [--laya-head <name>] [--format text\|json]` | Emits copyable factual handoff (unquoted `next_skill` on line 1 in `--format text`, `HandoffSchema` v1.0 in JSON with optional `triage` in `idle`/`proposed` without altering `phase` or `next_skill`); scoped to `spec-propose` and `spec-apply` (`handoff.ts`) |
 | `unchained triage` | `[--description <txt>] [--files <paths...>] [--base <ref>] [--laya-head <name>] [--format text\|json]` | Pure deterministic risk cascade (`lane-0` / `tier-1` / `tier-3` / `above-tier-1`, `src/core/triage.ts`, preserving `INV-ARCH-01`) with optional consultative Laya `classifyChoice` (`tier-2` vs `tier-3`) in the gray zone (`<=16 KiB` redacted payload excluding lockfiles/binaries, `<=100 ms` bounded timeout, exit `0` on `deterministic`/`laya`/`abstain`/`skipped`, exit `2` on invalid flags/profile) (`src/integrations/laya/triage.ts`) |
 | `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resolves contextual skills per phase with opt-in `inject_in` gate, `paths > tags > keywords > inject_in` precedence, progressive disclosure, and fail-closed `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
-| `unchained swarm <brief\|packet\|digest>` | `[--change <id>] [--role <role>] [--input <path>] [--output <path>] [--format text\|json]` | Generates/validates typed swarm micro-briefs (`RoleMicroBriefSchema`), handoff packets (`SwarmHandoffPacketSchema`), and 0-token stack-agnostic redacted failure digests (`FailureDigestSchema`, `<=25` lines × `<=160` chars) (`swarm-protocol.ts`) |
+| `unchained laya` | `<setup\|start\|stop\|status\|doctor\|heads\|calibrate> [options] [--format text\|json]` | Manages the optional local Laya semantic sidecar, calibrated heads, and portable calibration (`src/integrations/laya/`) |
 | `unchained verify-guidelines` | `[--base <ref>] [--format text\|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]` | Optional non-blocking Laya pre-evaluator for `.unchained/project-guidelines.md` over sanitized working-tree `git diff` (`<=64 KiB`, `noul` batches `<=32`, atomic `.unchained/guidelines-history.json`, `promotionCandidates[]` at `>=3` distinct changes without mutating `invariants.yaml`, exit `0` on `evaluated`/`skipped`, exit `2` on invalid flags/profile) (`src/integrations/laya/guidelines.ts`, `security.ts`) |
-| `unchained memory <note\|index\|search\|get\|check\|prune>` | `note --type <adr\|decision\|gotcha\|domain\|incident\|impl-note> --title <txt> --summary <txt> --phase <phase> [--body-file <path\|->] [--domain <txt>] [--anchor <path[:symbol\|@sc-id]>...] [--supersedes <id>] [--trust <level>] [--redact]`; `index [--sub-index <id>] [--rebuild] [--check]`; `search <query> --phase <phase> [--change <id>] [--domain <d>] [--sub-index <id>] [--limit <n>] [--budget-tokens <n>] [--include-archived] [--explain]`; `get <id> --phase <phase> [--change <id>] [--expand-links]`; `check [--strict]`; `prune [--dry-run] [--include-superseded]`; all with `[--format text\|json]` | Atomically records LF Markdown notes under `.unchained/memory/` with strict Zod v4 frontmatter, POSIX anchor SHA-256/AST digests, bidirectional `--supersedes`, and fail-closed secret/Unicode scanning; federates 6 sub-indices (`specs-living`, `notes-adrs`, `steps-catalog`, `roadmap-queue`, `code-impact`, `archive-hist`) in `.unchained/.cache/memory/` isolated per `git worktree` using `node:sqlite` FTS5 dual (`unicode61` + `trigram`) with deterministic `ts-bm25-fallback` (0 new npm deps), wRRF fusion, L0/L1 budget caps (`16 KiB` UTF-8), fail-closed `--phase` gate, strict SQL quarantine in `verify` (`strict-git-unavailable`, `QUARANTINE_BLOCKED`), anti-ASI06 *Spotlighting* (`<unchained-memory-data nonce="...">`), `.unchained/memory/adrs/**` protection under `apply-lock` (without altering `CLASS_0_INVIOLABLE_PATHS`), AST `memory check` (R4-2A advisory vs `--strict`), and `memory prune` (`PRAGMA auto_vacuum = INCREMENTAL`) (exit `0` ok, `1` security/stale/not-found, `2` validation/usage error) (`src/core/memory/`, `src/cli/commands/memory.ts`) |
+| `unchained doctor` | `[--format text\|json] [--strict]` | Unified environment/governance diagnostics (`node-version`, `git-repo`, `project-profile`, `skills-lock`, `invariants`, `tamper-check`, opt-in `laya-sidecar`, and `memory-index` with `ENABLE_FTS5` probe, `WAL` mode, and `master-index.json` freshness), emitting `{ ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] }`; exit `0` ok, `1` fail (or warn with `--strict`), `2` invalid flags (`src/core/doctor/index.ts`, `src/cli/commands/doctor.ts`) |
+| `unchained status` | `[--format json]` | Reports active root/worktree, `userLanguage`, `laya` summary (`enabled`, `model`, `endpoint`), and configuration state (`workspace.ts`, `config.ts`) |
+| `unchained memory` | `<note\|index\|search\|get\|check\|prune> [options] [--format text\|json]` | Atomically records LF Markdown notes under `.unchained/memory/` with strict Zod v4 frontmatter, POSIX anchor SHA-256/AST digests, bidirectional `--supersedes`, and fail-closed secret/Unicode scanning; federates 6 sub-indices (`specs-living`, `notes-adrs`, `steps-catalog`, `roadmap-queue`, `code-impact`, `archive-hist`) in `.unchained/.cache/memory/` isolated per `git worktree` using `node:sqlite` FTS5 dual (`unicode61` + `trigram`) with deterministic `ts-bm25-fallback` (0 new npm deps), wRRF fusion, L0/L1 budget caps (`16 KiB` UTF-8), fail-closed `--phase` gate, strict SQL quarantine in `verify` (`strict-git-unavailable`, `QUARANTINE_BLOCKED`), anti-ASI06 *Spotlighting* (`<unchained-memory-data nonce="...">`), `.unchained/memory/adrs/**` protection under `apply-lock` (without altering `CLASS_0_INVIOLABLE_PATHS`), AST `memory check` (R4-2A advisory vs `--strict`), and `memory prune [--dry-run]` (`PRAGMA auto_vacuum = INCREMENTAL`) (exit `0` ok, `1` security/stale/not-found, `2` validation/usage error) (`src/core/memory/`, `src/cli/commands/memory.ts`) |
 
 ### 4.2 3-Layer Gherkin Quality
 * **Layer 1A — Local Format & Structure (`unchained lint`, 0 tokens):**

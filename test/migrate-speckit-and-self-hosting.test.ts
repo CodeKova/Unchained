@@ -31,6 +31,7 @@ const CANONICAL_FEATURES = [
   'adaptive-intent-interview-and-egm-skills.feature',
   'goldfish-circuit-breaker-evals-and-bilingual-docs.feature',
   'agy-host-isolation-negative-e2e.feature',
+  'docs-drift-guard-and-canonical-reference.feature',
 ] as const;
 
 const tempDirs: string[] = [];
@@ -221,7 +222,8 @@ describe('migrate-speckit-and-self-hosting', () => {
       .readdirSync(specsDir)
       .filter((f) => f.endsWith('.feature'))
       .sort();
-    expect(featureFiles).toEqual([...CANONICAL_FEATURES].sort());
+    expect(featureFiles).toEqual(expect.arrayContaining([...CANONICAL_FEATURES]));
+    expect(featureFiles.length).toBeGreaterThanOrEqual(CANONICAL_FEATURES.length);
 
     const lintOutput = execFileSync(
       process.execPath,

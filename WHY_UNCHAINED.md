@@ -4,7 +4,7 @@
 
 > **Executive Summary:** **Unchained** is a standalone TypeScript/Node.js (`>=22`) CLI for ***spec-anchored*, *brownfield-first* Spec-Driven Development (SDD)** with **executable BDD (ATDD/TDD)**, **dual governance**, and **3-layer anti-*reward hacking* defense**. It was not built to add another layer of Markdown templates on top of AI agents, but to close **13 empirical production gaps (2025–2026)** where traditional SDD, BDD, and agentic harnesses systematically fail.
 
-New to SDD, BDD, or *System 1/2* terminology? Start with the [Core Concepts & Glossary](docs/USER_GUIDE.md#core-concepts--glossary) in the User Guide.
+New to SDD, BDD, or *System 1/2* terminology? Start with the [User Guide](docs/USER_GUIDE.md).
 
 ---
 
@@ -132,8 +132,6 @@ Before building Unchained, we audited the leading SDD tools of late 2026 against
 3. **Bidirectional alignment without regressing to Waterfall:** Accepts real hotfixes (Lane 0 with `<24h` reverse reconciliation), separates research from commitment via time horizons [22], and aborts *fail-closed* on merge conflicts.
 4. **Human attention economy (Lean):** Risk-tiered triage (Lane 0 and Tiers 1–4), `<500`-word proposals, surgical merges with clean diffs, and strict separation between *Software Tests* (100% deterministic) and *Agent Evals* (`evals/agent-evals.yaml`).
 
-> **Goldfish budget:** reviewer rounds are capped per Risk Tier (Tier 1/Lane 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`) with deterministic trip codes `TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`, and Loop 2 evals `T7`/`T8` plus 4 archetypes measure it (`pnpm eval:agent --suite agent --driver mock`).
-
 ### 4.1 Unchained Bidirectional Lifecycle Flow
 
 ```mermaid
@@ -202,12 +200,15 @@ To avoid *Extra Processing* (Lean) [20] and bureaucratic overhead, **Unchained**
 
 ---
 
-## 6. Current Repository State (Published `1.1.x` on npm & Self-Hosting)
+## 6. Current Repository State (`2.0.0` & Self-Hosting)
 
-**Unchained** (`@codekova/unchained` `1.1.x`) is publicly published on npm and operates under full *self-hosting*:
-* **Deterministic core:** modular TypeScript core in `src/core/` strictly isolated from `src/cli/` (`dependency-cruiser`).
-* **Self-hosted living specifications:** canonical `.feature` files in `specs-workspace/specs/`.
-* **13 compiled workflow skills** (`skills/` and `.agents/skills/`), comprehensive deterministic test suites (`test/`), optional Laya *System 1* sidecar (`src/integrations/laya/`), and internal on-demand **Agent Evals** (`evals/agent-evals.yaml` + `pnpm eval:agent`).
+**Unchained** (`@codekova/unchained` `2.0.0`) operates under full *self-hosting* with **27 CLI subcommands** (see [`docs/reference/CLI_REFERENCE.md`](docs/reference/CLI_REFERENCE.md)):
+* **Deterministic core:** modular TypeScript core in `src/core/` strictly isolated from `src/cli/` and `src/integrations/laya/` (`dependency-cruiser`, `INV-ARCH-01`).
+* **Self-hosted living specifications:** canonical `.feature` files in `specs-workspace/specs/` and anchored roadmap Source of Truth governance (`roadmap-index`, `roadmap-resolve`, `roadmap-complete`).
+* **16 bundled + 1 local skills** (`17` locked in `.agents/skills-lock.json`; see [`docs/reference/SKILLS_AND_CONTRACTS.md`](docs/reference/SKILLS_AND_CONTRACTS.md)), comprehensive deterministic test suites (`test/`), and impact-driven SHA-256 cached `unchained gate --fast`.
+* **Federated Memory System:** canonical Markdown notes and ADRs indexed by SQLite FTS5 (`unchained memory`, see [`docs/guides/MEMORY_SYSTEM.md`](docs/guides/MEMORY_SYSTEM.md)).
+* **Swarm / Autopilot & *Goldfish* Circuit Breakers:** parallel lane validation (`check-plan`), typed blackboard packets (`unchained swarm`), and fresh-context reviewer caps per Risk Tier (Tier 1/Lane 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`) with deterministic trip codes (`TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`).
+* **Optional Laya *System 1* sidecar** (`src/integrations/laya/`, see [`docs/guides/LAYA_SIDECAR.md`](docs/guides/LAYA_SIDECAR.md)) and on-demand **Agent Evals** (`evals/agent-evals.yaml`, 8 eval tasks including `T7`/`T8` and 4 reviewer archetypes via `pnpm eval:agent --suite agent --driver mock`).
 
 ---
 

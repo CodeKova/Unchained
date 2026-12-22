@@ -3,7 +3,7 @@
 Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-guard/`
 
 > **Estado:** `@codekova/unchained@1.2.0` en `main` (`d0e7fea`, `47` commits tras `v1.2.0`, `0` cambios activos); los ciclos previos (incluido `open-questions-empirical-closure`) quedaron concluidos. Nueva iniciativa activa (Fase 3 completada el 2026-12-22, pendiente pausa ociosa y sellado `roadmap-resolve --seal`): **Rediseño Documental y Guardrails Anti-Drift (`docs-architecture-and-drift-guard`)**.
-> **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
+> **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../docs/archive/laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
 > **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md), [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
@@ -17,13 +17,11 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 ## Active Increment
 <!-- Horizon: now -->
 
-*(vacío — pendiente de promoción desde `## Next Increment`)*
 
 
 ## Next Increment
 <!-- Horizon: next -->
 
-- `docs-diataxis-hub-and-tier-a-parity` (Tier 2, `OUT-1`, `OUT-2`; `DEC-02`, `DEC-03`, `DEC-07`..`DEC-09`) — Depende de `now`: refactoriza `docs/USER_GUIDE.md` como hub (`~400L`), extrae `docs/guides/{LAYA_SIDECAR,MEMORY_SYSTEM}.md`, archiva `docs/archive/laya-adoption.md`, actualiza `SOURCE_OF_TRUTH.md` (+ stub ES y `.agents/rules/source-of-truth-consult.md`), `WHY_UNCHAINED.md`, `evals/README.md`, `README.md` (`~235L`, enlaces `blob/main/`), espejos ES Tier A y sincroniza `docs/.i18n-manifest.json`. SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L147-L176](artifacts/docs-architecture-and-drift-guard/sot.md#L147-L176) `L147-L176`
 - `agent-and-skill-docs-sync-protocol` (Tier 2, último incremento, `OUT-2`; `DEC-03`, `DEC-04`, `DEC-08`, `DEC-10`) — Depende de `docs-diataxis-hub-and-tier-a-parity`: formaliza cuándo y cómo los agentes, skills y workers Swarm (`planner`, `lane-*`, `gatekeeper`, `archiver`) actualizan la documentación en `.agents/rules/post-verify-docs-sync.md`, `skills/spec-{propose,apply,verify,archive,reconcile,autopilot,autoroadmap,init}/SKILL.md`, `skills/spec-autopilot/references/{subagent-prompts.md,swarm-protocol.md}`, `skills/spec-autoroadmap/references/pilot-contract.md` (`sync --update-lock`) y puntero compacto en `AGENTS.md` (`<=100L`). SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L178-L221](artifacts/docs-architecture-and-drift-guard/sot.md#L178-L221) `L178-L221`
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
@@ -133,3 +131,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 - [x] agy-host-isolation-negative-e2e (archived 2026-12-22)
 - [x] memory-embeddings-empirical-benchmark (archived 2026-12-22)
 - [x] docs-drift-guard-and-canonical-reference (archived 2026-12-22)
+- [x] docs-diataxis-hub-and-tier-a-parity (archived 2026-12-22)

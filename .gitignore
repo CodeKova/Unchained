@@ -1,4 +1,6 @@
 archive/
+!docs/archive/
+!docs/archive/**
 node_modules/
 dist/
 dist-evals/

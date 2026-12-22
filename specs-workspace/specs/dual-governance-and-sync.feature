@@ -8,6 +8,21 @@ Feature: Gobernanza dual con compilación segura de skills
       When se ejecuta "unchained check-invariants"
       Then todos los invariantes habilitados pasan con código de salida cero
 
+    @sc-gov-02
+    Scenario: Ejecución paralela acotada con orden determinista y ratchet monotónico
+      Given un manifiesto ".unchained/invariants.yaml" conforme al esquema estricto
+      And invariantes con duraciones heterogéneas
+      When se ejecuta "unchained check-invariants"
+      Then los resultados conservan el orden exacto del manifiesto con concurrencia acotada
+      And la actualización "--ratchet" persiste una sola vez de forma estrictamente monotónica
+
+    @sc-gov-03
+    Scenario: Terminación limpia del árbol de procesos ante timeout y fallo de arranque
+      Given un invariante cuyo comando supera "timeout_ms" generando un subproceso hijo
+      When se ejecuta "unchained check-invariants"
+      Then el comando retorna código de salida uno reportando timeout sin dejar procesos huérfanos
+      And un fallo de arranque se reporta aislado sin cancelar otros invariantes
+
   Rule: La sincronización compila skills con pinning SHA-256
 
     @sc-sync-01

@@ -217,7 +217,7 @@ export async function runLocalDoctorChecks(
   );
 
   try {
-    const invResult = checkInvariants({
+    const invResult = await checkInvariants({
       workspaceRoot: workspace.root,
       invariantsPath,
       baselinePath: invariantsBaselinePath,

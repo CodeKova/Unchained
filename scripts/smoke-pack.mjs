@@ -157,6 +157,25 @@ function collectFilesRecursively(dir) {
 }
 
 function main() {
+  const reuseDist =
+    process.argv.includes('--reuse-dist') ||
+    process.env.UNCHAINED_SKIP_PREPACK_BUILD === '1';
+  const strictOffline = process.env.UNCHAINED_SMOKE_OFFLINE === '1';
+
+  if (reuseDist) {
+    const requiredDistArtifacts = [
+      path.join('dist', 'cli', 'bin.js'),
+      path.join('dist', 'integrations', 'laya', 'calibrated-defaults.json'),
+    ];
+    for (const relPath of requiredDistArtifacts) {
+      const absPath = path.join(REPO_ROOT, relPath);
+      assert(
+        fs.existsSync(absPath),
+        `--reuse-dist requires prebuilt artifact ${relPath.replace(/\\/g, '/')}, which is missing.`,
+      );
+    }
+  }
+
   const pkgJson = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'),
   );
@@ -167,7 +186,10 @@ function main() {
   const sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-sandbox-'));
 
   try {
-    const packStdout = runNpm(['pack', '--json', '--pack-destination', packDir], REPO_ROOT);
+    const packArgs = reuseDist
+      ? ['pack', '--ignore-scripts', '--json', '--pack-destination', packDir]
+      : ['pack', '--json', '--pack-destination', packDir];
+    const packStdout = runNpm(packArgs, REPO_ROOT);
     const packEntries = parseNpmPackJson(packStdout);
     const packEntry = packEntries[0];
     assert(packEntry && Array.isArray(packEntry.files), 'npm pack --json missing files list.');
@@ -241,7 +263,26 @@ function main() {
     runCommand('git', ['config', 'user.name', 'Unchained Smoke'], sandboxDir);
     runCommand('git', ['config', 'user.email', 'smoke@unchained.local'], sandboxDir);
     runNpm(['init', '-y'], sandboxDir);
-    runNpm(['install', '--no-audit', '--no-fund', tarballPath], sandboxDir);
+    const installArgs = [
+      'install',
+      strictOffline ? '--offline' : '--prefer-offline',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      tarballPath,
+    ];
+    try {
+      runNpm(installArgs, sandboxDir);
+    } catch (err) {
+      if (strictOffline) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `npm install --offline failed (UNCHAINED_SMOKE_OFFLINE=1 requires a pre-warmed npm cache): ${detail}`,
+          { cause: err },
+        );
+      }
+      throw err;
+    }
 
     const installedPkgDir = path.join(sandboxDir, 'node_modules', ...expectedName.split('/'));
     const installedBinBuffer = fs.readFileSync(path.join(installedPkgDir, 'bin', 'unchained.js'));

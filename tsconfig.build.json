@@ -5,7 +5,9 @@
     "outDir": "dist",
     "noEmit": false,
     "declaration": true,
-    "sourceMap": false
+    "sourceMap": false,
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/unchained-gates/tsconfig.build.tsbuildinfo"
   },
   "include": ["src/cli/**/*.ts", "src/core/**/*.ts", "src/integrations/**/*.ts"],
   "exclude": ["node_modules", "dist", "dist-evals", "test"]

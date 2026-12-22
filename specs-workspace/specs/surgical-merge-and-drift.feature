@@ -81,3 +81,16 @@ Feature: Empalme quirúrgico por spans con detección de deriva
       When se ejecuta "unchained drift --require-verify-audit --format json"
       Then el comando retorna código de salida uno reportando el hallazgo "missing-or-invalid-verify-audit"
       And sin el flag "--require-verify-audit" preserva el comportamiento retrocompatible
+
+    @sc-drift-07
+    Scenario: Inspección en una sola invocación git log con visibilidad de merges
+      Given un rango Git con un commit de merge que modifica archivos bajo "src/" sin delta
+      When se ejecuta "unchained drift --format json" sobre ese rango
+      Then el núcleo emite una sola invocación "git log" con "-m" junto a "--first-parent"
+      And el hallazgo incluye los archivos modificados dentro del commit de merge
+
+    @sc-drift-08
+    Scenario: Rutas UTF-8 sin escape octal en la detección de deriva
+      Given un commit que modifica un archivo bajo "src/" con caracteres UTF-8 no ASCII
+      When se ejecuta "unchained drift --format json" sobre ese rango
+      Then la ruta se reporta intacta sin escape octal gracias a "core.quotePath=false"

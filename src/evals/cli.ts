@@ -2,12 +2,21 @@ import { pathToFileURL } from 'node:url';
 import { EvalBaselineError } from './baseline.js';
 import { EvalDriverConfigError, type EvalDriverKind } from './drivers.js';
 import { EvalLayaPreflightError } from './laya-evaluator.js';
+import {
+  MemoryBenchmarkError,
+  runMemoryBenchmark,
+  writeMemoryBenchmarkResults,
+  type MemoryBenchmarkOptions,
+} from './memory-benchmark.js';
 import { EvalRunnerConfigError, runAgentEvals, type RunAgentEvalsOptions } from './runner.js';
 import { type EvalLayaMode, EvalSchemaError, type EvaluatorKind } from './schema.js';
 import { EvalTraceError } from './traces.js';
 
+type EvalSuiteKind = 'agent' | 'memory';
+
 interface ParsedCliArgs {
   help: boolean;
+  suite: EvalSuiteKind;
   dryRun: boolean;
   noJudge: boolean;
   format: 'text' | 'json';
@@ -25,11 +34,19 @@ interface ParsedCliArgs {
   saveResults: boolean;
   outPath?: string;
   fromTracePath?: string;
+  corpusDir?: string;
+  models?: string[];
+  tm2c2Alphas?: number[];
+  vectorBaseUrl?: string;
+  layaEndpoint?: string;
+  rerankBaseUrl?: string;
+  exactAnchorAlertThresholdPoints?: number;
 }
 
 function parseCliArgs(argv: string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
     help: false,
+    suite: 'agent',
     dryRun: false,
     noJudge: false,
     format: 'text',
@@ -41,6 +58,12 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       parsed.help = true;
+    } else if (arg === '--suite') {
+      const val = argv[++i];
+      if (val !== 'agent' && val !== 'memory') {
+        throw new EvalRunnerConfigError(`Invalid --suite "${val ?? ''}". Expected agent|memory.`);
+      }
+      parsed.suite = val;
     } else if (arg === '--dry-run') {
       parsed.dryRun = true;
     } else if (arg === '--no-judge') {
@@ -117,6 +140,54 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       const val = argv[++i];
       if (!val) throw new EvalRunnerConfigError('Missing value for --from-trace');
       parsed.fromTracePath = val;
+    } else if (arg === '--corpus') {
+      const val = argv[++i];
+      if (!val) throw new EvalRunnerConfigError('Missing value for --corpus');
+      parsed.corpusDir = val;
+    } else if (arg === '--models') {
+      const val = argv[++i];
+      if (!val) throw new EvalRunnerConfigError('Missing value for --models');
+      const models = val
+        .split(',')
+        .map((m) => m.trim())
+        .filter((m) => m.length > 0);
+      if (models.length === 0) {
+        throw new EvalRunnerConfigError(`Invalid --models "${val}". Expected comma-separated list.`);
+      }
+      parsed.models = models;
+    } else if (arg === '--tm2c2-alphas') {
+      const val = argv[++i];
+      if (!val) throw new EvalRunnerConfigError('Missing value for --tm2c2-alphas');
+      const alphas = val
+        .split(',')
+        .map((s) => Number(s.trim()));
+      if (alphas.length === 0 || alphas.some((n) => !Number.isFinite(n))) {
+        throw new EvalRunnerConfigError(
+          `Invalid --tm2c2-alphas "${val}". Expected comma-separated numbers in [0.6, 0.8].`,
+        );
+      }
+      parsed.tm2c2Alphas = alphas;
+    } else if (arg === '--vector-url') {
+      const val = argv[++i];
+      if (!val) throw new EvalRunnerConfigError('Missing value for --vector-url');
+      parsed.vectorBaseUrl = val;
+    } else if (arg === '--laya-endpoint') {
+      const val = argv[++i];
+      if (!val) throw new EvalRunnerConfigError('Missing value for --laya-endpoint');
+      parsed.layaEndpoint = val;
+    } else if (arg === '--rerank-url') {
+      const val = argv[++i];
+      if (!val) throw new EvalRunnerConfigError('Missing value for --rerank-url');
+      parsed.rerankBaseUrl = val;
+    } else if (arg === '--exact-anchor-threshold') {
+      const val = argv[++i];
+      const num = Number(val);
+      if (!val || !Number.isFinite(num) || num < 0) {
+        throw new EvalRunnerConfigError(
+          `Invalid --exact-anchor-threshold "${val ?? ''}". Expected non-negative number.`,
+        );
+      }
+      parsed.exactAnchorAlertThresholdPoints = num;
     } else {
       throw new EvalRunnerConfigError(`Unknown argument: ${arg}`);
     }
@@ -131,6 +202,7 @@ function printHelp(): void {
       'Usage: pnpm eval:agent [options]',
       '',
       'Options:',
+      '  --suite <agent|memory>       Evaluation suite to run (default: agent)',
       '  --dry-run                    Plan evals without network calls or mutations',
       '  --task <id>                  Run only the specified task ID (e.g. T1)',
       '  --agent <id>                 Override project.agents[0] from project-profile.yaml',
@@ -146,6 +218,13 @@ function printHelp(): void {
       '  --save-results               Persist sanitized results under evals/results/',
       '  --out <path>                 Persist sanitized results to a custom path',
       '  --from-trace <path>          Re-evaluate offline from a saved JSON or JSONL trace',
+      '  --corpus <path>              Memory suite: path to golden corpus directory',
+      '  --models <m1,m2,...>         Memory suite: comma-separated embedding model IDs',
+      '  --tm2c2-alphas <a1,a2,...>   Memory suite: comma-separated TM2C2 alphas in [0.6, 0.8]',
+      '  --vector-url <url>           Memory suite: loopback vector sidecar base URL',
+      '  --laya-endpoint <url>        Memory suite: loopback Laya sidecar endpoint',
+      '  --rerank-url <url>           Memory suite: loopback HTTP /v1/rerank base URL',
+      '  --exact-anchor-threshold <n> Memory suite: alert threshold in percentage points (default: 5)',
       '  --format <text|json>         Output format (default: text)',
       '  --manifest <path>            Path to evals manifest YAML',
       '  --help                       Show this help message',
@@ -165,6 +244,60 @@ export async function runEvalCli(argv: string[]): Promise<number> {
   if (args.help) {
     printHelp();
     return 0;
+  }
+
+  if (args.suite === 'memory') {
+    const memoryOptions: MemoryBenchmarkOptions = {
+      dryRun: args.dryRun,
+      ...(args.corpusDir !== undefined ? { corpusDir: args.corpusDir } : {}),
+      ...(args.models !== undefined ? { models: args.models } : {}),
+      ...(args.tm2c2Alphas !== undefined ? { tm2c2Alphas: args.tm2c2Alphas } : {}),
+      ...(args.vectorBaseUrl !== undefined ? { vectorBaseUrl: args.vectorBaseUrl } : {}),
+      ...(args.layaEndpoint !== undefined ? { layaEndpoint: args.layaEndpoint } : {}),
+      ...(args.rerankBaseUrl !== undefined ? { rerankBaseUrl: args.rerankBaseUrl } : {}),
+      ...(args.exactAnchorAlertThresholdPoints !== undefined
+        ? { exactAnchorAlertThresholdPoints: args.exactAnchorAlertThresholdPoints }
+        : {}),
+    };
+
+    try {
+      const report = await runMemoryBenchmark(memoryOptions);
+      if (args.saveResults || args.outPath !== undefined) {
+        report.savedTo = writeMemoryBenchmarkResults(report, {
+          workspaceRoot: process.cwd(),
+          ...(args.outPath !== undefined ? { outPath: args.outPath } : {}),
+        });
+      }
+
+      if (args.format === 'json') {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(
+          `Memory benchmark (${report.mode}): backend=${report.lexicalBackend} chunks=${report.totalChunks} queries=${report.totalQueries} network_calls=${report.networkCalls} exit=${report.exitCode}`,
+        );
+        for (const variant of report.variants) {
+          console.log(
+            `  - ${variant.id} [${variant.status}]: recall@5=${variant.overall.recallAt5} ndcg@10=${variant.overall.ndcgAt10} mrr=${variant.overall.mrr} exact_anchor_delta=${variant.exactAnchorDeltaPoints}pts leaks=${variant.overall.quarantineLeaks}`,
+          );
+        }
+        if (report.alerts.length > 0) {
+          for (const alert of report.alerts) {
+            console.log(`  ! ALERT [${alert.code}] ${alert.message}`);
+          }
+        }
+        if (report.savedTo) {
+          console.log(`Saved: ${report.savedTo}`);
+        }
+      }
+      return report.exitCode;
+    } catch (error) {
+      if (error instanceof MemoryBenchmarkError || error instanceof EvalRunnerConfigError) {
+        console.error(error.message);
+        return 2;
+      }
+      console.error(error instanceof Error ? error.message : String(error));
+      return 1;
+    }
   }
 
   const runOptions: RunAgentEvalsOptions = {

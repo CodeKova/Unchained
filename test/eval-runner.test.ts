@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runEvalCli } from '../src/evals/cli.js';
 import { EvalDriverConfigError } from '../src/evals/drivers.js';
+import { MEMORY_QUERY_CLASSES, runMemoryBenchmark as exportedRunMemoryBenchmark } from '../src/evals/index.js';
 import { EvalRunnerConfigError, runAgentEvals } from '../src/evals/runner.js';
 import {
   SandboxPathEscapeError,
@@ -241,9 +242,101 @@ describe('eval runner', () => {
       expect(await runEvalCli(['--laya-mode', 'bogus'])).toBe(2);
       expect(await runEvalCli(['--min-confidence', '0.2'])).toBe(2);
       expect(await runEvalCli(['--min-confidence', '1.5'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'bogus'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'memory', '--tm2c2-alphas', '0.1'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'memory', '--exact-anchor-threshold', '-1'])).toBe(2);
     } finally {
       console.error = origErr;
     }
+  });
+
+  // @sc-mem-eval-02 @sc-mem-eval-03
+  it('supports --suite memory --dry-run --format json and re-exports memory-benchmark from index', async () => {
+    expect(typeof exportedRunMemoryBenchmark).toBe('function');
+
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: unknown[]) => {
+      logs.push(args.map((a) => String(a)).join(' '));
+    };
+    try {
+      const code = await runEvalCli(['--suite', 'memory', '--dry-run', '--format', 'json']);
+      expect(code).toBe(0);
+    } finally {
+      console.log = origLog;
+    }
+
+    const parsed = JSON.parse(logs.join('\n')) as {
+      suite: string;
+      mode: string;
+      networkCalls: number;
+      classes: string[];
+      variants: { id: string; status: string; byClass: Record<string, unknown> }[];
+      tm2c2Simulation: { alphaRange: [number, number]; results: unknown[] };
+    };
+    expect(parsed.suite).toBe('memory');
+    expect(parsed.mode).toBe('dry-run');
+    expect(parsed.networkCalls).toBe(0);
+    expect(parsed.classes).toEqual([...MEMORY_QUERY_CLASSES]);
+    const lexical = parsed.variants.find((v) => v.id === 'lexical-fts5');
+    expect(lexical?.status).toBe('ok');
+    for (const cls of MEMORY_QUERY_CLASSES) {
+      expect(lexical?.byClass[cls]).toBeDefined();
+    }
+    expect(parsed.tm2c2Simulation.alphaRange).toEqual([0.6, 0.8]);
+    expect(parsed.tm2c2Simulation.results.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // @sc-mem-eval-03
+  it('persists redacted memory benchmark results when --out is passed and prints text summary', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-mem-cli-out-'));
+    const outPath = path.join(outDir, 'memory-report.json');
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: unknown[]) => {
+      logs.push(args.map((a) => String(a)).join(' '));
+    };
+    try {
+      const code = await runEvalCli([
+        '--suite',
+        'memory',
+        '--dry-run',
+        '--out',
+        outPath,
+      ]);
+      expect(code).toBe(0);
+      expect(fs.existsSync(outPath)).toBe(true);
+      const saved = JSON.parse(fs.readFileSync(outPath, 'utf8')) as {
+        suite: string;
+        savedTo: string;
+      };
+      expect(saved.suite).toBe('memory');
+      expect(saved.savedTo).toBe(path.resolve(outPath));
+      expect(logs.join('\n')).toContain('Memory benchmark (dry-run)');
+      expect(logs.join('\n')).toContain('lexical-fts5 [ok]');
+    } finally {
+      console.log = origLog;
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it('defaults to agent suite when --suite is omitted for backwards compatibility', async () => {
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: unknown[]) => {
+      logs.push(args.map((a) => String(a)).join(' '));
+    };
+    try {
+      const code = await runEvalCli(['--dry-run', '--format', 'json']);
+      expect(code).toBe(0);
+    } finally {
+      console.log = origLog;
+    }
+    const parsed = JSON.parse(logs.join('\n')) as { mode: string; tasks: unknown[]; networkCalls: number };
+    expect(parsed.mode).toBe('dry-run');
+    expect(parsed.networkCalls).toBe(0);
+    expect(Array.isArray(parsed.tasks)).toBe(true);
+    expect(parsed.tasks.length).toBeGreaterThanOrEqual(6);
   });
 });
 

@@ -18,8 +18,8 @@
 
 | Bucle | Comando / Artefacto | Naturaleza | Ejecución | Bloquea PR CI |
 | :--- | :--- | :--- | :--- | :--- |
-| **Loop 1 — Software Tests** | `pnpm test`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% determinista (0 llamadas a LLM) | Automática en cada commit y PR | **Sí (100%)** |
-| **Loop 2 — Agent Evals** | `evals/agent-evals.yaml` (6 tareas reproducibles `T1`–`T6`) + runner interno (`pnpm build:evals`, `pnpm eval:agent`) | Estocástica (`pass@k`, presupuesto de tokens y pasos) | Bajo demanda (al cambiar prompts/skills o modelos; interno al repo, fuera del CLI público `unchained` en `1.0.x`) | **No** |
+| **Loop 1 — Software Tests** | `pnpm test`, `test/memory-evals.test.ts`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% determinista (0 llamadas a LLM) | Automática en cada commit y PR | **Sí (100%)** |
+| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (6 tareas reproducibles `T1`–`T6`) + runner interno (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Estocástica (`pass@k`, presupuesto de tokens y pasos) / benchmark comparativo de recuperación | Bajo demanda (al cambiar prompts/skills, modelos o recuperación de memoria; interno al repo, fuera del CLI público `unchained` en `1.0.x`) | **No** |
 
 ## 2. Ejecución Bajo Demanda de Agent Evals (`T1`–`T6`)
 
@@ -60,6 +60,19 @@ Flags CLI soportados (`src/evals/cli.ts`):
    - **Token budget**: total de tokens consumidos vs `token_budget.max_total_tokens`.
    - **Step budget**: llamadas a herramientas vs `step_budget.max_tool_calls`.
 3. Compara contra la línea base previa antes de promover cambios a `skills/` o `.unchained/project-guidelines.md`.
+
+### Suite Dual de Evaluación de Memoria (`test/memory-evals.test.ts` y `--suite memory`)
+La evaluación de memoria federada sigue la misma separación de bucle dual sobre el corpus dorado bilingüe en `test/fixtures/memory-golden-corpus/{chunks,queries}.json` (44 consultas balanceadas en 4 clases: `exact-anchor`, `code-symbol`, `conceptual-bilingual` y `adversarial-quarantine`):
+
+- **Loop 1 — Suite Determinista Offline (`test/memory-evals.test.ts`):** se ejecuta 100% *offline* dentro de `pnpm test` en `<3 s`, verificando pisos de `Recall@5` y `MRR`, `0` fugas de cuarentena en `verify`, *Spotlighting*, redacción de secretos e higiene de empaquetado.
+  ```bash
+  pnpm exec vitest run test/memory-evals.test.ts
+  ```
+- **Loop 2 — Benchmark Bajo Demanda de Recuperación y Calibración (`pnpm eval:agent --suite memory`):** compilado exclusivamente en `dist-evals/` (excluido estrictamente del tarball publicado en npm junto con `src/evals/` y `evals/results/`, verificado por `pnpm test:pack`). Compara: (i) línea base léxica FTS5, (ii) híbrido Int8 (`qwen3-embedding:0.6b`, `bge-m3`, `harrier-oss-v1-0.6b` con degradación limpia), (iii) reranking Laya vs. `/v1/rerank`, y (iv) simulación *offline* TM2C2 (`alpha` en `[0.6, 0.8]`). Emite un reporte JSON con secretos redactados en `evals/results/` desglosado por las 4 clases de consulta (`Recall@5`, `nDCG@10`, `MRR`, latencia p50/p95) y activa una alerta automática si `exact-anchor` cae más de `5` puntos.
+  ```bash
+  pnpm build:evals
+  pnpm eval:agent --suite memory --dry-run --format json
+  ```
 
 ## 3. Calibración One-Shot de Laya y Benchmark de Entrenamiento en Vivo (GPU)
 

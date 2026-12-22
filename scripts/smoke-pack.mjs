@@ -247,6 +247,18 @@ function main() {
       'Tarball leaked dist/evals/ artifacts',
     );
     assert(
+      !packedPaths.some((p) => p.startsWith('dist-evals/')),
+      'Tarball leaked dist-evals/ artifacts',
+    );
+    assert(
+      !packedPaths.some((p) => p.startsWith('src/evals/')),
+      'Tarball leaked src/evals/ sources',
+    );
+    assert(
+      !packedPaths.some((p) => p.startsWith('evals/results/')),
+      'Tarball leaked evals/results/ artifacts',
+    );
+    assert(
       packedPaths.includes('dist/integrations/laya/calibrated-defaults.json'),
       'Tarball missing dist/integrations/laya/calibrated-defaults.json',
     );
@@ -321,6 +333,18 @@ function main() {
     assert(
       !fs.existsSync(path.join(installedPkgDir, 'dist', 'evals')),
       'Installed package contains dist/evals/',
+    );
+    assert(
+      !fs.existsSync(path.join(installedPkgDir, 'dist-evals')),
+      'Installed package contains dist-evals/',
+    );
+    assert(
+      !fs.existsSync(path.join(installedPkgDir, 'src', 'evals')),
+      'Installed package contains src/evals/',
+    );
+    assert(
+      !fs.existsSync(path.join(installedPkgDir, 'evals', 'results')),
+      'Installed package contains evals/results/',
     );
     assert(
       fs.existsSync(

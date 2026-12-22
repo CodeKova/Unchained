@@ -72,6 +72,8 @@ export const CLASS_0_INVIOLABLE_PATHS: readonly string[] = [
   '.agents/skills-lock.json',
 ];
 
+export const DEFAULT_MEMORY_ADR_LOCKED_GLOB = '.unchained/memory/adrs/**';
+
 export const DEFAULT_LOCKED_PATHS: readonly string[] = [
   'specs-workspace/specs/**',
   'specs-workspace/changes/*/features/**',
@@ -83,6 +85,7 @@ export const DEFAULT_LOCKED_PATHS: readonly string[] = [
   '.codex/**',
   '.github/hooks/**',
   '.agents/skills-lock.json',
+  DEFAULT_MEMORY_ADR_LOCKED_GLOB,
 ];
 
 export const InvariantsManifestSchema = z
@@ -328,8 +331,13 @@ export function resolveProtectedGlobs(
   const inviolableGlobs = resolveInviolableGlobs(invariants);
   const rawList =
     invariants.locked_paths_during_apply !== undefined
-      ? [...invariants.locked_paths_during_apply, ...stepGlobs, ...inviolableGlobs]
-      : [...DEFAULT_LOCKED_PATHS, ...stepGlobs, ...inviolableGlobs];
+      ? [
+          ...invariants.locked_paths_during_apply,
+          ...stepGlobs,
+          ...inviolableGlobs,
+          DEFAULT_MEMORY_ADR_LOCKED_GLOB,
+        ]
+      : [...DEFAULT_LOCKED_PATHS, ...stepGlobs, ...inviolableGlobs, DEFAULT_MEMORY_ADR_LOCKED_GLOB];
 
   const seen = new Set<string>();
   const resolved: string[] = [];

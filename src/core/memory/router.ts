@@ -22,12 +22,17 @@ import {
   type MasterIndexManifest,
   type SubIndexDescriptor,
 } from './master-index-schema.js';
-import { parseMemoryNoteFile, writeFileAtomicLf } from './note-store.js';
+import {
+  MemoryStoreError,
+  parseMemoryNoteFile,
+  writeFileAtomicLf,
+} from './note-store.js';
 import {
   PHASE_BIT,
   type FederatedChunk,
   type LexicalEngine,
   type LexicalSearchHit,
+  type MemoryQuarantineFilter,
   type SubIndexProvider,
 } from './ports.js';
 import {
@@ -39,6 +44,11 @@ import {
   type PresenterInputHit,
 } from './presenter.js';
 import { createDefaultMemoryProviders } from './providers/index.js';
+import {
+  isChunkQuarantined,
+  resolveQuarantineFilter,
+  type GitCommandRunner,
+} from './quarantine.js';
 import { MemoryNoteFrontmatterSchema, type MemoryPhase } from './schemas.js';
 import { extractExactAnchors } from './tokenizer.js';
 
@@ -115,6 +125,8 @@ export interface SearchMemoryOptions extends MemoryProviderOptions {
   explain?: boolean;
   fts5ProbeOverride?: Fts5ProbeOverride;
   autoRefresh?: boolean;
+  baseRef?: string;
+  gitRunner?: GitCommandRunner;
 }
 
 export type SearchMemoryResult = PresentedSearchResult;
@@ -125,6 +137,8 @@ export interface GetMemoryItemOptions extends MemoryProviderOptions {
   expandLinks?: boolean;
   fts5ProbeOverride?: Fts5ProbeOverride;
   autoRefresh?: boolean;
+  baseRef?: string;
+  gitRunner?: GitCommandRunner;
 }
 
 export interface InspectMemoryHealthOptions extends MemoryProviderOptions {
@@ -692,6 +706,14 @@ export function searchMemory(
     options.subIndexId,
   );
 
+  const quarantine = resolveQuarantineFilter(workspaceRoot, {
+    phase: options.phase,
+    change: options.change,
+    canonicalDir: options.canonicalDir,
+    baseRef: options.baseRef,
+    gitRunner: options.gitRunner,
+  });
+
   if (routedSubIndices.length === 0) {
     return presentSearchResults([], {
       query: options.query,
@@ -701,6 +723,7 @@ export function searchMemory(
       hardCapBytes,
       includeExplain: options.explain === true,
       routedSubIndices: [],
+      quarantine,
     });
   }
 
@@ -713,12 +736,14 @@ export function searchMemory(
       domain?: string;
       includeArchived: boolean;
       limit: number;
+      quarantine: MemoryQuarantineFilter;
     } = {
       query: options.query,
       phaseMask: PHASE_BIT[options.phase],
       subIndexIds: routedSubIndices,
       includeArchived: options.includeArchived === true,
       limit: Math.max(limit * 4, 60),
+      quarantine,
     };
     if (options.domain !== undefined && options.domain.length > 0) {
       searchOpts.domain = options.domain;
@@ -745,6 +770,7 @@ export function searchMemory(
       includeExplain: options.explain === true,
       truncatedByLimit,
       routedSubIndices,
+      quarantine,
     });
   } finally {
     engine.close();
@@ -794,10 +820,27 @@ export function getMemoryItem(
   }
 
   const phaseMask = PHASE_BIT[options.phase];
+  const quarantine = resolveQuarantineFilter(workspaceRoot, {
+    phase: options.phase,
+    change: options.change,
+    canonicalDir: options.canonicalDir,
+    baseRef: options.baseRef,
+    gitRunner: options.gitRunner,
+  });
   const { engine } = openLexicalEngine(workspaceRoot, backendToUse, options.cacheDir);
   try {
-    const chunk = engine.getById(id, { phaseMask, includeArchived: true });
+    const chunk = engine.getById(id, { phaseMask, includeArchived: true, quarantine });
     if (chunk === null) {
+      if (quarantine.mode !== 'none') {
+        const unquarantinedChunk = engine.getById(id, { phaseMask, includeArchived: true });
+        if (unquarantinedChunk !== null && isChunkQuarantined(unquarantinedChunk, quarantine)) {
+          throw new MemoryStoreError(
+            'QUARANTINE_BLOCKED',
+            1,
+            `Memory item "${id}" is blocked by ${quarantine.mode} quarantine in phase "${options.phase}".`,
+          );
+        }
+      }
       return null;
     }
 
@@ -813,7 +856,9 @@ export function getMemoryItem(
               supersededBy: fmResult.data.superseded_by,
               links: fmResult.data.links,
               resolveLinkTarget: (targetId) =>
-                engine.getById(targetId, { phaseMask, includeArchived: true }),
+                engine.getById(targetId, { phaseMask, includeArchived: true, quarantine }),
+              phase: options.phase,
+              quarantine,
             });
           }
         } catch {
@@ -822,7 +867,10 @@ export function getMemoryItem(
       }
     }
 
-    return presentMemoryItem(chunk);
+    return presentMemoryItem(chunk, {
+      phase: options.phase,
+      quarantine,
+    });
   } finally {
     engine.close();
   }

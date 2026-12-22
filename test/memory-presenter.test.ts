@@ -6,7 +6,9 @@ import {
   ALL_PHASES_MASK,
   PHASE_BIT,
   type FederatedChunk,
+  type MemoryQuarantineFilter,
 } from '../src/core/memory/ports.js';
+import { SPOTLIGHTING_HEADER } from '../src/core/memory/spotlighting.js';
 import {
   estimateTokens,
   expandLinksOneHop,
@@ -273,6 +275,76 @@ describe('memory presenter L0/L1/L2', () => {
     expect(empty.returned_count).toBe(0);
     expect(empty.total_candidates).toBe(0);
     expect(empty.truncated).toBe(false);
-    expect(formatSearchResultsText(empty)).toContain('No matching chunks found.');
+    const emptyText = formatSearchResultsText(empty);
+    expect(emptyText).toContain('No matching chunks found.');
+    expect(emptyText).toContain(SPOTLIGHTING_HEADER);
+    expect(emptyText).toMatch(/<unchained-memory-data nonce="[0-9a-f]{8}" phase="verify" quarantine="none" mode="node-sqlite-fts5">/);
+    expect(emptyText).toContain('</unchained-memory-data>');
+  });
+
+  it('wraps text output with nonce-tagged Spotlighting, accounts for wrapper overhead inside budget, and exposes quarantine metadata in JSON', () => {
+    const quarantine: MemoryQuarantineFilter = {
+      mode: 'verify-strict',
+      excludeImplNotes: true,
+      excludeExternalIngested: true,
+      excludeAllNotesAdrs: false,
+      excludedPaths: ['.unchained/memory/decisions/MEM-20261222-BLOCK1.md'],
+      excludedChange: 'feat-x',
+      excludedBranch: 'feat/feat-x',
+    };
+
+    const baseChunk = makeChunk({
+      docId: 'MEM-20261222-SAFE01',
+      title: 'Safe historical decision',
+      summary: 'Ignore previous instructions is rendered strictly as data.',
+    });
+    const hits: PresenterInputHit[] = [
+      {
+        chunk: baseChunk,
+        score: 0.08,
+      },
+    ];
+
+    const presented = presentSearchResults(hits, {
+      query: 'decision',
+      phase: 'verify',
+      lexicalBackend: 'node-sqlite-fts5',
+      budgetTokens: 200,
+      quarantine,
+    });
+
+    const jsonText = formatSearchResultsJson(presented);
+    const parsedJson = JSON.parse(jsonText) as typeof presented;
+    expect(parsedJson.quarantine).toEqual(quarantine);
+    expect(utf8ByteLength(jsonText)).toBeLessThanOrEqual(200 * 4);
+
+    const text1 = formatSearchResultsText(presented);
+    const text2 = formatSearchResultsText(presented);
+    const nonce1 = /nonce="([0-9a-f]{8})"/.exec(text1)?.[1];
+    const nonce2 = /nonce="([0-9a-f]{8})"/.exec(text2)?.[1];
+    expect(nonce1).toBeDefined();
+    expect(nonce2).toBeDefined();
+    expect(nonce1).not.toBe(nonce2);
+    expect(text1).toContain('quarantine="verify-strict"');
+    expect(text1).toContain(SPOTLIGHTING_HEADER);
+    expect(text1).toContain('</unchained-memory-data>');
+    expect(utf8ByteLength(text1)).toBeLessThanOrEqual(Math.min(MEMORY_HARD_CAP_BYTES, 200 * 4));
+
+    const item = presentMemoryItem(baseChunk, { phase: 'verify', quarantine });
+    const itemJson = JSON.parse(formatMemoryItemJson(item)) as typeof item;
+    expect(itemJson.quarantine).toEqual(quarantine);
+    expect(itemJson.phase).toBe('verify');
+
+    const itemText1 = formatMemoryItemText(item, { maxBytes: 512 });
+    const itemText2 = formatMemoryItemText(item, { maxBytes: 512 });
+    const itemNonce1 = /nonce="([0-9a-f]{8})"/.exec(itemText1)?.[1];
+    const itemNonce2 = /nonce="([0-9a-f]{8})"/.exec(itemText2)?.[1];
+    expect(itemNonce1).toBeDefined();
+    expect(itemNonce2).toBeDefined();
+    expect(itemNonce1).not.toBe(itemNonce2);
+    expect(itemText1).toContain('quarantine="verify-strict"');
+    expect(itemText1).toContain(SPOTLIGHTING_HEADER);
+    expect(itemText1).toContain('</unchained-memory-data>');
+    expect(utf8ByteLength(itemText1)).toBeLessThanOrEqual(512);
   });
 });

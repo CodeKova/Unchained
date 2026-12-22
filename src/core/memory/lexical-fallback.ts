@@ -6,6 +6,7 @@ import type {
   LexicalGetOptions,
   LexicalSearchHit,
   LexicalSearchOptions,
+  MemoryQuarantineFilter,
 } from './ports.js';
 import { normalizeSearchText, tokenizeIdentifierText } from './tokenizer.js';
 
@@ -83,6 +84,45 @@ function indexChunk(chunk: FederatedChunk): IndexedChunk {
     weightedLen,
     trigrams: extractTrigrams(combinedText),
   };
+}
+
+function isQuarantinedByFilter(
+  chunk: FederatedChunk,
+  quarantine: MemoryQuarantineFilter | undefined,
+): boolean {
+  if (quarantine === undefined) {
+    return false;
+  }
+  if (quarantine.excludeAllNotesAdrs && chunk.subIndexId === 'notes-adrs') {
+    return true;
+  }
+  if (quarantine.excludeImplNotes && chunk.noteType === 'impl-note') {
+    return true;
+  }
+  if (quarantine.excludeExternalIngested && chunk.trustLevel === 'external_ingested') {
+    return true;
+  }
+  if (
+    quarantine.excludedPaths.length > 0 &&
+    quarantine.excludedPaths.includes(chunk.sourcePath)
+  ) {
+    return true;
+  }
+  if (
+    quarantine.excludedChange !== null &&
+    chunk.sourceChange !== null &&
+    chunk.sourceChange === quarantine.excludedChange
+  ) {
+    return true;
+  }
+  if (
+    quarantine.excludedBranch !== null &&
+    chunk.sourceBranch !== null &&
+    chunk.sourceBranch === quarantine.excludedBranch
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function writeJsonAtomic(filePath: string, payload: FallbackStorePayload): void {
@@ -223,6 +263,9 @@ export class TsBm25FallbackEngine implements LexicalEngine {
         if (!options.includeArchived && (chunk.status === 'archived' || chunk.status === 'superseded')) {
           continue;
         }
+        if (isQuarantinedByFilter(chunk, options.quarantine)) {
+          continue;
+        }
 
         if (queryTokens.length > 0) {
           let score = 0;
@@ -340,6 +383,9 @@ export class TsBm25FallbackEngine implements LexicalEngine {
         ) {
           continue;
         }
+        if (isQuarantinedByFilter(chunk, options?.quarantine)) {
+          continue;
+        }
 
         if (chunk.chunkId === id) {
           return chunk;
@@ -362,6 +408,12 @@ export class TsBm25FallbackEngine implements LexicalEngine {
       count += entries.length;
     }
     return count;
+  }
+
+  vacuum(): void {
+    if (fs.existsSync(this.filePath)) {
+      this.persistToDisk();
+    }
   }
 
   close(): void {

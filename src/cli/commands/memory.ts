@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   checkMemoryIndex,
+  checkMemoryRot,
   ConfigError,
   createDefaultMemoryProviders,
   createMemoryNote,
@@ -17,6 +18,7 @@ import {
   MemoryNoteTypeSchema,
   MemoryPhaseSchema,
   MemoryStoreError,
+  pruneMemoryWorkspace,
   resolveMemoryConfig,
   resolveWorkspaceRoot,
   searchMemory,
@@ -24,9 +26,11 @@ import {
 } from '../../core/index.js';
 import type {
   CheckMemoryIndexResult,
+  CheckMemoryRotResult,
   IndexMemoryResult,
   MemoryNoteType,
   MemoryPhase,
+  PruneMemoryResult,
   SecretFinding,
   TrustLevel,
 } from '../../core/index.js';
@@ -320,6 +324,20 @@ interface ParsedMemoryGetArgs {
   format: MemoryOutputFormat;
 }
 
+interface ParsedMemoryCheckArgs {
+  baseRef?: string;
+  strict: boolean;
+  format: MemoryOutputFormat;
+}
+
+interface ParsedMemoryPruneArgs {
+  dryRun: boolean;
+  archiveImplNotes: boolean;
+  vacuum: boolean;
+  confirmDelete: boolean;
+  format: MemoryOutputFormat;
+}
+
 const KNOWN_SUB_INDEX_IDS = new Set<string>(
   createDefaultMemoryProviders().map((provider) => provider.id),
 );
@@ -561,6 +579,107 @@ function parseMemoryGetArgs(args: readonly string[]): ParsedMemoryGetArgs {
   return parsed;
 }
 
+function parseMemoryCheckArgs(args: readonly string[]): ParsedMemoryCheckArgs {
+  let baseRef: string | undefined;
+  let strict = false;
+  let format: MemoryOutputFormat = 'text';
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined) continue;
+
+    if (arg === '--base' || arg.startsWith('--base=')) {
+      const parsed = readValue(args, i, '--base');
+      baseRef = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--strict') {
+      strict = true;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readValue(args, i, '--format');
+      format = parseFormatValue(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      throw new MemoryCliUsageError(`Unknown flag for "memory check": ${arg}`);
+    } else {
+      throw new MemoryCliUsageError(
+        `Unexpected positional argument for "memory check": ${arg}`,
+      );
+    }
+  }
+
+  const parsed: ParsedMemoryCheckArgs = { strict, format };
+  if (baseRef !== undefined) {
+    parsed.baseRef = baseRef;
+  }
+  return parsed;
+}
+
+function parseMemoryPruneArgs(args: readonly string[]): ParsedMemoryPruneArgs {
+  let dryRun = false;
+  let archiveImplNotes = false;
+  let vacuum = false;
+  let confirmDelete = false;
+  let format: MemoryOutputFormat = 'text';
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined) continue;
+
+    if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--archive-impl-notes') {
+      archiveImplNotes = true;
+    } else if (arg === '--vacuum') {
+      vacuum = true;
+    } else if (arg === '--confirm-delete') {
+      confirmDelete = true;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readValue(args, i, '--format');
+      format = parseFormatValue(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      throw new MemoryCliUsageError(`Unknown flag for "memory prune": ${arg}`);
+    } else {
+      throw new MemoryCliUsageError(
+        `Unexpected positional argument for "memory prune": ${arg}`,
+      );
+    }
+  }
+
+  return { dryRun, archiveImplNotes, vacuum, confirmDelete, format };
+}
+
+function formatRotCheckText(result: CheckMemoryRotResult): string {
+  const status = result.ok ? 'OK' : 'FAIL';
+  const lines = [
+    `Memory rot check: ${status} (strict=${String(result.strict)}, scanned=${String(result.scannedNotes)}, high=${String(result.summary.high)}, medium=${String(result.summary.medium)}, low=${String(result.summary.low)})`,
+  ];
+  if (result.baseRef !== null) {
+    lines.push(`Base ref: ${result.baseRef}`);
+  }
+  for (const finding of result.findings) {
+    const noteLabel = finding.noteId ?? '(unknown)';
+    lines.push(
+      `- [${finding.severity.toUpperCase()}] ${finding.code} (${noteLabel} @ ${finding.filePath}): ${finding.message}`,
+    );
+  }
+  return lines.join('\n');
+}
+
+function formatPruneText(result: PruneMemoryResult): string {
+  const mode = result.dryRun ? 'DRY-RUN' : 'APPLIED';
+  const lines = [
+    `Memory prune (${mode}): archived=${String(result.archivedCount)}, markedStale=${String(result.markedStaleCount)}, deleted=${String(result.deletedCount)}, skippedProtectedAdr=${String(result.skippedProtectedAdrCount)}, vacuum=${result.vacuumed ? result.vacuumBackend : 'none'}`,
+  ];
+  for (const action of result.actions) {
+    const appliedLabel = action.applied ? 'applied' : 'planned';
+    lines.push(
+      `- [${action.kind}:${appliedLabel}] ${action.noteId} (${action.filePath}): ${action.reason}`,
+    );
+  }
+  return lines.join('\n');
+}
+
 function formatIndexCheckText(result: CheckMemoryIndexResult): string {
   const status = result.ok ? 'OK' : 'STALE';
   const backend = result.lexicalBackend ?? 'unknown';
@@ -605,7 +724,7 @@ export async function handleMemory(
       runtime,
       format,
       'INVALID_ARGUMENT',
-      'Missing subcommand for "unchained memory". Usage: unchained memory <note|index|search|get> [options]',
+      'Missing subcommand for "unchained memory". Usage: unchained memory <note|index|search|get|check|prune> [options]',
       2,
     );
   }
@@ -614,13 +733,15 @@ export async function handleMemory(
     subcommand !== 'note' &&
     subcommand !== 'index' &&
     subcommand !== 'search' &&
-    subcommand !== 'get'
+    subcommand !== 'get' &&
+    subcommand !== 'check' &&
+    subcommand !== 'prune'
   ) {
     return emitMemoryError(
       runtime,
       format,
       'INVALID_ARGUMENT',
-      `Unknown memory subcommand "${subcommand}". Expected "note", "index", "search", or "get".`,
+      `Unknown memory subcommand "${subcommand}". Expected "note", "index", "search", "get", "check", or "prune".`,
       2,
     );
   }
@@ -714,6 +835,47 @@ export async function handleMemory(
         runtime.stdout.write(`${formatMemoryItemJson(item)}\n`);
       } else {
         runtime.stdout.write(`${formatMemoryItemText(item)}\n`);
+      }
+      return 0;
+    }
+
+    if (subcommand === 'check') {
+      const parsed = parseMemoryCheckArgs(args.slice(1));
+      const loadedProfile = loadProjectProfile(workspaceRoot);
+      const memoryConfig = resolveMemoryConfig(loadedProfile.profile);
+
+      const result = checkMemoryRot(workspaceRoot, {
+        canonicalDir: memoryConfig.canonical_dir,
+        strict: parsed.strict,
+        memoryConfig,
+        ...(parsed.baseRef !== undefined ? { baseRef: parsed.baseRef } : {}),
+      });
+      if (parsed.format === 'json') {
+        runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        runtime.stdout.write(`${formatRotCheckText(result)}\n`);
+      }
+      return result.exitCode;
+    }
+
+    if (subcommand === 'prune') {
+      const parsed = parseMemoryPruneArgs(args.slice(1));
+      const loadedProfile = loadProjectProfile(workspaceRoot);
+      const memoryConfig = resolveMemoryConfig(loadedProfile.profile);
+
+      const result = pruneMemoryWorkspace(workspaceRoot, {
+        canonicalDir: memoryConfig.canonical_dir,
+        cacheDir: memoryConfig.cache_dir,
+        dryRun: parsed.dryRun,
+        archiveImplNotes: parsed.archiveImplNotes,
+        vacuum: parsed.vacuum,
+        confirmDelete: parsed.confirmDelete,
+        memoryConfig,
+      });
+      if (parsed.format === 'json') {
+        runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        runtime.stdout.write(`${formatPruneText(result)}\n`);
       }
       return 0;
     }

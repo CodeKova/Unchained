@@ -39,10 +39,10 @@ const REQUIRED_SOURCE_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<stri
   ['spec-interview', ['now', 'next', 'future', 'Open Questions', 'Example Mapping', 'unchained steps --format json', 'A/B/C', 'specs-workspace/roadmap-sot.md']],
   ['spec-roadmap', ['specs-workspace/roadmap.md', 'specs-workspace/roadmap-sot.md', 'sot:increment', 'sot:section id="shared-architecture"', 'unchained roadmap-index --reindex', 'ANCHOR_MISSING', 'ANCHOR_DUPLICATE', 'ANCHOR_UNCLOSED']],
   ['spec-explore', ['specs-workspace/specs/', 'specs-workspace/roadmap-sot.md', 'shared-architecture', 'unchained roadmap-index --check', 'RANGE_STALE', 'unchained resolve-skills --phase spec-explore --format json', '/spec-hotfix', '/spec-reconcile', 'unchained memory note']],
-  ['spec-propose', ['unchained resolve-skills --phase spec-propose --format json', 'content: |', 'unchained archive <change-id> --dry-run', '## Parallel Execution Plan', '| Wave | Lane | Tasks | Exclusive files | Depends on |', 'unchained check-plan', '## Must-Be-True', 'roadmap-sot.md#L<start>-L<end>', 'TestGen-LLM', 'ACH', 'agile-testing-philosophy.md', 'unchained next']],
+  ['spec-propose', ['unchained resolve-skills --phase spec-propose --format json', 'content: |', 'unchained archive <change-id> --dry-run', '## Parallel Execution Plan', '| Wave | Lane | Tasks | Exclusive files | Depends on |', 'unchained check-plan', '## Must-Be-True', 'roadmap-sot.md#L<start>-L<end>', 'TestGen-LLM', 'ACH', 'agile-testing-philosophy.md', 'unchained next', '--phase propose']],
   ['spec-reconcile', ['Lane 0', 'needs-spec-reconcile', 'unchained drift --format json', 'delta.yaml', 'base_sha256: null', 'unchained lint --corpus', '/spec-verify <change-id>']],
-  ['spec-apply', ['## 1. Clean-Session Start and Oracle Lock', 'unchained lock --change <id>', 'unchained impact --change <id>', 'unchained resolve-skills --phase spec-apply --change <id> --format json', 'unchained gate --fast', 'TestGen-LLM', 'ACH', 'locked_paths_during_apply', 'Orchestrated Lane Mode', 'applier-<lane>', '[escape-valve]', '[blocked]', 'unchained next']],
-  ['spec-verify', ['unchained tamper-check --require-lock --strict', 'unchained check-invariants', 'Must-Be-True', '.unchained/project-guidelines.md', 'ponytail-oracle-rubric.md', 'lock --reconcile', 'lock --mark-verified', 'tamper-revert', 'verify-audit.json', 'LOCK_V1_MIGRATED_TO_V2', 'unchained memory note']],
+  ['spec-apply', ['## 1. Clean-Session Start and Oracle Lock', 'unchained lock --change <id>', 'unchained impact --change <id>', 'unchained resolve-skills --phase spec-apply --change <id> --format json', 'unchained gate --fast', 'TestGen-LLM', 'ACH', 'locked_paths_during_apply', 'Orchestrated Lane Mode', 'applier-<lane>', '[escape-valve]', '[blocked]', 'unchained next', '--phase apply', '.unchained/memory/adrs/**']],
+  ['spec-verify', ['unchained tamper-check --require-lock --strict', 'unchained check-invariants', 'Must-Be-True', '.unchained/project-guidelines.md', 'ponytail-oracle-rubric.md', 'lock --reconcile', 'lock --mark-verified', 'tamper-revert', 'verify-audit.json', 'LOCK_V1_MIGRATED_TO_V2', 'unchained memory note', '--phase verify --change <id>', 'strict-git-unavailable', '<unchained-memory-data>']],
   ['spec-archive', ['.unchained/.apply-lock.json', 'unchained archive <change-id> --dry-run', 'git merge-tree', 'specs-workspace/specs/', 'unchained lint --corpus', 'specs-workspace/roadmap.md', '/spec-roadmap', 'unchained memory note']],
   ['spec-wire', ['.unchained/wires/', '--to all', 'unwire', 'unchained sync --update-lock', 'unchained resolve-skills']],
   ['spec-hotfix', ['hotfix/<slug>', 'unchained check-invariants', 'needs-spec-reconcile', 'unchained drift --format json', '/spec-reconcile']],
@@ -205,6 +205,11 @@ describe('skills-contract (consolidated)', () => {
       expect(g).toContain('EXECUTION_MODE: SEQUENTIAL_FALLBACK');
       expect(g).toContain('lockfileVersion: 2');
       expect(g).toContain('unchained memory note');
+      expect(g).toContain('unchained memory check');
+      expect(g).toContain('unchained memory prune');
+      expect(g).toContain('strict-git-unavailable');
+      expect(g).toContain('<unchained-memory-data');
+      expect(g).toContain('.unchained/memory/adrs/**');
       expect(g).toContain('memory:');
       expect(g).toContain('.unchained/.cache/');
     }

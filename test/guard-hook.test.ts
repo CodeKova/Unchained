@@ -5,6 +5,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApplyLock, getApplyLockPath } from '../src/core/apply-lock.js';
+import { DEFAULT_LOCKED_PATHS } from '../src/core/governance-schemas.js';
 import { evaluateGuardHook } from '../src/core/guard-hook.js';
 
 const BIN_PATH = path.resolve(process.cwd(), 'bin', 'unchained.js');
@@ -277,6 +278,33 @@ describe('guard-hook core', () => {
     const elapsedMs = performance.now() - start;
 
     expect(res.allow).toBe(true);
+    expect(elapsedMs).toBeLessThan(50);
+  });
+
+  it('@sc-mem-lock-01 blocks edits to .unchained/memory/adrs/ADR-0001-core.md in <50 ms', () => {
+    const root = createTempWorkspace();
+    writeFile(root, '.unchained/memory/adrs/ADR-0001-core.md', '# ADR 0001\n');
+    createApplyLock({
+      workspaceRoot: root,
+      baseCommit: TEST_BASE_COMMIT,
+      lockedGlobs: [...DEFAULT_LOCKED_PATHS],
+    });
+
+    const payload = JSON.stringify({
+      tool_name: 'Edit',
+      tool_input: { file_path: '.unchained/memory/adrs/ADR-0001-core.md' },
+    });
+
+    // Warm up
+    evaluateGuardHook({ cwd: root, rawStdin: payload });
+
+    const start = performance.now();
+    const res = evaluateGuardHook({ cwd: root, rawStdin: payload });
+    const elapsedMs = performance.now() - start;
+
+    expect(res.allow).toBe(false);
+    expect(res.exitCode).toBe(2);
+    expect(res.reason).toContain('.unchained/memory/adrs/ADR-0001-core.md');
     expect(elapsedMs).toBeLessThan(50);
   });
 });

@@ -3,6 +3,7 @@ import type { LexicalBackend } from './master-index-schema.js';
 import {
   maskToPhases,
   type FederatedChunk,
+  type MemoryQuarantineFilter,
 } from './ports.js';
 import type {
   MemoryPhase,
@@ -10,6 +11,12 @@ import type {
   TrustLevel,
   TypedLink,
 } from './schemas.js';
+import {
+  generateSpotlightingNonce,
+  measureSpotlightingOverheadBytes,
+  wrapWithSpotlighting,
+  type SpotlightingMeta,
+} from './spotlighting.js';
 
 export const MEMORY_HARD_CAP_BYTES = 16384;
 export const DEFAULT_PRESENTER_SUMMARY_MAX_CHARS = 280;
@@ -63,6 +70,7 @@ export interface PresentSearchOptions {
   includeExplain?: boolean;
   truncatedByLimit?: boolean;
   routedSubIndices?: readonly string[];
+  quarantine?: MemoryQuarantineFilter;
 }
 
 export interface PresentedSearchResult {
@@ -77,6 +85,7 @@ export interface PresentedSearchResult {
   utf8_bytes: number;
   hard_cap_bytes: number;
   routed_sub_indices?: string[];
+  quarantine?: MemoryQuarantineFilter;
   results: PresentedHit[];
 }
 
@@ -116,6 +125,8 @@ export interface PresentedMemoryItem {
   badges: string[];
   contentSha256: string;
   updatedAt: string;
+  phase?: MemoryPhase;
+  quarantine?: MemoryQuarantineFilter;
   links?: MemoryExpandedLink[];
 }
 
@@ -124,6 +135,15 @@ export interface PresentMemoryItemOptions {
   links?: readonly TypedLink[];
   expandedLinks?: readonly MemoryExpandedLink[];
   resolveLinkTarget?: (targetId: string) => FederatedChunk | null;
+  phase?: MemoryPhase;
+  quarantine?: MemoryQuarantineFilter;
+}
+
+export interface FormatMemoryItemTextOptions {
+  phase?: MemoryPhase;
+  quarantine?: MemoryQuarantineFilter;
+  mode?: string;
+  maxBytes?: number;
 }
 
 /**
@@ -348,6 +368,9 @@ export function presentSearchResults(
     if (options.routedSubIndices !== undefined) {
       base.routed_sub_indices = [...options.routedSubIndices];
     }
+    if (options.quarantine !== undefined) {
+      base.quarantine = options.quarantine;
+    }
     return base;
   };
 
@@ -432,6 +455,14 @@ export function formatSearchResultsText(presented: PresentedSearchResult): strin
     presented.budget_tokens,
     presented.hard_cap_bytes,
   );
+  const spotMeta: SpotlightingMeta = {
+    nonce: generateSpotlightingNonce(),
+    phase: presented.phase,
+    quarantine: presented.quarantine?.mode ?? 'none',
+    mode: presented.lexical_backend,
+  };
+  const overheadBytes = measureSpotlightingOverheadBytes(spotMeta);
+  const innerMaxBytes = Math.max(0, effectiveMaxBytes - overheadBytes);
 
   const headerLines = [
     `Memory search: "${presented.query}" (phase=${presented.phase}, backend=${presented.lexical_backend})`,
@@ -440,7 +471,7 @@ export function formatSearchResultsText(presented: PresentedSearchResult): strin
 
   if (presented.results.length === 0) {
     const emptyText = [...headerLines, 'No matching chunks found.'].join('\n');
-    return truncateUtf8(emptyText, effectiveMaxBytes);
+    return wrapWithSpotlighting(truncateUtf8(emptyText, innerMaxBytes), spotMeta);
   }
 
   const cardBlocks: string[] = [];
@@ -449,20 +480,19 @@ export function formatSearchResultsText(presented: PresentedSearchResult): strin
     if (!hit) continue;
     const block = formatHitCardText(hit, i + 1);
     const candidate = [...headerLines, '', ...cardBlocks, block].join('\n\n');
-    if (utf8ByteLength(candidate) <= effectiveMaxBytes) {
+    if (utf8ByteLength(candidate) <= innerMaxBytes) {
       cardBlocks.push(block);
     } else if (cardBlocks.length === 0) {
-      return truncateUtf8(candidate, effectiveMaxBytes);
+      return wrapWithSpotlighting(truncateUtf8(candidate, innerMaxBytes), spotMeta);
     } else {
       break;
     }
   }
 
   const output = [...headerLines, '', ...cardBlocks].join('\n\n');
-  if (utf8ByteLength(output) > effectiveMaxBytes) {
-    return truncateUtf8(output, effectiveMaxBytes);
-  }
-  return output;
+  const finalBody =
+    utf8ByteLength(output) > innerMaxBytes ? truncateUtf8(output, innerMaxBytes) : output;
+  return wrapWithSpotlighting(finalBody, spotMeta);
 }
 
 /**
@@ -551,6 +581,13 @@ export function presentMemoryItem(
     updatedAt: chunk.updatedAt,
   };
 
+  if (options.phase !== undefined) {
+    item.phase = options.phase;
+  }
+  if (options.quarantine !== undefined) {
+    item.quarantine = options.quarantine;
+  }
+
   if (options.expandedLinks !== undefined) {
     item.links = [...options.expandedLinks];
   } else if (options.links !== undefined && options.resolveLinkTarget !== undefined) {
@@ -569,7 +606,17 @@ export function presentMemoryItem(
 /**
  * Formats a full L2 `PresentedMemoryItem` as readable text.
  */
-export function formatMemoryItemText(item: PresentedMemoryItem): string {
+export function formatMemoryItemText(
+  item: PresentedMemoryItem,
+  options: FormatMemoryItemTextOptions = {},
+): string {
+  const spotMeta: SpotlightingMeta = {
+    nonce: generateSpotlightingNonce(),
+    phase: options.phase ?? item.phase ?? item.phaseVisibility[0] ?? 'explore',
+    quarantine: options.quarantine?.mode ?? item.quarantine?.mode ?? 'none',
+    mode: options.mode ?? 'item',
+  };
+
   const badgePrefix =
     item.badges.length > 0 ? `${item.badges.map((b) => `[${b}]`).join(' ')} ` : '';
   const lines: string[] = [
@@ -605,7 +652,14 @@ export function formatMemoryItemText(item: PresentedMemoryItem): string {
     }
   }
 
-  return lines.join('\n');
+  let body = lines.join('\n');
+  if (options.maxBytes !== undefined) {
+    const overheadBytes = measureSpotlightingOverheadBytes(spotMeta);
+    const innerMaxBytes = Math.max(0, options.maxBytes - overheadBytes);
+    body = truncateUtf8(body, innerMaxBytes);
+  }
+
+  return wrapWithSpotlighting(body, spotMeta);
 }
 
 /**

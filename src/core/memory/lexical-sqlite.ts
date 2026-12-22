@@ -7,6 +7,7 @@ import type {
   LexicalGetOptions,
   LexicalSearchHit,
   LexicalSearchOptions,
+  MemoryQuarantineFilter,
 } from './ports.js';
 import type { MemoryStatus, TrustLevel } from './schemas.js';
 import {
@@ -161,6 +162,39 @@ function rowToChunk(row: ChunkRow): FederatedChunk {
   };
 }
 
+function appendQuarantineClauses(
+  clauses: string[],
+  params: SQLInputValue[],
+  quarantine: MemoryQuarantineFilter | undefined,
+  columnPrefix: string,
+): void {
+  if (quarantine === undefined) {
+    return;
+  }
+  if (quarantine.excludeAllNotesAdrs) {
+    clauses.push(`${columnPrefix}sub_index_id != 'notes-adrs'`);
+  }
+  if (quarantine.excludeImplNotes) {
+    clauses.push(`${columnPrefix}note_type != 'impl-note'`);
+  }
+  if (quarantine.excludeExternalIngested) {
+    clauses.push(`${columnPrefix}trust_level != 'external_ingested'`);
+  }
+  if (quarantine.excludedPaths.length > 0) {
+    const placeholders = quarantine.excludedPaths.map(() => '?').join(', ');
+    clauses.push(`${columnPrefix}source_path NOT IN (${placeholders})`);
+    params.push(...quarantine.excludedPaths);
+  }
+  if (quarantine.excludedChange !== null) {
+    clauses.push(`(${columnPrefix}source_change IS NULL OR ${columnPrefix}source_change != ?)`);
+    params.push(quarantine.excludedChange);
+  }
+  if (quarantine.excludedBranch !== null) {
+    clauses.push(`(${columnPrefix}source_branch IS NULL OR ${columnPrefix}source_branch != ?)`);
+    params.push(quarantine.excludedBranch);
+  }
+}
+
 /**
  * Probes whether the current Node runtime supports `node:sqlite` with FTS5 enabled.
  * Accepts an optional override callback for deterministic fallback testing.
@@ -213,6 +247,7 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
   }
 
   private configurePragmas(): void {
+    this.db.exec('PRAGMA auto_vacuum = INCREMENTAL;');
     this.db.exec('PRAGMA journal_mode = WAL;');
     this.db.exec('PRAGMA synchronous = NORMAL;');
     this.db.exec('PRAGMA busy_timeout = 5000;');
@@ -328,6 +363,8 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
     if (!options.includeArchived) {
       filterClauses.push("c.status NOT IN ('archived', 'superseded')");
     }
+
+    appendQuarantineClauses(filterClauses, filterParams, options.quarantine, 'c.');
 
     const whereSql = filterClauses.join(' AND ');
     const channelLimit = Math.max(options.limit ?? DEFAULT_CHANNEL_LIMIT, DEFAULT_CHANNEL_LIMIT);
@@ -464,6 +501,8 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
       clauses.push("status NOT IN ('archived', 'superseded')");
     }
 
+    appendQuarantineClauses(clauses, params, options?.quarantine, '');
+
     const sql = `
       SELECT
         chunk_id,
@@ -507,6 +546,17 @@ export class SqliteFts5LexicalEngine implements LexicalEngine {
       count: number;
     };
     return row.count;
+  }
+
+  vacuum(): void {
+    const row = this.db.prepare('PRAGMA auto_vacuum;').get() as
+      | { auto_vacuum?: number }
+      | undefined;
+    if (row?.auto_vacuum === 2) {
+      this.db.exec('PRAGMA incremental_vacuum;');
+    } else {
+      this.db.exec('VACUUM;');
+    }
   }
 
   close(): void {

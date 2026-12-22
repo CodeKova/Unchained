@@ -24,6 +24,7 @@ const CANONICAL_FEATURES = [
   'laya-integration.feature',
   'memory-canonical-store.feature',
   'federated-master-index.feature',
+  'memory-phase-quarantine-and-rot-guard.feature',
 ] as const;
 
 const tempDirs: string[] = [];

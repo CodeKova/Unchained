@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TsBm25FallbackEngine } from '../src/core/memory/lexical-fallback.js';
 import {
@@ -12,6 +13,7 @@ import {
   PHASE_BIT,
   type FederatedChunk,
   type LexicalEngine,
+  type MemoryQuarantineFilter,
 } from '../src/core/memory/ports.js';
 
 const tempDirs: string[] = [];
@@ -362,6 +364,149 @@ function runSharedContractSuite(label: string, createEngine: (dir: string) => Le
         engine.close();
       }
     });
+
+    it('pushes down MemoryQuarantineFilter in search() and getById() and supports vacuum()', () => {
+      const dir = makeTempDir();
+      const engine = createEngine(dir);
+      try {
+        populateEngine(engine, [
+          makeChunk({
+            chunkId: 'notes-adrs:adr-clean',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0010',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0010-clean.md',
+            sourceBranch: 'main',
+            sourceChange: 'archived-change',
+            title: 'Clean accepted ADR quarantineToken',
+            bodyRaw: 'quarantineToken clean accepted decision',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:impl',
+            subIndexId: 'notes-adrs',
+            docId: 'MEM-IMPL-01',
+            noteType: 'impl-note',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/notes/impl.md',
+            sourceBranch: 'main',
+            sourceChange: null,
+            title: 'Impl note quarantineToken',
+            bodyRaw: 'quarantineToken internal impl detail',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:external',
+            subIndexId: 'notes-adrs',
+            docId: 'MEM-EXT-01',
+            noteType: 'adr',
+            trustLevel: 'external_ingested',
+            sourcePath: '.unchained/memory/adrs/ext.md',
+            sourceBranch: 'main',
+            sourceChange: null,
+            title: 'External ingested quarantineToken',
+            bodyRaw: 'quarantineToken untrusted external content',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:dirty-path',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0011',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0011-dirty.md',
+            sourceBranch: 'main',
+            sourceChange: null,
+            title: 'Dirty path ADR quarantineToken',
+            bodyRaw: 'quarantineToken modified in working tree',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:active-change',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0012',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0012-change.md',
+            sourceBranch: 'main',
+            sourceChange: 'feat-active-change',
+            title: 'Active change ADR quarantineToken',
+            bodyRaw: 'quarantineToken created by active change',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:active-branch',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0013',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0013-branch.md',
+            sourceBranch: 'feat/quarantine-branch',
+            sourceChange: null,
+            title: 'Active branch ADR quarantineToken',
+            bodyRaw: 'quarantineToken created on active branch',
+          }),
+          makeChunk({
+            chunkId: 'specs-living:spec-clean',
+            subIndexId: 'specs-living',
+            docId: '@sc-q-clean',
+            noteType: 'scenario',
+            trustLevel: 'human_verified',
+            sourcePath: 'specs-workspace/specs/clean.feature',
+            sourceBranch: 'main',
+            sourceChange: null,
+            title: 'Clean spec scenario quarantineToken',
+            bodyRaw: 'quarantineToken canonical living spec',
+          }),
+        ]);
+
+        const strictFilter: MemoryQuarantineFilter = {
+          mode: 'verify-strict',
+          excludeImplNotes: true,
+          excludeExternalIngested: true,
+          excludeAllNotesAdrs: false,
+          excludedPaths: ['.unchained/memory/adrs/ADR-0011-dirty.md'],
+          excludedChange: 'feat-active-change',
+          excludedBranch: 'feat/quarantine-branch',
+        };
+
+        const hits = engine.search({
+          query: 'quarantineToken',
+          phaseMask: PHASE_BIT.verify,
+          quarantine: strictFilter,
+        });
+        expect(hits.map((h) => h.chunk.chunkId).sort()).toEqual([
+          'notes-adrs:adr-clean',
+          'specs-living:spec-clean',
+        ]);
+
+        expect(engine.getById('ADR-0010', { quarantine: strictFilter })?.chunkId).toBe(
+          'notes-adrs:adr-clean',
+        );
+        expect(engine.getById('MEM-IMPL-01', { quarantine: strictFilter })).toBeNull();
+        expect(engine.getById('MEM-EXT-01', { quarantine: strictFilter })).toBeNull();
+        expect(engine.getById('ADR-0011', { quarantine: strictFilter })).toBeNull();
+        expect(engine.getById('ADR-0012', { quarantine: strictFilter })).toBeNull();
+        expect(engine.getById('ADR-0013', { quarantine: strictFilter })).toBeNull();
+
+        const gitUnavailableFilter: MemoryQuarantineFilter = {
+          ...strictFilter,
+          mode: 'strict-git-unavailable',
+          excludeAllNotesAdrs: true,
+        };
+        const unavailableHits = engine.search({
+          query: 'quarantineToken',
+          phaseMask: PHASE_BIT.verify,
+          quarantine: gitUnavailableFilter,
+        });
+        expect(unavailableHits.map((h) => h.chunk.chunkId)).toEqual(['specs-living:spec-clean']);
+        expect(engine.getById('ADR-0010', { quarantine: gitUnavailableFilter })).toBeNull();
+        expect(engine.getById('@sc-q-clean', { quarantine: gitUnavailableFilter })?.chunkId).toBe(
+          'specs-living:spec-clean',
+        );
+
+        expect(() => engine.vacuum?.()).not.toThrow();
+        expect(engine.getChunkCount()).toBe(7);
+      } finally {
+        engine.close();
+      }
+    });
   });
 }
 
@@ -398,11 +543,38 @@ runSharedContractSuite(
 );
 
 describe('engine-specific persistence guarantees', () => {
-  it('configures WAL mode on file-backed SqliteFts5LexicalEngine', () => {
+  it('configures WAL mode and INCREMENTAL auto_vacuum on file-backed SqliteFts5LexicalEngine', () => {
     const dir = makeTempDir();
-    const engine = new SqliteFts5LexicalEngine(path.join(dir, 'lexical.sqlite'));
+    const dbPath = path.join(dir, 'lexical.sqlite');
+    const engine = new SqliteFts5LexicalEngine(dbPath);
     try {
       expect(engine.getJournalMode()).toBe('wal');
+      expect(() => engine.vacuum()).not.toThrow();
+    } finally {
+      engine.close();
+    }
+
+    const rawDb = new DatabaseSync(dbPath);
+    try {
+      const row = rawDb.prepare('PRAGMA auto_vacuum;').get() as { auto_vacuum: number };
+      expect(row.auto_vacuum).toBe(2);
+    } finally {
+      rawDb.close();
+    }
+  });
+
+  it('falls back to VACUUM cleanly when opening a legacy SQLite DB with auto_vacuum = 0', () => {
+    const dir = makeTempDir();
+    const dbPath = path.join(dir, 'legacy.sqlite');
+    const legacyDb = new DatabaseSync(dbPath);
+    legacyDb.exec('PRAGMA auto_vacuum = 0; CREATE TABLE dummy (id INTEGER PRIMARY KEY);');
+    legacyDb.close();
+
+    const engine = new SqliteFts5LexicalEngine(dbPath);
+    try {
+      populateEngine(engine, buildCoreFixtureChunks());
+      expect(() => engine.vacuum()).not.toThrow();
+      expect(engine.getChunkCount()).toBe(6);
     } finally {
       engine.close();
     }

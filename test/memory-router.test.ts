@@ -14,6 +14,7 @@ import {
   indexMemoryWorkspace,
   inspectMemoryHealth,
   MEMORY_HARD_CAP_BYTES,
+  MemoryStoreError,
   searchMemory,
   STATUS_FACTOR_STALE,
   STATUS_FACTOR_SUPERSEDED,
@@ -376,12 +377,34 @@ describe('memory router and provider registry', () => {
     expect(item?.links?.[0]?.target_id).toBe(noteStale.id);
     expect(item?.links?.[0]?.resolved).toBe(true);
 
-    // Also allow auditing archived notes directly via L2 get.
+    // Also allow auditing archived notes directly via L2 get when Git base is clean.
+    const cleanGitRunner = (args: readonly string[]): string | null => {
+      if (args[0] === 'branch') return 'feat/audit-check';
+      if (args[0] === 'merge-base') return '0123456789abcdef0123456789abcdef01234567';
+      return '';
+    };
     const archivedItem = getMemoryItem(workspace, noteArchived.id, {
       phase: 'verify',
       autoRefresh: false,
+      gitRunner: cleanGitRunner,
     });
     expect(archivedItem?.status).toBe('archived');
+    expect(archivedItem?.quarantine?.mode).toBe('verify-strict');
+
+    // Without Git in verify phase, notes-adrs fails closed with QUARANTINE_BLOCKED (exitCode 1).
+    let caughtErr: unknown;
+    try {
+      getMemoryItem(workspace, noteArchived.id, {
+        phase: 'verify',
+        autoRefresh: false,
+        gitRunner: () => null,
+      });
+    } catch (err) {
+      caughtErr = err;
+    }
+    expect(caughtErr).toBeInstanceOf(MemoryStoreError);
+    expect((caughtErr as MemoryStoreError).code).toBe('QUARANTINE_BLOCKED');
+    expect((caughtErr as MemoryStoreError).exitCode).toBe(1);
 
     // Health check reports pass with WAL mode on fresh index and warn when stale.
     const healthy = inspectMemoryHealth(workspace);
@@ -400,5 +423,179 @@ describe('memory router and provider registry', () => {
     expect(health.status).toBe('pass');
     expect(health.manifestExists).toBe(false);
     expect(fs.existsSync(path.join(empty, '.unchained'))).toBe(false);
+  });
+
+  it('@sc-mem-quarantine-01 @sc-mem-quarantine-02 enforces SQL push-down quarantine, blocks quarantined get items, and filters 1-hop expanded links in verify', () => {
+    const workspace = makeTempDir('unchained-mem-quarantine-');
+    seedMinimalWorkspace(workspace);
+
+    const safeBase = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Safe historical qtoken decision',
+      summary: 'Allowed note with qtoken from main.',
+      body: 'Safe historical content with qtoken.',
+      sourceBranch: 'main',
+      sourceChange: 'old-change',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-10T10:00:00Z'),
+    });
+
+    const implNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'impl-note',
+      phase: 'apply',
+      domain: 'arch',
+      title: 'Impl qtoken note',
+      summary: 'Should be excluded in verify and propose qtoken.',
+      body: 'Implementation detail qtoken.',
+      sourceBranch: 'main',
+      sourceChange: 'old-change',
+      phaseVisibility: ['apply'],
+      now: new Date('2026-12-11T10:00:00Z'),
+    });
+
+    const externalNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'gotcha',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'External qtoken note',
+      summary: 'External ingested qtoken note.',
+      body: 'Untrusted external content qtoken.',
+      trustLevel: 'external_ingested',
+      sourceBranch: 'main',
+      sourceChange: 'old-change',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-12T10:00:00Z'),
+    });
+
+    const branchNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Active branch qtoken note',
+      summary: 'Written on active feature branch qtoken.',
+      body: 'Active branch detail qtoken.',
+      sourceBranch: 'feat/active-q',
+      sourceChange: 'old-change',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-13T10:00:00Z'),
+    });
+
+    const changeNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Active change qtoken note',
+      summary: 'Written for active change qtoken.',
+      body: 'Active change detail qtoken.',
+      sourceBranch: 'other-branch',
+      sourceChange: 'active-change-q',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-14T10:00:00Z'),
+    });
+
+    const modifiedPathNote = createMemoryNote({
+      workspaceRoot: workspace,
+      type: 'decision',
+      phase: 'explore',
+      domain: 'arch',
+      title: 'Dirty path qtoken note',
+      summary: 'Modified in working tree qtoken.',
+      body: 'Working tree detail qtoken.',
+      sourceBranch: 'main',
+      sourceChange: 'old-change',
+      phaseVisibility: ['explore', 'propose', 'apply', 'verify'],
+      now: new Date('2026-12-15T10:00:00Z'),
+    });
+
+    // Inject 1-hop links from safeBase to both branchNote (quarantined) and modifiedPathNote (quarantined).
+    const safeAbs = path.join(workspace, safeBase.relativePath);
+    fs.writeFileSync(
+      safeAbs,
+      fs.readFileSync(safeAbs, 'utf8').replace(
+        'links: []',
+        `links:\n  - rel: relates_to\n    target_id: ${branchNote.id}\n  - rel: relates_to\n    target_id: ${changeNote.id}`,
+      ),
+      'utf8',
+    );
+
+    const gitRunner = (args: readonly string[]): string | null => {
+      if (args[0] === 'branch') return 'feat/active-q';
+      if (args[0] === 'merge-base') return '0123456789abcdef0123456789abcdef01234567';
+      if (args[0] === 'diff') return modifiedPathNote.relativePath;
+      if (args[0] === 'status') return '';
+      return null;
+    };
+
+    const searchVerify = searchMemory(workspace, {
+      query: 'qtoken',
+      phase: 'verify',
+      change: 'active-change-q',
+      gitRunner,
+    });
+    expect(searchVerify.quarantine?.mode).toBe('verify-strict');
+    const docIds = searchVerify.results.map((r) => r.docId);
+    expect(docIds).toEqual([safeBase.id]);
+    expect(docIds).not.toContain(implNote.id);
+    expect(docIds).not.toContain(externalNote.id);
+    expect(docIds).not.toContain(branchNote.id);
+    expect(docIds).not.toContain(changeNote.id);
+    expect(docIds).not.toContain(modifiedPathNote.id);
+
+    // impl-note is excluded by both phaseVisibility and quarantine in verify.
+    expect(
+      getMemoryItem(workspace, implNote.id, {
+        phase: 'verify',
+        change: 'active-change-q',
+        autoRefresh: false,
+        gitRunner,
+      }),
+    ).toBeNull();
+
+    // Direct getMemoryItem on quarantined note fails with QUARANTINE_BLOCKED (exitCode 1).
+    for (const blockedId of [externalNote.id, branchNote.id, changeNote.id, modifiedPathNote.id]) {
+      let caught: unknown;
+      try {
+        getMemoryItem(workspace, blockedId, {
+          phase: 'verify',
+          change: 'active-change-q',
+          autoRefresh: false,
+          gitRunner,
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(MemoryStoreError);
+      expect((caught as MemoryStoreError).code).toBe('QUARANTINE_BLOCKED');
+      expect((caught as MemoryStoreError).exitCode).toBe(1);
+    }
+
+    // 1-hop link expansion in verify excludes quarantined targets.
+    const safeItem = getMemoryItem(workspace, safeBase.id, {
+      phase: 'verify',
+      change: 'active-change-q',
+      expandLinks: true,
+      autoRefresh: false,
+      gitRunner,
+    });
+    expect(safeItem).not.toBeNull();
+    expect(safeItem?.links).toHaveLength(2);
+    expect(safeItem?.links?.every((l) => l.resolved === false)).toBe(true);
+
+    // Git unavailable in verify degrades fail-closed to strict-git-unavailable.
+    const searchNoGit = searchMemory(workspace, {
+      query: 'qtoken',
+      phase: 'verify',
+      autoRefresh: false,
+      gitRunner: () => null,
+    });
+    expect(searchNoGit.quarantine?.mode).toBe('strict-git-unavailable');
+    expect(searchNoGit.results).toHaveLength(0);
   });
 });

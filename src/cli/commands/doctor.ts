@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   aggregateDoctorChecks,
   inspectMemoryHealth,
@@ -14,8 +16,15 @@ import type {
   InspectMemoryHealthOptions,
   ResolvedLayaConfig,
 } from '../../core/index.js';
-import { createLayaClient } from '../../integrations/laya/index.js';
+import {
+  createLayaClient,
+  createMemoryRerankerAdapter,
+} from '../../integrations/laya/index.js';
 import type { LayaClient, LayaClientDependencies } from '../../integrations/laya/index.js';
+import {
+  createMemoryVectorAdapter,
+  VECTORS_SQLITE_FILENAME,
+} from '../../integrations/memory-vector/index.js';
 import type { CliWritableStream } from '../runtime.js';
 
 export type DoctorOutputFormat = 'text' | 'json';
@@ -43,6 +52,12 @@ const LAYA_REMEDIATION =
   "Iniciar el sidecar local con 'scripts/laya-sidecar.ps1' (o '.sh') o desactivar Laya en '.unchained/project-profile.yaml'.";
 
 const MEMORY_REMEDIATION = 'unchained memory index';
+
+const MEMORY_VECTOR_REMEDIATION =
+  'Start your local embedding sidecar (Ollama/OpenAI-compat) and run `unchained memory index --embed`, or set `memory.vector.enabled: false`.';
+
+const MEMORY_RERANK_REMEDIATION =
+  'Start the configured local reranker sidecar (Laya or http-rerank), or set `memory.rerank.enabled: false`.';
 
 export function parseDoctorArgs(args: readonly string[]): ParsedDoctorArgs {
   let format: DoctorOutputFormat = 'text';
@@ -198,6 +213,97 @@ export async function handleDoctor(
           message: `Error inspecting memory index: ${message}`,
           remediation: MEMORY_REMEDIATION,
         });
+      }
+
+      const vectorsSqlitePath = path.join(
+        workspaceRoot,
+        memoryConfig.cache_dir,
+        VECTORS_SQLITE_FILENAME,
+      );
+      if (memoryConfig.vector.enabled || fs.existsSync(vectorsSqlitePath)) {
+        const vectorAdapter = createMemoryVectorAdapter({
+          workspaceRoot,
+          config: memoryConfig.vector,
+          cacheDir: memoryConfig.cache_dir,
+        });
+        try {
+          const health = (await vectorAdapter.checkHealth?.()) ?? {
+            ok: false,
+            warning: 'Vector adapter does not expose health check.',
+          };
+          const details: string[] = [];
+          if (health.latencyMs !== undefined) {
+            details.push(`${String(health.latencyMs)}ms`);
+          }
+          if (health.vectorCount !== undefined) {
+            details.push(`vectors=${String(health.vectorCount)}`);
+          }
+          if (health.dbBytes !== undefined) {
+            details.push(`db=${String(health.dbBytes)}B`);
+          }
+          const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
+          if (health.ok) {
+            checks.push({
+              id: 'memory-vector',
+              status: 'pass',
+              message: `Vector sidecar healthy (${memoryConfig.vector.provider}, ${memoryConfig.vector.model})${suffix}.`,
+            });
+          } else {
+            checks.push({
+              id: 'memory-vector',
+              status: 'warn',
+              message: `Vector sidecar unavailable${suffix}: ${health.warning ?? 'unknown error'}`,
+              remediation: MEMORY_VECTOR_REMEDIATION,
+            });
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          checks.push({
+            id: 'memory-vector',
+            status: 'warn',
+            message: `Error probing vector sidecar: ${message}`,
+            remediation: MEMORY_VECTOR_REMEDIATION,
+          });
+        } finally {
+          await vectorAdapter.close();
+        }
+      }
+
+      if (memoryConfig.rerank.enabled) {
+        const rerankerAdapter = createMemoryRerankerAdapter({
+          rerankConfig: memoryConfig.rerank,
+          layaConfig,
+        });
+        try {
+          const health = (await rerankerAdapter.checkHealth?.()) ?? {
+            ok: false,
+            warning: 'Reranker adapter does not expose health check.',
+          };
+          const latencySuffix =
+            health.latencyMs !== undefined ? ` (${String(health.latencyMs)}ms)` : '';
+          if (health.ok) {
+            checks.push({
+              id: 'memory-rerank',
+              status: 'pass',
+              message: `Memory reranker healthy (${memoryConfig.rerank.provider})${latencySuffix}.`,
+            });
+          } else {
+            checks.push({
+              id: 'memory-rerank',
+              status: 'warn',
+              message: `Memory reranker unavailable (${memoryConfig.rerank.provider}): ${health.warning ?? 'unknown error'}`,
+              remediation: MEMORY_RERANK_REMEDIATION,
+            });
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          checks.push({
+            id: 'memory-rerank',
+            status: 'warn',
+            message: `Error probing memory reranker: ${message}`,
+            remediation: MEMORY_RERANK_REMEDIATION,
+          });
+        }
       }
     }
   }

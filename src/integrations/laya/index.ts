@@ -151,3 +151,11 @@ export {
   TRIAGE_CHOICE_LABELS,
 } from './triage.js';
 export type { EvaluateRiskTriageOptions } from './triage.js';
+export {
+  createMemoryRerankerAdapter,
+  HttpRerankResponseSchema,
+} from './memory-reranker.js';
+export type {
+  HttpRerankResponse,
+  MemoryRerankerAdapterOptions,
+} from './memory-reranker.js';

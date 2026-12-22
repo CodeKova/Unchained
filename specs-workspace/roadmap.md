@@ -21,7 +21,6 @@
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L578`), minimizando consumo de contexto.
 
-- `opt-in-vector-sidecar-and-wrrf-rerank` — Tier 3 — Sidecar vectorial HTTP *loopback* Int8+scale (`src/integrations/memory-vector/`), fusión wRRF calibrada + *Position-Aware Blending* y reranking System 1 opt-in vía Laya (`src/integrations/laya/memory-reranker.ts`). SoT: [roadmap-sot.md#L834-L911](roadmap-sot.md#L834-L911) `L834-L911`
 - `memory-evals-and-loop2-calibration` — Tier 2 — Suite determinista Loop 1 *offline* (`>=40` consultas doradas bilingües) y benchmark bajo demanda Loop 2 (`dist-evals/`, fuera del *tarball* npm) para calibrar wRRF, modelos de *embeddings* y reranking. SoT: [roadmap-sot.md#L915-L973](roadmap-sot.md#L915-L973) `L915-L973`
 
 ### Open Questions
@@ -36,10 +35,12 @@
    - `owner`: Maintainer
    - `trigger`: Durante `/spec-explore opt-in-vector-sidecar-and-wrrf-rerank` y validación empírica en `memory-evals-and-loop2-calibration`.
    - Evidencia esperada: comparación en Loop 2 (`qwen3-embedding:0.6b` vs `bge-m3` vs `harrier-oss-v1-0.6b`) reportando `Recall@5`, `nDCG@10`, tamaño en `vectors.sqlite` y latencia p95 en hardware local.
+   - **Resolución provisional (2026-12-22 — Opción A):** Se mantiene `qwen3-embedding:0.6b` y `dimensions: 768` (ya definidos en `src/core/config.ts` y `<=772 B` Int8+scale en `@sc-mem-int8-01`) para `opt-in-vector-sidecar-and-wrrf-rerank`; la comparativa empírica `768` vs `512` y modelos alternativos queda diferida a `memory-evals-and-loop2-calibration` (Loop 2).
 3. **Estrategia de reranking System 1 (`laya-serve /v1/systemone` vs `/v1/rerank`) y presupuesto de latencia p95 sobre Top-20:**
    - `owner`: Maintainer
    - `trigger`: Antes de `/spec-propose opt-in-vector-sidecar-and-wrrf-rerank`.
    - Evidencia esperada: decisión cerrada de endpoint/contrato y presupuesto `timeout_ms` demostrando degradación limpia a orden wRRF cuando el reranker no responde.
+   - **Resolución cerrada (2026-12-22 — Opción A provisional hasta calibración Loop 2):** `provider: "laya"` reutiliza `/v1/systemone` en un único POST *batched* vía `classifyNoul()` (`<=20` propiedades `<= LAYA_NOUL_MAX_PROPERTIES=32`) con `timeout_ms: 1200`; `provider: "http-rerank"` soporta `/v1/rerank` *loopback* opcional; ante timeout, error o `laya.enabled: false` degrada limpiamente al orden wRRF.
 4. **Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted*:**
    - `owner`: Maintainer
    - `trigger`: Tras operar `memory check` en modo consultivo durante al menos 1 ciclo completo después de `phase-fail-closed-quarantine-and-rot-guard`.
@@ -103,3 +104,4 @@
 - [x] memory-canonical-store-and-note-cli (archived 2026-12-22)
 - [x] federated-master-index-and-fts5-engine (archived 2026-12-22)
 - [x] phase-fail-closed-quarantine-and-rot-guard (archived 2026-12-22)
+- [x] opt-in-vector-sidecar-and-wrrf-rerank (archived 2026-12-22)

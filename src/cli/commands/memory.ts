@@ -13,20 +13,24 @@ import {
   formatSearchResultsText,
   getMemoryItem,
   hasMasterIndexManifest,
+  indexMemoryEmbeddings,
   indexMemoryWorkspace,
   loadProjectProfile,
   MemoryNoteTypeSchema,
   MemoryPhaseSchema,
   MemoryStoreError,
   pruneMemoryWorkspace,
+  resolveLayaConfig,
   resolveMemoryConfig,
   resolveWorkspaceRoot,
   searchMemory,
+  searchMemoryHybrid,
   TrustLevelSchema,
 } from '../../core/index.js';
 import type {
   CheckMemoryIndexResult,
   CheckMemoryRotResult,
+  IndexMemoryEmbeddingsResult,
   IndexMemoryResult,
   MemoryNoteType,
   MemoryPhase,
@@ -34,6 +38,8 @@ import type {
   SecretFinding,
   TrustLevel,
 } from '../../core/index.js';
+import { createMemoryRerankerAdapter } from '../../integrations/laya/index.js';
+import { createMemoryVectorAdapter } from '../../integrations/memory-vector/index.js';
 import type { CliRuntime } from '../runtime.js';
 
 type MemoryOutputFormat = 'text' | 'json';
@@ -300,6 +306,7 @@ interface ParsedMemoryIndexArgs {
   subIndexId?: string;
   rebuild: boolean;
   check: boolean;
+  embed: boolean;
   format: MemoryOutputFormat;
 }
 
@@ -313,6 +320,8 @@ interface ParsedMemorySearchArgs {
   budgetTokens?: number;
   includeArchived: boolean;
   explain: boolean;
+  hybrid: boolean;
+  rerank: boolean;
   format: MemoryOutputFormat;
 }
 
@@ -395,6 +404,7 @@ function parseMemoryIndexArgs(args: readonly string[]): ParsedMemoryIndexArgs {
   let subIndexId: string | undefined;
   let rebuild = false;
   let check = false;
+  let embed = false;
   let format: MemoryOutputFormat = 'text';
 
   for (let i = 0; i < args.length; i += 1) {
@@ -409,6 +419,8 @@ function parseMemoryIndexArgs(args: readonly string[]): ParsedMemoryIndexArgs {
       rebuild = true;
     } else if (arg === '--check') {
       check = true;
+    } else if (arg === '--embed') {
+      embed = true;
     } else if (arg === '--format' || arg.startsWith('--format=')) {
       const parsed = readValue(args, i, '--format');
       format = parseFormatValue(parsed.value);
@@ -427,8 +439,13 @@ function parseMemoryIndexArgs(args: readonly string[]): ParsedMemoryIndexArgs {
       'Cannot combine --check and --rebuild for "memory index".',
     );
   }
+  if (check && embed) {
+    throw new MemoryCliUsageError(
+      'Cannot combine --check and --embed for "memory index".',
+    );
+  }
 
-  const parsed: ParsedMemoryIndexArgs = { rebuild, check, format };
+  const parsed: ParsedMemoryIndexArgs = { rebuild, check, embed, format };
   if (subIndexId !== undefined) {
     parsed.subIndexId = subIndexId;
   }
@@ -445,6 +462,8 @@ function parseMemorySearchArgs(args: readonly string[]): ParsedMemorySearchArgs 
   let budgetTokens: number | undefined;
   let includeArchived = false;
   let explain = false;
+  let hybrid = false;
+  let rerank = false;
   let format: MemoryOutputFormat = 'text';
 
   for (let i = 0; i < args.length; i += 1) {
@@ -479,6 +498,10 @@ function parseMemorySearchArgs(args: readonly string[]): ParsedMemorySearchArgs 
       includeArchived = true;
     } else if (arg === '--explain') {
       explain = true;
+    } else if (arg === '--hybrid') {
+      hybrid = true;
+    } else if (arg === '--rerank') {
+      rerank = true;
     } else if (arg === '--format' || arg.startsWith('--format=')) {
       const parsed = readValue(args, i, '--format');
       format = parseFormatValue(parsed.value);
@@ -505,6 +528,8 @@ function parseMemorySearchArgs(args: readonly string[]): ParsedMemorySearchArgs 
     limit,
     includeArchived,
     explain,
+    hybrid,
+    rerank,
     format,
   };
   if (change !== undefined) {
@@ -712,6 +737,17 @@ function formatIndexBuildText(result: IndexMemoryResult): string {
   return lines.join('\n');
 }
 
+function formatIndexEmbeddingsText(result: IndexMemoryEmbeddingsResult): string {
+  const lines = [
+    formatIndexBuildText(result.indexResult),
+    `Embeddings: indexed=${String(result.indexed)}, skipped=${String(result.skipped)}, degraded=${String(result.degraded)}`,
+  ];
+  if (result.degradedWarning !== undefined) {
+    lines.push(`Warning: ${result.degradedWarning}`);
+  }
+  return lines.join('\n');
+}
+
 export async function handleMemory(
   args: readonly string[],
   runtime: CliRuntime,
@@ -768,6 +804,31 @@ export async function handleMemory(
         return result.ok ? 0 : 1;
       }
 
+      if (parsed.embed) {
+        const vectorPort = createMemoryVectorAdapter({
+          workspaceRoot,
+          config: memoryConfig.vector,
+          cacheDir: memoryConfig.cache_dir,
+        });
+        try {
+          const result = await indexMemoryEmbeddings(workspaceRoot, {
+            cacheDir: memoryConfig.cache_dir,
+            canonicalDir: memoryConfig.canonical_dir,
+            ...(parsed.subIndexId !== undefined ? { subIndexId: parsed.subIndexId } : {}),
+            ...(parsed.rebuild ? { rebuild: true } : {}),
+            vectorPort,
+          });
+          if (parsed.format === 'json') {
+            runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+          } else {
+            runtime.stdout.write(`${formatIndexEmbeddingsText(result)}\n`);
+          }
+          return 0;
+        } finally {
+          await vectorPort.close();
+        }
+      }
+
       const result = indexMemoryWorkspace(workspaceRoot, {
         cacheDir: memoryConfig.cache_dir,
         canonicalDir: memoryConfig.canonical_dir,
@@ -787,7 +848,9 @@ export async function handleMemory(
       const loadedProfile = loadProjectProfile(workspaceRoot);
       const memoryConfig = resolveMemoryConfig(loadedProfile.profile);
 
-      const result = searchMemory(workspaceRoot, {
+      const useVector = memoryConfig.vector.enabled || parsed.hybrid;
+      const useRerank = memoryConfig.rerank.enabled || parsed.rerank;
+      const baseSearchOpts = {
         query: parsed.query,
         phase: parsed.phase,
         limit: parsed.limit,
@@ -800,13 +863,51 @@ export async function handleMemory(
         ...(parsed.change !== undefined ? { change: parsed.change } : {}),
         ...(parsed.domain !== undefined ? { domain: parsed.domain } : {}),
         ...(parsed.subIndexId !== undefined ? { subIndexId: parsed.subIndexId } : {}),
-      });
-      if (parsed.format === 'json') {
-        runtime.stdout.write(`${formatSearchResultsJson(result)}\n`);
-      } else {
-        runtime.stdout.write(`${formatSearchResultsText(result)}\n`);
+      };
+
+      if (!useVector && !useRerank) {
+        const result = searchMemory(workspaceRoot, baseSearchOpts);
+        if (parsed.format === 'json') {
+          runtime.stdout.write(`${formatSearchResultsJson(result)}\n`);
+        } else {
+          runtime.stdout.write(`${formatSearchResultsText(result)}\n`);
+        }
+        return 0;
       }
-      return 0;
+
+      const vectorPort = useVector
+        ? createMemoryVectorAdapter({
+            workspaceRoot,
+            config: memoryConfig.vector,
+            cacheDir: memoryConfig.cache_dir,
+          })
+        : undefined;
+      const rerankerPort = useRerank
+        ? createMemoryRerankerAdapter({
+            rerankConfig: memoryConfig.rerank,
+            layaConfig: resolveLayaConfig(loadedProfile.profile),
+          })
+        : undefined;
+
+      try {
+        const result = await searchMemoryHybrid(workspaceRoot, {
+          ...baseSearchOpts,
+          ...(vectorPort !== undefined ? { vectorPort } : {}),
+          ...(rerankerPort !== undefined
+            ? { rerankerPort, rerankTopK: memoryConfig.rerank.top_k_candidates }
+            : {}),
+        });
+        if (parsed.format === 'json') {
+          runtime.stdout.write(`${formatSearchResultsJson(result)}\n`);
+        } else {
+          runtime.stdout.write(`${formatSearchResultsText(result)}\n`);
+        }
+        return 0;
+      } finally {
+        if (vectorPort !== undefined) {
+          await vectorPort.close();
+        }
+      }
     }
 
     if (subcommand === 'get') {

@@ -507,6 +507,155 @@ function runSharedContractSuite(label: string, createEngine: (dir: string) => Le
         engine.close();
       }
     });
+
+    it('implements listAllowedChunkIds() and getChunksByIds() with phase and quarantine 5A parity', () => {
+      const dir = makeTempDir();
+      const engine = createEngine(dir);
+      try {
+        populateEngine(engine, [
+          ...buildCoreFixtureChunks(),
+          makeChunk({
+            chunkId: 'notes-adrs:adr-clean',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0010',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0010-clean.md',
+            sourceBranch: 'main',
+            sourceChange: 'archived-change',
+            domain: 'security',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:external',
+            subIndexId: 'notes-adrs',
+            docId: 'MEM-EXT-01',
+            noteType: 'adr',
+            trustLevel: 'external_ingested',
+            sourcePath: '.unchained/memory/adrs/ext.md',
+            sourceBranch: 'main',
+            sourceChange: null,
+            domain: 'security',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:dirty-path',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0011',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0011-dirty.md',
+            sourceBranch: 'main',
+            sourceChange: null,
+            domain: 'security',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:active-change',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0012',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0012-change.md',
+            sourceBranch: 'main',
+            sourceChange: 'feat-active-change',
+            domain: 'security',
+          }),
+          makeChunk({
+            chunkId: 'notes-adrs:active-branch',
+            subIndexId: 'notes-adrs',
+            docId: 'ADR-0013',
+            noteType: 'adr',
+            trustLevel: 'human_verified',
+            sourcePath: '.unchained/memory/adrs/ADR-0013-branch.md',
+            sourceBranch: 'feat/quarantine-branch',
+            sourceChange: null,
+            domain: 'security',
+          }),
+        ]);
+
+        expect(
+          engine.listAllowedChunkIds({ phaseMask: PHASE_BIT.explore, subIndexIds: [] }).size,
+        ).toBe(0);
+
+        const exploreSecurity = engine.listAllowedChunkIds({
+          phaseMask: PHASE_BIT.explore,
+          domain: 'security',
+        });
+        expect([...exploreSecurity].sort()).toEqual([
+          'notes-adrs:active-branch',
+          'notes-adrs:active-change',
+          'notes-adrs:adr-clean',
+          'notes-adrs:dirty-path',
+          'notes-adrs:external',
+          'specs-living:lock-01',
+        ]);
+
+        const exploreSecurityArchived = engine.listAllowedChunkIds({
+          phaseMask: PHASE_BIT.explore,
+          domain: 'security',
+          includeArchived: true,
+        });
+        expect(exploreSecurityArchived.has('notes-adrs:archived-01')).toBe(true);
+        expect(exploreSecurityArchived.has('notes-adrs:superseded-01')).toBe(true);
+
+        const strictFilter: MemoryQuarantineFilter = {
+          mode: 'verify-strict',
+          excludeImplNotes: true,
+          excludeExternalIngested: true,
+          excludeAllNotesAdrs: false,
+          excludedPaths: ['.unchained/memory/adrs/ADR-0011-dirty.md'],
+          excludedChange: 'feat-active-change',
+          excludedBranch: 'feat/quarantine-branch',
+        };
+
+        const allowedVerify = engine.listAllowedChunkIds({
+          phaseMask: PHASE_BIT.verify,
+          quarantine: strictFilter,
+        });
+        expect([...allowedVerify].sort()).toEqual([
+          'notes-adrs:adr-clean',
+          'specs-living:lock-01',
+        ]);
+
+        const gitUnavailableFilter: MemoryQuarantineFilter = {
+          ...strictFilter,
+          mode: 'strict-git-unavailable',
+          excludeAllNotesAdrs: true,
+        };
+        const allowedUnavailable = engine.listAllowedChunkIds({
+          phaseMask: PHASE_BIT.verify,
+          quarantine: gitUnavailableFilter,
+        });
+        expect([...allowedUnavailable]).toEqual(['specs-living:lock-01']);
+
+        expect(engine.getChunksByIds([]).size).toBe(0);
+
+        const hydrated = engine.getChunksByIds(
+          [
+            'specs-living:lock-01',
+            'specs-living:lock-01',
+            'notes-adrs:adr-clean',
+            'notes-adrs:impl-only',
+            'notes-adrs:external',
+            'notes-adrs:dirty-path',
+            'notes-adrs:active-change',
+            'notes-adrs:active-branch',
+            'notes-adrs:archived-01',
+            'missing-chunk-id',
+          ],
+          {
+            phaseMask: PHASE_BIT.verify,
+            includeArchived: false,
+            quarantine: strictFilter,
+          },
+        );
+        expect([...hydrated.keys()].sort()).toEqual([
+          'notes-adrs:adr-clean',
+          'specs-living:lock-01',
+        ]);
+        expect(hydrated.get('specs-living:lock-01')?.docId).toBe('@sc-lock-01');
+      } finally {
+        engine.close();
+      }
+    });
   });
 }
 

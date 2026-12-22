@@ -347,4 +347,64 @@ describe('memory presenter L0/L1/L2', () => {
     expect(itemText1).toContain('</unchained-memory-data>');
     expect(utf8ByteLength(itemText1)).toBeLessThanOrEqual(512);
   });
+
+  it('defaults mode to lexical-only, omits empty warnings, and renders hybrid explain and warnings within budget', () => {
+    const lexicalOnly = presentSearchResults([], {
+      query: 'test',
+      phase: 'explore',
+      lexicalBackend: 'node-sqlite-fts5',
+    });
+    expect(lexicalOnly.mode).toBe('lexical-only');
+    expect(lexicalOnly.warnings).toBeUndefined();
+
+    const hybrid = presentSearchResults(
+      [
+        {
+          chunk: makeChunk({
+            docId: 'MEM-20261222-HYB001',
+            title: 'Hybrid ranked decision',
+          }),
+          score: 0.036258,
+          explain: {
+            lexRank: 2,
+            triRank: null,
+            vecRank: 1,
+            lexScore: 5.2,
+            triScore: 0,
+            vecScore: 0.8743219,
+            anchorBoost: 0,
+            topRankBoost: 0.009,
+            statusFactor: 1.0,
+            rerankRank: 1,
+          },
+        },
+      ],
+      {
+        query: 'hybrid',
+        phase: 'propose',
+        lexicalBackend: 'node-sqlite-fts5',
+        mode: 'hybrid+rerank',
+        warnings: ['Laya reranker skipped: laya.enabled is false'],
+        budgetTokens: 400,
+        includeExplain: true,
+      },
+    );
+
+    expect(hybrid.mode).toBe('hybrid+rerank');
+    expect(hybrid.warnings).toEqual(['Laya reranker skipped: laya.enabled is false']);
+    expect(hybrid.results[0]?.explain?.vecRank).toBe(1);
+    expect(hybrid.results[0]?.explain?.vecScore).toBe(0.874322);
+    expect(hybrid.results[0]?.explain?.rerankRank).toBe(1);
+
+    const json = formatSearchResultsJson(hybrid);
+    const text = formatSearchResultsText(hybrid);
+    expect(utf8ByteLength(json)).toBeLessThanOrEqual(400 * 4);
+    expect(utf8ByteLength(text)).toBeLessThanOrEqual(400 * 4);
+    expect(utf8ByteLength(text)).toBeLessThanOrEqual(MEMORY_HARD_CAP_BYTES);
+    expect(text).toContain('mode=hybrid+rerank');
+    expect(text).toContain('Warnings: Laya reranker skipped: laya.enabled is false');
+    expect(text).toContain('vec=#1');
+    expect(text).toContain('rerank=#1');
+    expect(text).toContain(SPOTLIGHTING_HEADER);
+  });
 });

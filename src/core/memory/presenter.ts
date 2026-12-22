@@ -4,6 +4,7 @@ import {
   maskToPhases,
   type FederatedChunk,
   type MemoryQuarantineFilter,
+  type MemorySearchMode,
 } from './ports.js';
 import type {
   MemoryPhase,
@@ -26,11 +27,14 @@ const SUPERSEDED_BY_RE = /(?:^|\s)superseded_by[:=]((?:ADR-\d{4}|MEM-\d{8}-[0-9A
 export interface PresentedHitExplain {
   lexRank: number | null;
   triRank: number | null;
+  vecRank?: number | null;
   lexScore: number;
   triScore: number;
+  vecScore?: number;
   anchorBoost: number;
   topRankBoost: number;
   statusFactor: number;
+  rerankRank?: number | null;
 }
 
 export interface PresentedHit {
@@ -65,6 +69,8 @@ export interface PresentSearchOptions {
   query: string;
   phase: MemoryPhase;
   lexicalBackend: LexicalBackend;
+  mode?: MemorySearchMode;
+  warnings?: readonly string[];
   budgetTokens?: number;
   hardCapBytes?: number;
   includeExplain?: boolean;
@@ -77,6 +83,8 @@ export interface PresentedSearchResult {
   query: string;
   phase: MemoryPhase;
   lexical_backend: LexicalBackend;
+  mode: MemorySearchMode;
+  warnings?: string[];
   total_candidates: number;
   returned_count: number;
   truncated: boolean;
@@ -280,7 +288,7 @@ export function toPresentedHit(
   };
 
   if (includeExplain && input.explain !== undefined) {
-    hit.explain = {
+    const explain: PresentedHitExplain = {
       lexRank: input.explain.lexRank,
       triRank: input.explain.triRank,
       lexScore: roundScore(input.explain.lexScore),
@@ -289,6 +297,16 @@ export function toPresentedHit(
       topRankBoost: roundScore(input.explain.topRankBoost),
       statusFactor: roundScore(input.explain.statusFactor),
     };
+    if (input.explain.vecRank !== undefined) {
+      explain.vecRank = input.explain.vecRank;
+    }
+    if (input.explain.vecScore !== undefined) {
+      explain.vecScore = roundScore(input.explain.vecScore);
+    }
+    if (input.explain.rerankRank !== undefined) {
+      explain.rerankRank = input.explain.rerankRank;
+    }
+    hit.explain = explain;
   }
 
   return hit;
@@ -358,6 +376,7 @@ export function presentSearchResults(
       query: options.query,
       phase: options.phase,
       lexical_backend: options.lexicalBackend,
+      mode: options.mode ?? 'lexical-only',
       total_candidates: sortedHits.length,
       returned_count: results.length,
       truncated: isTruncated,
@@ -365,6 +384,9 @@ export function presentSearchResults(
       hard_cap_bytes: hardCapBytes,
       results,
     };
+    if (options.warnings !== undefined && options.warnings.length > 0) {
+      base.warnings = [...options.warnings];
+    }
     if (options.routedSubIndices !== undefined) {
       base.routed_sub_indices = [...options.routedSubIndices];
     }
@@ -438,9 +460,21 @@ function formatHitCardText(hit: PresentedHit, rank: number): string {
   if (hit.explain !== undefined) {
     const lexLabel = hit.explain.lexRank !== null ? `#${hit.explain.lexRank}` : '-';
     const triLabel = hit.explain.triRank !== null ? `#${hit.explain.triRank}` : '-';
-    metaParts.push(
-      `explain(lex=${lexLabel}, tri=${triLabel}, anchor+${hit.explain.anchorBoost.toFixed(3)}, top+${hit.explain.topRankBoost.toFixed(3)}, factor=${hit.explain.statusFactor.toFixed(2)})`,
+    const explainParts = [`lex=${lexLabel}`, `tri=${triLabel}`];
+    if (hit.explain.vecRank !== undefined) {
+      const vecLabel = hit.explain.vecRank !== null ? `#${hit.explain.vecRank}` : '-';
+      explainParts.push(`vec=${vecLabel}`);
+    }
+    if (hit.explain.rerankRank !== undefined) {
+      const rerankLabel = hit.explain.rerankRank !== null ? `#${hit.explain.rerankRank}` : '-';
+      explainParts.push(`rerank=${rerankLabel}`);
+    }
+    explainParts.push(
+      `anchor+${hit.explain.anchorBoost.toFixed(3)}`,
+      `top+${hit.explain.topRankBoost.toFixed(3)}`,
+      `factor=${hit.explain.statusFactor.toFixed(2)}`,
     );
+    metaParts.push(`explain(${explainParts.join(', ')})`);
   }
   lines.push(`   ${metaParts.join(' | ')}`);
   return lines.join('\n');
@@ -465,9 +499,12 @@ export function formatSearchResultsText(presented: PresentedSearchResult): strin
   const innerMaxBytes = Math.max(0, effectiveMaxBytes - overheadBytes);
 
   const headerLines = [
-    `Memory search: "${presented.query}" (phase=${presented.phase}, backend=${presented.lexical_backend})`,
+    `Memory search: "${presented.query}" (phase=${presented.phase}, backend=${presented.lexical_backend}, mode=${presented.mode})`,
     `Matches: ${presented.returned_count}/${presented.total_candidates}${presented.truncated ? ' [truncated]' : ''} | budget=${presented.budget_tokens} tok | cap=${presented.hard_cap_bytes} B`,
   ];
+  if (presented.warnings !== undefined && presented.warnings.length > 0) {
+    headerLines.push(`Warnings: ${presented.warnings.join('; ')}`);
+  }
 
   if (presented.results.length === 0) {
     const emptyText = [...headerLines, 'No matching chunks found.'].join('\n');

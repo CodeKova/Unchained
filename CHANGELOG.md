@@ -7,15 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-22
+
 ### Added
 
-- Canonical EN-only references: `docs/reference/CLI_REFERENCE.md` (all 27 registered `CLI_SUBCOMMANDS` and exit codes) and `docs/reference/SKILLS_AND_CONTRACTS.md` (16 bundled, 1 local, 17 locked, 15 operational skills, 8 rules, and key machine contracts).
-- Documentation drift guard command pointer (`pnpm check:docs`).
+- **Documentation Drift Guard & Canonical Reference (`docs-drift-guard-and-canonical-reference`):**
+  - Added deterministic offline validator `scripts/check-docs-drift.mjs` (`--cli`, `--agents`, `--links`, `--i18n`, `--update-manifest`, `--format json`; CRLF normalization, case-sensitive segment checks, fail-closed `CLI_SUBCOMMANDS` parsing) and `pnpm check:docs` script.
+  - Added canonical EN-only references `docs/reference/CLI_REFERENCE.md` (all 27 registered `CLI_SUBCOMMANDS` and exit codes `0`/`1`/`2`) and `docs/reference/SKILLS_AND_CONTRACTS.md` (16 bundled, 1 local, 17 locked, 15 operational skills, 8 rules, and machine contracts).
+  - Added `inv-docs-drift-01` in `.unchained/invariants.yaml`, `scripts/verify-release.mjs --pr-check` (wired into `.github/workflows/ci.yml` `static` job), and packed `README.md` relative link validation in `scripts/smoke-pack.mjs`.
+- **Diátaxis Guides & Tier A Parity (`docs-diataxis-hub-and-tier-a-parity`):**
+  - Extracted deep guides `docs/guides/LAYA_SIDECAR.md` and `docs/guides/MEMORY_SYSTEM.md`, archived `docs/archive/laya-adoption.md` (tracked via `!docs/archive/` in `.gitignore`), and generated `docs/.i18n-manifest.json`.
+  - Added `docs/spanish/SOURCE_OF_TRUTH.md` stub (`es_mode: "stub"`).
 
 ### Changed
 
-- Compacted `AGENTS.md` to a concise EN-only index (`<= 100` lines) pointing to `.agents/environment.json`, `.agents/skills-lock.json`, all 8 `.agents/rules/*.md` files, and `docs/reference/*`.
-- Aligned `.agents/rules/post-verify-docs-sync.md` to Tier A (mandatory ES mirror), Tier B (optional ES mirror), and Tier C (EN-only).
+- **Documentation Hub & Entrypoint Refresh (`docs-diataxis-hub-and-tier-a-parity`):**
+  - Compacted `AGENTS.md` to a concise EN-only index (`<= 100` lines) pointing to `.agents/environment.json`, `.agents/skills-lock.json`, all 8 `.agents/rules/*.md` files, and `docs/reference/*`.
+  - Refactored `docs/USER_GUIDE.md` and `docs/spanish/USER_GUIDE.md` into concise hubs (`368L`, exact `10 H2 / 24 H3` parity) and fixed broken `UG-04` placeholder links.
+  - Updated `SOURCE_OF_TRUTH.md`, `.agents/rules/source-of-truth-consult.md`, `README.md`, `WHY_UNCHAINED.md`, `evals/README.md`, and Tier A Spanish mirrors (`docs/spanish/README.md`, `docs/spanish/WHY_UNCHAINED.md`).
+- **Agent & Skill Docs Sync Protocol (`agent-and-skill-docs-sync-protocol`):**
+  - Aligned `.agents/rules/post-verify-docs-sync.md` (Diátaxis + Tier A/B/C matrix, no orphan H3s in `README.md`/`WHY_UNCHAINED.md`, exclusive Swarm ownership of `CHANGELOG.md` and `docs/.i18n-manifest.json`, fail-closed `## [Unreleased]` gate for non-doc changes, and `SOURCE_OF_TRUTH_NOTES` discipline).
+  - Propagated docs-sync protocol across `skills/spec-{propose,apply,verify,archive,reconcile,autopilot,autoroadmap,init}/SKILL.md`, `skills/spec-autopilot/references/{subagent-prompts.md,swarm-protocol.md}`, and `skills/spec-autoroadmap/references/pilot-contract.md` (`sync --update-lock`).
 
 ## [2.0.0] - 2026-12-22
 

@@ -27,7 +27,7 @@
 ## 2. Reglas Generales de Swarm y Copia Compartida
 
 1. **Inicio del coordinador raíz:** leer primero el skill builtin `swarm` antes del primer `swarm{action:"add"}`, definir `swarm{action:"title", ...}` y, si el skill `swarm_monitor` está disponible en la sesión, agregar `monitor` (**solo el agente raíz**, nunca un `s<N>-pilot`). Al finalizar todo el trabajo, el raíz postea `[done] <resumen>` sin `@` para silenciar al monitor.
-2. **Modelo y workspace:** usar la asignación de modelos por defecto definida en `skills/spec-autopilot/SKILL.md` (`explore`/`interview`/`verify` → `Gemini Helium (High)`, `propose` → `Gemini Neon (Medium)`, `apply`/`archive` → `Gemini Helium (Medium)`, con fallback limpio a `inherit` si el modelo no está disponible en el entorno). Invocar siempre a los workers **sin `workspace`** (`inherit` — misma copia de trabajo; prohibido `share`/`branch` porque `.unchained/.apply-lock.json` no viaja a copias aisladas y fragmentaría el lock único).
+2. **Modelo y workspace:** usar la asignación de modelos por defecto definida en `skills/spec-autopilot/SKILL.md` (`explore`/`interview`/`propose`/`verify` → `Gemini Helium (High)`, sin degradar `propose` a un modelo medio; `apply`/`archive` → `Gemini Helium (Medium)`, con fallback limpio a `inherit` si el modelo no está disponible en el entorno). Invocar siempre a los workers **sin `workspace`** (`inherit` — misma copia de trabajo; prohibido `share`/`branch` porque `.unchained/.apply-lock.json` no viaja a copias aisladas y fragmentaría el lock único).
 3. **Las board tools llegan un turno tarde:** en el turno que crea el swarm, solo ejecutar `swarm add` y terminar el turno; `post_message`, `read_board` y `swarm_wait` aparecen en el turno siguiente.
 4. **El brief es público y es todo lo que recibe el worker (checklist APE local — ver `skills/auto-prompt-engineering/SKILL.md`):** redactar cada `brief` de `swarm add` y cada `Prompt` en `SEQUENTIAL_FALLBACK` aplicando el checklist APE interno (sin depender de rutas personales externas):
    - **Puerta Cerrada (Cero Contexto Implícito):** incluir explícitamente `CHANGE_ID`, rama `feat/<change-id>`, rol, sección exacta de [subagent-prompts.md](./subagent-prompts.md), lane asignado, tareas, lista de archivos exclusivos, comandos `Verify:` aplicables, destinatario (`@<peer>`) y plantilla `[done]`, porque el worker arranca sin memoria del historial del coordinador.
@@ -73,14 +73,14 @@
 
 ---
 
-## 3. Flujo por Spec (`P -> L -> A -> G -> X`)
+## 3. Flujo por Spec (`P -> P.5 -> L -> A -> G -> X`)
 
 ### Fase P — Propuesta (`proposer`)
 1. Agregar `proposer` (`s<N>-proposer` en autoroadmap) con `model: "Gemini Helium (High)"` (sin `workspace` = `inherit`) y el contrato de [subagent-prompts.md](./subagent-prompts.md#1-unchained-proposer) para ejecutar `spec-explore` → `spec-interview`.
 2. Evaluar su salida `[done]` tras `spec-explore` → `spec-interview`:
-   - `STATUS: NEEDS_USER_ANSWERS`: en `/spec-autopilot` sin `--fully-autonomous`, consultar al usuario (ej. `ask_question`) y esperar sus respuestas; en `--fully-autonomous` o `/spec-autoroadmap`, `proposer` ya auto-respondió con Opción A.
+   - `STATUS: NEEDS_USER_ANSWERS`: en `/spec-autopilot` sin `--fully-autonomous`, consultar al usuario (ej. `ask_question`) y esperar sus respuestas; en `--fully-autonomous` o `/spec-autoroadmap`, aplicar la política `anchored_only`: `proposer` solo auto-responde preguntas `kind: technical_default` con `anchor_ref` verificable y detiene *fail-closed* (`AUTOROADMAP_INTENT_UNRESOLVED`) ante cualquier `intent_or_outcome` o pregunta sin ancla.
    - `STATUS: ABORTED_LANE_0` o `STATUS: ABORTED_TIER_1`: hacer `kill` del `proposer` y terminar la spec devolviendo ese estado.
-   - Una vez cerradas las decisiones de entrevista (auto-respondidas o tras respuesta humana), cambiar el modelo de `proposer` a `Gemini Neon (Medium)` mediante `swarm{action:"model", name:"proposer", model:"Gemini Neon (Medium)"}` (en `SEQUENTIAL_FALLBACK`, invocar un subagente nuevo `unchained-proposer` con `Model: "Gemini Neon (Medium)"` pasando el resumen de explore/interview) e instruirle ejecutar `spec-propose`.
+   - Una vez cerradas las decisiones de entrevista (auto-respondidas o tras respuesta humana), **conservar el modelo de razonamiento alto** de `proposer` (`Gemini Helium (High)`, sin degradar a un modelo medio; en `SEQUENTIAL_FALLBACK`, invocar `unchained-proposer` manteniendo `Gemini Helium (High)`) e instruirle ejecutar `spec-propose`.
    - `STATUS: PROPOSED`: el coordinador valida **en solo lectura** la sección `## Parallel Execution Plan` de `specs-workspace/changes/<change-id>/tasks.md`:
      - Existe la tabla `## Parallel Execution Plan` y la línea `Parallelism:`.
      - Cada archivo listado en `Files:` pertenece a **un único lane** (sin solapamientos dentro ni fuera de la misma wave salvo que exista dependencia explícita).
@@ -88,6 +88,17 @@
      - Toda tarea tiene `Lane:`, `Files:`, `Depends on:` y `Verify:` acotado.
      - Si alguna validación falla, postear `@proposer` con el defecto exacto para que corrija antes de avanzar.
 3. Hacer `kill` del `proposer` una vez validado.
+
+### Fase P.5 — Revisión Goldfish Pre-Código (Despacho Paralelo Directo)
+Antes de ejecutar la Fase L (`lock`), aplicar la matriz de revisión Goldfish definida en `skills/spec-roadmap/references/egm-intent-and-personas.md` (§4–§5):
+- **Despacho paralelo directo (sin sintetizador anidado):** el coordinador despacha en paralelo directo los revisores de solo lectura según el `Risk Tier` (prohibido anidar un subagente sintetizador entre coordinador y revisores). Todos los revisores respetan la regla *No Code* y devuelven severidades (`BLOCKER`, `MAJOR`, `ESCALATE`, `NIT`).
+- **Aislamiento de host para `comprehension` (`OQ-IG-01`):** el brief de la persona `comprehension` debe incluir textualmente el encabezado `[HOST ISOLATION HEADER — OQ-IG-01]` (ignorar reglas globales/del workspace como `AGENTS.md`, `GEMINI.md` y `.agents/rules/*.md`; evaluar solo el artefacto entregado en el brief; aplicar *Paraphrase First*) y registrar `isolation_mode` (`fresh_subagent` o `same_context_advisory`) en `specs-workspace/changes/<change-id>/goldfish-review.md`.
+- **Cobertura por `Risk Tier`:**
+  - `Lane 0 / Tier 1`: `0` revisores (`skipped_low_risk`).
+  - `Tier 2`: `waived_tier_2` o `1–2` revisores EGM-Lite (`comprehension`, `codebase_details`), máx. `1` ronda.
+  - `Tier 3`: `3–4` revisores paralelos directos (`comprehension`, `decision_fidelity`, `codebase_details`, `design_critic`), máx. `2` rondas; exigir `isolation_mode: fresh_subagent`, `reviewers_not_run: []`, `0` `BLOCKER`/`MAJOR`/`ESCALATE` sin resolver y cabecera `Status: resolved` en `goldfish-review.md`.
+  - `Tier 4`: hasta `6` revisores paralelos directos (añade `zoom_out` y `style`), máx. `3` rondas.
+- Hacer `kill` de todos los workers Goldfish al consolidar `goldfish-review.md` antes de pasar a Fase L.
 
 ### Fase L — Lock e Impacto (Coordinador de spec)
 Única operación de escritura CLI ejecutada directamente por el coordinador de spec (gobernanza):
@@ -170,7 +181,7 @@ Todo comportamiento **no** listado aquí debe ser idéntico entre `/spec-autopil
 | Coordinador de spec | `coordinator` (agente raíz) | `s<N>-pilot` (worker de swarm) |
 | `archive` + `merge` + `push` | Por defecto vía `archiver` (`--auto-archive` default `true`, desactivable con `--no-auto-archive` / `--auto-archive=false`) | Siempre (al aprobarse cada spec) |
 | `SOURCE_OF_TRUTH_NOTES` | Bloquea `--auto-archive` hasta confirmación explícita del usuario | No bloquea el archivado ni el merge; acumula las notas para revisión humana al final (nunca edita `SOURCE_OF_TRUTH.md`) |
-| `NEEDS_USER_ANSWERS` | Pausa y pregunta al usuario salvo que `--fully-autonomous` esté activo | Siempre auto-responde con Opción A (`--fully-autonomous` implícito) |
+| `NEEDS_USER_ANSWERS` | Pausa y pregunta al usuario salvo que `--fully-autonomous` esté activo (`anchored_only`) | Política `anchored_only`: solo auto-responde `kind: technical_default` con `anchor_ref`; detiene *fail-closed* (`AUTOROADMAP_INTENT_UNRESOLVED`) si es `intent_or_outcome` o no anclada |
 | Formato de salida | Resumen ejecutivo en `es` (y bloque ```` ```text ```` `/spec-archive <change-id>` solo si se omitió con `--no-auto-archive` o se bloqueó por `SOURCE_OF_TRUTH_NOTES`) | Bloque estructurado ultracompacto (`<= 25` líneas) del pilot hacia `@coordinator` |
 
 ---
@@ -179,7 +190,7 @@ Todo comportamiento **no** listado aquí debe ser idéntico entre `/spec-autopil
 
 | Evento | Política | Acción |
 | :--- | :--- | :--- |
-| `Open Questions` (`#N` / `OQ-*`) en `Next Increment` | **Auto-resuelto** | `proposer` elige Opción A en `spec-interview` y registra la resolución fechada en `### Open Questions` de `specs-workspace/roadmap.md`. |
+| `Open Questions` (`#N` / `OQ-*`) en `Next Increment` | **Política `anchored_only`** | Solo `kind: technical_default` con `anchor_ref` verificable se auto-resuelve en `spec-interview` (registrando fecha en `### Open Questions` de `specs-workspace/roadmap.md`); cualquier `intent_or_outcome` o pregunta no anclada detiene *fail-closed* (`AUTOROADMAP_INTENT_UNRESOLVED`). |
 | `LEGITIMATE_TEST_EXTENSION` puro (`test/steps/**/*.ts`) | **Auto-resuelto** | Quiesce -> triage por `git diff` -> re-sellar lock -> nuevo `gate-<k+1>`. |
 | `LEGITIMATE_TEST_EXTENSION` mixto (steps nuevos + fallo código/helper nuevo) | **Auto-resuelto** | Quiesce -> remediar código o helper nuevo sin debilitar aserciones -> re-auditar `git diff` -> re-sellar lock -> nuevo `gate-<k+1>`. |
 | `SOURCE_OF_TRUTH_NOTES` no vacío | **Diferenciado (§5)** | Nunca editar `SOURCE_OF_TRUTH.md`. En `autopilot` bloquea el auto-archivado (`--auto-archive`); en `autoroadmap` archiva y acumula para revisión humana final. |

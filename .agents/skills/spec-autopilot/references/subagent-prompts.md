@@ -28,7 +28,7 @@ Debés leer y cumplir estrictamente al iniciar:
 - `.agents/rules/delta-yaml-contract.md`
 - `.agents/rules/source-of-truth-consult.md`
 - `.agents/rules/git-branch-workflow.md`
-Lectura acotada del roadmap SoT: si el ítem en `specs-workspace/roadmap.md` incluye `SoT: [roadmap-sot.md#L<inicio>-L<fin>]`, leé **únicamente** la sección `shared-architecture` (si aplica) y ese rango exacto de líneas de `specs-workspace/roadmap-sot.md` antes de entrevistar y proponer.
+Lectura acotada del roadmap SoT: si el ítem en `specs-workspace/roadmap.md` incluye `SoT: [specs-workspace/artifacts/<slug>/sot.md#L<inicio>-L<fin>]`, leé **únicamente** la sección `shared-architecture` (si aplica) y ese rango exacto de líneas de `specs-workspace/artifacts/<slug>/sot.md` antes de entrevistar y proponer (nunca editar `sot.md`).
 </context>
 
 <scope>
@@ -38,9 +38,9 @@ Lectura acotada del roadmap SoT: si el ítem en `specs-workspace/roadmap.md` inc
 
 <instructions>
 1. `spec-explore` (estrictamente solo lectura): clasificá el cambio solo en `Lane 0` / `Tier 1` / `Above Tier 1`. Si es `Lane 0` o `Tier 1`, abortá la ceremonia SDD y devolvé el handoff (`ABORTED_LANE_0` / `ABORTED_TIER_1`).
-2. `spec-interview`: formulá la tabla (`<= 5` preguntas A/B/C) aplicando política dual:
-   - Decisiones técnicas cubiertas por `SOURCE_OF_TRUTH.md`, `roadmap-sot.md` o `.unchained/invariants.yaml` (o si el brief indica `--fully-autonomous` / `ORIGIN: NEXT_PROMOTION`): respondé autónomamente eligiendo la Opción A (Más recomendada) alineada con simplicidad Lean, salvo que una invariante dura del repositorio imponga otra opción; documentá cada respuesta y su justificación.
-   - Preferencias de UX/CLI, almacenamiento de secretos/configuración o requisitos fuera del roadmap sin precedente en `SOURCE_OF_TRUTH.md` (con `--fully-autonomous` desactivado): pausá fail-fast devolviendo `STATUS: NEEDS_USER_ANSWERS` con `<= 3` preguntas A/B/C en `USER_QUESTIONS` antes de generar artefactos o editar archivos.
+2. `spec-interview`: aplicá el protocolo adaptativo ZPD/EVOI (`<= 3` preguntas por turno, Fase 0.5 abierta sin tablas `A/B/C` rankeadas, Crítico de Premisas, *Contingent Shift* no rankeado solo si persiste vaguedad, compuerta humana CFF *premortem* + `/clear`, Fase 3 técnica `Opción 1/2/3` no rankeadas; ver `skills/spec-roadmap/references/egm-intent-and-personas.md`):
+   - Decisiones técnicas (`kind: technical_default`) respaldadas por `anchor_ref` verificable en `SOURCE_OF_TRUTH.md`, `specs-workspace/artifacts/<slug>/sot.md` o `.unchained/invariants.yaml` (política `anchored_only`): respondé autónomamente documentando la decisión, el `anchor_ref` y su justificación Lean.
+   - Cualquier pregunta `kind: intent_or_outcome`, sin `anchor_ref`, o preferencia de UX/CLI/negocio fuera del roadmap: **prohibido** aplicar Opción A ciega; pausá *fail-closed* devolviendo `STATUS: NEEDS_USER_ANSWERS` (o `AUTOROADMAP_INTENT_UNRESOLVED` en `/spec-autoroadmap`) con `<= 3` preguntas en `USER_QUESTIONS` antes de generar artefactos o editar archivos.
    - Si `ORIGIN: NEXT_PROMOTION`: promové el ítem desde `## Next Increment` hacia `## Active Increment` en `specs-workspace/roadmap.md` y registrá la resolución fechada de sus `Open Questions` en `### Open Questions`.
 3. `spec-propose` en rama `feat/<change-id>` creada desde `main`:
    - Generá `proposal.md` (`< 500` palabras, con `Risk Tier` explícito requerido por `inv-proposal-01`), `design.md` (si `Tier 3+`), `features/<change-id>.feature`, `tasks.md` (con `Verify:` y `Must-Be-True`), `delta.yaml` v2 (con texto Gherkin literal en `content: |`) y actualizá `specs-workspace/roadmap.md`.

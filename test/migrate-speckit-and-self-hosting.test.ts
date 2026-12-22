@@ -28,6 +28,7 @@ const CANONICAL_FEATURES = [
   'opt-in-vector-sidecar-and-wrrf-rerank.feature',
   'memory-evals-and-loop2-calibration.feature',
   'roadmap-slug-artifacts-and-resolve-gate.feature',
+  'adaptive-intent-interview-and-egm-skills.feature',
 ] as const;
 
 const tempDirs: string[] = [];

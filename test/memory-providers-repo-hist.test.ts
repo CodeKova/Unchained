@@ -252,12 +252,37 @@ describe('archiveHistProvider', () => {
     expect(digestAfter).not.toBe(digestBefore);
   });
 
-  it('indexes real archived changes in Unchained', () => {
-    const repoRoot = path.resolve(process.cwd());
-    const chunks = archiveHistProvider.extractChunks(repoRoot);
+  it('indexes multiple archived changes while ignoring archive/.gitkeep', () => {
+    const root = makeTempDir('unchained-archive-fixture-');
+    const changeA = '2026-12-20-alpha-change';
+    const changeB = '2026-12-22-beta-change';
+
+    writeFile(root, 'specs-workspace/changes/archive/.gitkeep', '');
+    writeFile(
+      root,
+      `specs-workspace/changes/archive/${changeA}/proposal.md`,
+      ['# Proposal Alpha', '', '## Problem', 'Details about alpha change.', ''].join('\n'),
+    );
+    writeFile(
+      root,
+      `specs-workspace/changes/archive/${changeA}/design.md`,
+      ['# Design Alpha', '', '## Architecture', 'Uses deterministic fixtures.', ''].join('\n'),
+    );
+    writeFile(
+      root,
+      `specs-workspace/changes/archive/${changeB}/proposal.md`,
+      ['# Proposal Beta', '', '## Problem', 'Details about beta change.', ''].join('\n'),
+    );
+    writeFile(
+      root,
+      `specs-workspace/changes/archive/${changeB}/delta.yaml`,
+      'version: 1\nchange_id: beta-change\n',
+    );
+
+    const chunks = archiveHistProvider.extractChunks(root);
     expect(chunks.length).toBeGreaterThan(0);
-    expect(
-      chunks.some((c) => c.docId === '2026-12-22-memory-canonical-store-and-note-cli'),
-    ).toBe(true);
+    expect(chunks.some((c) => c.sourcePath.endsWith('.gitkeep'))).toBe(false);
+    expect(chunks.some((c) => c.docId === changeA && c.status === 'active')).toBe(true);
+    expect(chunks.some((c) => c.docId === changeB && c.status === 'active')).toBe(true);
   });
 });

@@ -19,11 +19,11 @@ Why does Unchained separate **Loop 1** from **Loop 2**, and what does it mean to
 | Loop | Command / Artifact | Nature | Execution | Blocks PR CI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm test`, `test/memory-evals.test.ts`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% deterministic (0 LLM calls) | Automatic on every commit and PR | **Yes (100%)** |
-| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (8 reproducible tasks `T1`–`T8`) + internal runner (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Stochastic (`pass@k`, token and step budgets) / comparative retrieval benchmark | On-demand (when changing prompts/skills, models, or memory retrieval; internal to this repo, outside the public `unchained` CLI in `1.0.x`) | **No** |
+| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (8 reproducible tasks `T1`–`T8`) + internal runner (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Stochastic (`pass@k`, token and step budgets) / comparative retrieval benchmark | On-demand (when changing prompts/skills, models, or memory retrieval; internal to this repo, outside the public `unchained` CLI in `2.0.0`) | **No** |
 
 ## 2. On-Demand Execution of Agent Evals (`T1`–`T8`)
 
-> **Scope note:** `pnpm build:evals` and `pnpm eval:agent` (`node dist-evals/evals/cli.js`) form the **internal on-demand Loop 2 runner** compiled into `dist-evals/` (excluded from the published npm tarball and outside the public `unchained` CLI surface in `1.0.x`).
+> **Scope note:** `pnpm build:evals` and `pnpm eval:agent` (`node dist-evals/evals/cli.js`) form the **internal on-demand Loop 2 runner** compiled into `dist-evals/` (excluded from the published npm tarball and outside the public `unchained` CLI surface in `2.0.0`). For the main CLI build, `pnpm build` uses `scripts/build-incremental.mjs`.
 
 ### Build & Run Commands
 ```bash

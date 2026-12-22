@@ -1,7 +1,11 @@
+> [!IMPORTANT]
+> **Registro histórico archivado (Tier C — `es_mode: "none"`).**
+> Este documento conserva el contrato arquitectónico y legal original de adopción de Laya. La documentación operativa vigente del sidecar vive en [`docs/guides/LAYA_SIDECAR.md`](../guides/LAYA_SIDECAR.md) y la especificación viva en [`specs-workspace/specs/laya-integration.feature`](../../specs-workspace/specs/laya-integration.feature).
+
 # Arquitectura y Contrato de Referencia: Integración Opt-In de Laya en `unchained`
 
 > [!NOTE]
-> **Estado vigente (`@codekova/unchained@1.1.1+`):** Los 7 incrementos de integración opt-in de Laya (`init --laya`, cliente HTTP, sidecar `setup/start/stop/status/doctor`, `verify-guidelines`, `triage`, calibración portable `unchained laya calibrate`, `heads`, y skill `/spec-laya`) están **implementados**. Para la especificación viva y guías operativas consulta [`specs-workspace/specs/laya-integration.feature`](specs-workspace/specs/laya-integration.feature), [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) y [`evals/README.md`](evals/README.md). Este documento se conserva como referencia arquitectónica y legal original.
+> **Estado vigente (`@codekova/unchained@1.1.1+`):** Los 7 incrementos de integración opt-in de Laya (`init --laya`, cliente HTTP, sidecar `setup/start/stop/status/doctor`, `verify-guidelines`, `triage`, calibración portable `unchained laya calibrate`, `heads`, y skill `/spec-laya`) están **implementados**. Para la especificación viva y guías operativas consulta [`specs-workspace/specs/laya-integration.feature`](../../specs-workspace/specs/laya-integration.feature), [`docs/USER_GUIDE.md`](../USER_GUIDE.md) y [`evals/README.md`](../../evals/README.md). Este documento se conserva como referencia arquitectónica y legal original.
 
 > **Propósito del documento:** Servir como fuente de verdad técnica, contractual y legal para formalizar el roadmap (`/spec-roadmap`) y redactar/verificar cada incremento (`proposal.md`, `design.md`, `tasks.md`, `delta.yaml`) relacionado con la incorporación **estrictamente opcional** de **Laya** (`laya-serve`, `laya-client`, `laya-evals`) dentro de `unchained`.
 

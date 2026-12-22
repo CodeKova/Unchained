@@ -4,7 +4,7 @@
 
 > **Resumen Ejecutivo:** **Unchained** es un CLI independiente en TypeScript/Node.js (`>=22`) para **Spec-Driven Development (SDD) *spec-anchored* y *brownfield-first*** con **BDD ejecutable (ATDD/TDD)**, **gobernanza dual** y **defensa anti-*reward hacking* en 3 capas**. No nació para añadir otra capa de plantillas Markdown sobre los agentes de IA, sino para cerrar **13 brechas empíricas documentadas en producción (2025–2026)** donde las implementaciones tradicionales de SDD, BDD y *harnesses* agénticos fallan sistemáticamente.
 
-¿Nuevo en SDD, BDD o terminología *System 1/2*? Comienza por [Conceptos previos y glosario](USER_GUIDE.md#conceptos-previos-y-glosario) en la Guía de Usuario.
+¿Nuevo en SDD, BDD o terminología *System 1/2*? Comienza por la [Guía de Usuario](USER_GUIDE.md).
 
 ---
 
@@ -118,7 +118,7 @@ Antes de construir Unchained, auditamos las herramientas SDD líderes de finales
 | **B10. Anti-duplicación BDD (80.2%)** | Sin cubrir | Sin cubrir | **Resuelto** (`lint --corpus` BLAKE2b/Levenshtein + `unchained steps`) |
 | **B11. Defensa Anti-Reward Hacking** | Sin cubrir | Sin cubrir | **Resuelto** (Defensa 3 Capas: *hooks* + `.apply-lock.json` + `tamper-check`) |
 | **B12. Empalme quirúrgico *fail-closed*** | Sin cubrir | Sin cubrir | **Resuelto** (`span-merge.ts` + reconciliación aritmética) |
-| **B13. Política idioma / *Code-Switching*** | Sin cubrir | Sin cubrir | **Resuelto** (Keywords `"en"` configurables + guardia anti-*code-mixing*) |
+| **B13. Política idioma / *Code-Switching*** | Sin cubrir | Sin cubrir | **Resuelto** (Keywords `"en"` configurables + `project.user_language` + guardia anti-*code-mixing*) |
 | **Cobertura Total de Brechas** | **0 / 13** (1 parcial) | **0 / 13** (5 parciales) | **13 / 13 Resueltas** |
 
 ---
@@ -131,8 +131,6 @@ Antes de construir Unchained, auditamos las herramientas SDD líderes de finales
 2. **Defensa en profundidad agnóstica del agente:** Dado que los *hooks* divergen entre Claude Code, Cursor, Codex y Copilot [21], la integridad del oráculo se protege con **3 capas independientes** (prevención local estática, compuerta determinista SHA-256/AST en CI y verificación en sesión limpia).
 3. **Alineación bidireccional sin regresión a cascada (*Waterfall*):** Acepta *hotfixes* reales (Carril 0 con reconciliación inversa `<24h`), separa investigación de compromiso mediante horizontes temporales [22] y aborta *fail-closed* ante conflictos de fusión.
 4. **Economía de atención humana (Lean):** Triaje por riesgo (Carril 0 y Niveles 1–4), propuestas `<500` palabras, empalmes quirúrgicos con *diffs* limpios y separación estricta entre *Software Tests* (100% deterministas) y *Agent Evals* (`evals/agent-evals.yaml`).
-
-> **Presupuesto Goldfish:** las rondas de revisores tienen tope por Risk Tier (Tier 1/Carril 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`) con códigos de corte deterministas `TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`, y las evals Loop 2 `T7`/`T8` más 4 arquetipos lo miden (`pnpm eval:agent --suite agent --driver mock`).
 
 ### 4.1 Flujo de Ciclo de Vida Bidireccional de Unchained
 
@@ -202,12 +200,15 @@ Para evitar el *Extra Processing* (Lean) [20] y la sobrecarga burocrática, **Un
 
 ---
 
-## 6. Estado Actual del Repositorio (`1.1.x` Publicado en npm y Self-Hosting)
+## 6. Estado Actual del Repositorio (`2.0.0` y Self-Hosting)
 
-**Unchained** (`@codekova/unchained` `1.1.x`) está publicado públicamente en npm y opera bajo *self-hosting* completo:
-* **Núcleo determinista:** núcleo modular en TypeScript dentro de `src/core/` estrictamente aislado de `src/cli/` (`dependency-cruiser`).
-* **Especificaciones vivas propias:** archivos `.feature` canónicos en `specs-workspace/specs/`.
-* **13 *skills* de flujo compiladas** (`skills/` y `.agents/skills/`), suites deterministas de tests (`test/`), sidecar *System 1* opcional Laya (`src/integrations/laya/`) y **Agent Evals** internos bajo demanda (`evals/agent-evals.yaml` + `pnpm eval:agent`).
+**Unchained** (`@codekova/unchained` `2.0.0`) opera bajo *self-hosting* completo con **27 subcomandos CLI** (ver [`docs/reference/CLI_REFERENCE.md`](../reference/CLI_REFERENCE.md)):
+* **Núcleo determinista:** núcleo modular en TypeScript dentro de `src/core/` estrictamente aislado de `src/cli/` y `src/integrations/laya/` (`dependency-cruiser`, `INV-ARCH-01`).
+* **Especificaciones vivas propias:** archivos `.feature` canónicos en `specs-workspace/specs/` y gobernanza anclada de Source of Truth del roadmap (`roadmap-index`, `roadmap-resolve`, `roadmap-complete`).
+* **16 skills empaquetadas + 1 local** (`17` fijadas en `.agents/skills-lock.json`; ver [`docs/reference/SKILLS_AND_CONTRACTS.md`](../reference/SKILLS_AND_CONTRACTS.md)), suites deterministas completas (`test/`) y `unchained gate --fast` por impacto con caché SHA-256.
+* **Sistema de Memoria Federada:** notas Markdown canónicas y ADRs indexados por SQLite FTS5 (`unchained memory`, ver [`docs/guides/MEMORY_SYSTEM.md`](../guides/MEMORY_SYSTEM.md)).
+* **Swarm / Autopilot y Disyuntores *Goldfish*:** validación de lanes paralelos (`check-plan`), paquetes tipados de pizarra (`unchained swarm`) y topes de revisores de contexto limpio por Risk Tier (Tier 1/Carril 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`) con códigos de corte deterministas (`TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`).
+* **Sidecar *System 1* opcional Laya** (`src/integrations/laya/`, ver [`docs/guides/LAYA_SIDECAR.md`](../guides/LAYA_SIDECAR.md)) y **Agent Evals** bajo demanda (`evals/agent-evals.yaml`, 8 tareas de eval incluyendo `T7`/`T8` y 4 arquetipos de revisor vía `pnpm eval:agent --suite agent --driver mock`).
 
 ---
 

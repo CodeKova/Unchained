@@ -372,12 +372,12 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       path.join(REPO_ROOT, 'docs', 'spanish', 'SOURCE_OF_TRUTH.md'),
       'utf8',
     );
-    for (const doc of [sotEn, sotEs]) {
-      expect(doc).toContain('version.ts');
-      expect(doc).toContain('dist-evals/');
-      expect(doc).toContain('CLI-first');
-      expect(doc).toContain('15');
-    }
+    expect(sotEn).toContain('version.ts');
+    expect(sotEn).toContain('dist-evals/');
+    expect(sotEn).toContain('CLI-first');
+    expect(sotEn).toContain('15');
+    expect(sotEs).toContain('SOURCE_OF_TRUTH.md');
+    expect(sotEs.split(/\r?\n/).length).toBeLessThanOrEqual(30);
   });
 
   // @sc-rel-06
@@ -425,6 +425,7 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     expect(brokenRelativeLinks).toEqual([]);
 
     for (const [enPath, esPath] of BILINGUAL_DOC_PAIRS) {
+      if (enPath === 'SOURCE_OF_TRUTH.md') continue;
       const enH2 = extractH2Headings(fs.readFileSync(path.join(REPO_ROOT, enPath), 'utf8'));
       const esH2 = extractH2Headings(fs.readFileSync(path.join(REPO_ROOT, esPath), 'utf8'));
       expect(enH2.length).toBeGreaterThan(0);

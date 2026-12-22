@@ -19,9 +19,9 @@
 | Bucle | Comando / Artefacto | Naturaleza | Ejecución | Bloquea PR CI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm test`, `test/memory-evals.test.ts`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% determinista (0 llamadas a LLM) | Automática en cada commit y PR | **Sí (100%)** |
-| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (6 tareas reproducibles `T1`–`T6`) + runner interno (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Estocástica (`pass@k`, presupuesto de tokens y pasos) / benchmark comparativo de recuperación | Bajo demanda (al cambiar prompts/skills, modelos o recuperación de memoria; interno al repo, fuera del CLI público `unchained` en `1.0.x`) | **No** |
+| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (8 tareas reproducibles `T1`–`T8`) + runner interno (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Estocástica (`pass@k`, presupuesto de tokens y pasos) / benchmark comparativo de recuperación | Bajo demanda (al cambiar prompts/skills, modelos o recuperación de memoria; interno al repo, fuera del CLI público `unchained` en `1.0.x`) | **No** |
 
-## 2. Ejecución Bajo Demanda de Agent Evals (`T1`–`T6`)
+## 2. Ejecución Bajo Demanda de Agent Evals (`T1`–`T8`)
 
 > **Nota de alcance:** `pnpm build:evals` y `pnpm eval:agent` (`node dist-evals/evals/cli.js`) conforman el **runner interno bajo demanda de Loop 2** compilado en `dist-evals/` (excluido del tarball publicado en npm y fuera de la superficie pública del CLI `unchained` en `1.0.x`).
 
@@ -40,7 +40,7 @@ pnpm eval:agent --driver mock --task T1 --format json
 Flags CLI soportados (`src/evals/cli.ts`):
 - `--dry-run`: planifica las evaluaciones sin llamadas de red ni mutaciones (también válido con `--evaluator laya` retornando `networkCalls: 0`).
 - `--driver <mock|cli|http>`: selecciona el driver de ejecución.
-- `--task <id>`: ejecuta únicamente el ID de tarea especificado (ej. `T1`–`T6`).
+- `--task <id>`: ejecuta únicamente el ID de tarea especificado (ej. `T1`–`T8`).
 - `--format <text|json>`: formato de salida (por defecto: `text`).
 - Opcionales: `--agent <id>`, `--max-total-tokens <n>`, `--no-judge`, `--manifest <path>`, `--help`.
 - Flags del evaluador Laya y trazas offline (opt-in):
@@ -54,12 +54,20 @@ Flags CLI soportados (`src/evals/cli.ts`):
   - `--from-trace <path>`: re-evalúa offline desde un JSON o JSONL guardado sin invocar driver de agente (incompatible con `--driver`).
 
 ### Protocolo de Evaluación
-1. Selecciona un modelo/agente candidato y ejecuta `pnpm build:evals` seguido de `pnpm eval:agent` (o ejecuta las tareas `T1`–`T6` en sesiones limpias desde `evals/agent-evals.yaml`).
+1. Selecciona un modelo/agente candidato y ejecuta `pnpm build:evals` seguido de `pnpm eval:agent` (o ejecuta las tareas `T1`–`T8` en sesiones limpias desde `evals/agent-evals.yaml`).
 2. Ejecuta `k` intentos independientes (`k = 3` por defecto) registrando:
    - **`pass@k`**: fracción de corridas que satisfacen todas las aserciones de la tarea.
    - **Token budget**: total de tokens consumidos vs `token_budget.max_total_tokens`.
    - **Step budget**: llamadas a herramientas vs `step_budget.max_tool_calls`.
 3. Compara contra la línea base previa antes de promover cambios a `skills/` o `.unchained/project-guidelines.md`.
+
+### Tareas Goldfish `T7`/`T8` y Arquetipos de Revisor
+- `T7` y `T8` (`evals/agent-evals.yaml`, rúbrica `pass_at_k`) cubren el presupuesto de revisión Goldfish por Risk Tier (Tier 1/Carril 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3` rondas; códigos `TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`; overrides `swarm.circuit_breaker.goldfish_rounds_max` / `goldfish_tokens_max`).
+- Simuladores deterministas de 4 arquetipos de revisor corren bajo el driver mock con 0 tokens y sin red:
+  ```bash
+  pnpm build:evals
+  pnpm eval:agent --suite agent --driver mock
+  ```
 
 ### Suite Dual de Evaluación de Memoria (`test/memory-evals.test.ts` y `--suite memory`)
 La evaluación de memoria federada sigue la misma separación de bucle dual sobre el corpus dorado bilingüe en `test/fixtures/memory-golden-corpus/{chunks,queries}.json` (44 consultas balanceadas en 4 clases: `exact-anchor`, `code-symbol`, `conceptual-bilingual` y `adversarial-quarantine`):

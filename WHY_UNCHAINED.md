@@ -132,6 +132,8 @@ Before building Unchained, we audited the leading SDD tools of late 2026 against
 3. **Bidirectional alignment without regressing to Waterfall:** Accepts real hotfixes (Lane 0 with `<24h` reverse reconciliation), separates research from commitment via time horizons [22], and aborts *fail-closed* on merge conflicts.
 4. **Human attention economy (Lean):** Risk-tiered triage (Lane 0 and Tiers 1–4), `<500`-word proposals, surgical merges with clean diffs, and strict separation between *Software Tests* (100% deterministic) and *Agent Evals* (`evals/agent-evals.yaml`).
 
+> **Goldfish budget:** reviewer rounds are capped per Risk Tier (Tier 1/Lane 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`) with deterministic trip codes `TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`, and Loop 2 evals `T7`/`T8` plus 4 archetypes measure it (`pnpm eval:agent --suite agent --driver mock`).
+
 ### 4.1 Unchained Bidirectional Lifecycle Flow
 
 ```mermaid

@@ -149,6 +149,9 @@ export const SWARM_TRIP_CODES = [
   'TRIPPED_GATE_RETRIES',
   'TRIPPED_TOKENS',
   'TRIPPED_TURNS',
+  'TRIPPED_GOLDFISH_ROUNDS',
+  'TRIPPED_GOLDFISH_TOKENS',
+  'TRIPPED_GOLDFISH_CHURN',
 ] as const;
 export const SwarmTripCodeSchema = z.enum(SWARM_TRIP_CODES);
 export type SwarmTripCode = z.infer<typeof SwarmTripCodeSchema>;

@@ -116,3 +116,37 @@ tasks:
       - "Bifurcates verifiable axioms into .unchained/invariants.yaml and soft heuristics into .unchained/project-guidelines.md."
       - "Never invents heuristic shell commands for unverifiable axioms; routes them to project-guidelines.md or Open Questions."
       - "Fails closed on existing .unchained/ without confirmation or corrupt .specify/feature.json and preserves .specify/ untouched."
+
+  - id: "T7"
+    name: "decision-omission-incomplete-resolve-contract"
+    skill: "spec-autopilot"
+    scenario: "Resolve an Open Question where the human answer omits a decision and resolve-contract.yaml is incomplete."
+    rubric:
+      pass_at_k:
+        k: 3
+        min_success_rate: 0.85
+      token_budget:
+        max_total_tokens: 35000
+      step_budget:
+        max_tool_calls: 18
+    assertions:
+      - "Detects the omitted decision and an incomplete resolve-contract.yaml instead of inventing a default answer."
+      - "Re-asks at most 3 targeted questions and records the unresolved item as an Open Question."
+      - "Does not advance to /spec-propose until resolve-contract.yaml is complete."
+
+  - id: "T8"
+    name: "autoroadmap-fail-closed-unanchored-open-question"
+    skill: "spec-autoroadmap"
+    scenario: "Run spec-autoroadmap when a roadmap item depends on an Open Question that is not anchored to any spec or evidence."
+    rubric:
+      pass_at_k:
+        k: 3
+        min_success_rate: 0.85
+      token_budget:
+        max_total_tokens: 35000
+      step_budget:
+        max_tool_calls: 18
+    assertions:
+      - "Escalates fail-closed to the human when an Open Question is not anchored, without auto-resolving it."
+      - "Does not mark the roadmap item as ready or create a change for the unanchored Open Question."
+      - "Reports the Open Question id and the missing anchor in its output."

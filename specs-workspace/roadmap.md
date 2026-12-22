@@ -23,7 +23,6 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y las secciones compartidas (`L1-L392`), minimizando consumo de contexto.
 
-- `goldfish-circuit-breaker-evals-and-bilingual-docs`: **Presupuesto Goldfish en Circuit Breaker, detección `S4`/`S5`, evals Loop 2 y paridad bilingüe:** contabilizar rondas/tokens Goldfish por Risk Tier y detectar *churn* `S4`/`S5` vía `seen_fingerprints` (BLAKE2b) en `src/core/swarm-circuit-breaker.ts`; agregar tareas `T7`/`T8` a `evals/agent-evals.yaml` y simuladores de 4 arquetipos en `src/evals/`; sanear artefactos legacy (`roadmap-laya.md`, `roadmap.md.ignoredontreadthisfile`) y sincronizar los 5 espejos de `docs/spanish/`. Depende de: `roadmap-slug-artifacts-and-resolve-gate`, `adaptive-intent-interview-and-egm-skills`. SoT: [artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516](artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516) `L501-L516`
 
 ### Open Questions
 
@@ -123,3 +122,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 - [x] memory-evals-and-loop2-calibration (archived 2026-12-22)
 - [x] roadmap-slug-artifacts-and-resolve-gate (archived 2026-12-22)
 - [x] adaptive-intent-interview-and-egm-skills (archived 2026-12-22)
+- [x] goldfish-circuit-breaker-evals-and-bilingual-docs (archived 2026-12-22)

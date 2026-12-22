@@ -159,7 +159,7 @@ specs-workspace/
     └── archive/                # Cambios completados archivados el mismo día
 
 evals/
-├── agent-evals.yaml            # Agent Evals estocásticos bajo demanda (T1–T6)
+├── agent-evals.yaml            # Agent Evals estocásticos bajo demanda (T1–T8)
 └── README.md                   # Protocolo Bucle Dual, métricas DORA/Lean y Poda Lean Mensual
 
 AGENTS.md                       # Índice raíz para agentes (<150 líneas)
@@ -432,9 +432,9 @@ Usa `/spec-migrate` para migrar repositorios existentes de Spec Kit (0.x/1.x) u 
 | Bucle | Qué Ejecuta | Naturaleza | ¿Bloquea PR CI? |
 | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm build`, `pnpm lint`, `pnpm test`, `pnpm check:arch`, `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% determinista, **0 tokens LLM** | **Sí (100%)** |
-| **Loop 2 — Agent Evals** | [`evals/agent-evals.yaml`](../../evals/agent-evals.yaml) (`T1`–`T6`) | Estocástico (`pass@k`, presupuesto de tokens y llamadas a herramientas) | **No (bajo demanda)** |
+| **Loop 2 — Agent Evals** | [`evals/agent-evals.yaml`](../../evals/agent-evals.yaml) (`T1`–`T8`) | Estocástico (`pass@k`, presupuesto de tokens y llamadas a herramientas) | **No (bajo demanda)** |
 
-### Agent Evals Bajo Demanda (`T1`–`T6`)
+### Agent Evals Bajo Demanda (`T1`–`T8`)
 Ejecutar en sesiones limpias al modificar *skills*, *prompts* o modelos:
 - `T1`: `spec-interview` (*grilling* y separación de horizontes)
 - `T2`: `spec-propose` (propuesta `<500` palabras y reutilización de pasos BDD)
@@ -442,6 +442,10 @@ Ejecutar en sesiones limpias al modificar *skills*, *prompts* o modelos:
 - `T4`: `spec-verify` (auditoría en contexto limpio y juez consultivo)
 - `T5`: `spec-archive` (archivado quirúrgico el mismo día)
 - `T6`: `spec-migrate` (migración Spec Kit / OpenSpec y bifurcación de `constitution.md`)
+- `T7`: presupuesto de revisión Goldfish y disciplina de *churn* `S4`/`S5` (rúbrica `pass_at_k`)
+- `T8`: escalamiento Goldfish ante presupuesto agotado (rúbrica `pass_at_k`)
+
+El driver mock (`pnpm eval:agent --suite agent --driver mock`) también ejecuta simuladores deterministas de 4 arquetipos de revisor (0 tokens, sin red); `--suite memory` no se ve afectada.
 
 ### Métricas DORA/Lean y Poda Lean Mensual
 Mide resultados operativos — nunca líneas de Markdown ni LOC generadas:
@@ -718,6 +722,18 @@ Borrar `.unchained/.swarm-tmp/<change-id>/state.json` nunca reinicia contadores 
 - `seen_fingerprints = union(state.seen_fingerprints, lock.seen_fingerprints ?? [])` (minúsculas, orden determinista)
 - `risk_tier = lock.risk_tier ?? resolveProposalRiskTier(...)` (*fail-closed* Tier `3`)
 
+#### Presupuesto de Revisión Goldfish por Risk Tier
+Las rondas de revisores *Goldfish* (contexto limpio) tienen presupuesto por `Risk Tier` y `budget-check` las aplica de forma determinista (campos de estado opcionales y retrocompatibles; un `state.json` previo con `schema_version: "1.0"` sigue siendo válido):
+
+| Risk Tier | Máx. rondas Goldfish |
+| :--- | :---: |
+| Tier 1 / Carril 0 | `0` |
+| Tier 2 | `1` |
+| Tier 3 | `<=2` |
+| Tier 4 | `<=3` |
+
+Códigos de corte adicionales: `TRIPPED_GOLDFISH_ROUNDS` (las rondas exceden el presupuesto del Tier), `TRIPPED_GOLDFISH_TOKENS` (los tokens Goldfish exceden el presupuesto) y `TRIPPED_GOLDFISH_CHURN` (la misma huella de hallazgo `S4`/`S5` reaparece en `seen_fingerprints`, es decir, *churn* de revisión). Se sobrescriben con `swarm.circuit_breaker.goldfish_rounds_max` y `swarm.circuit_breaker.goldfish_tokens_max` en `.unchained/project-profile.yaml`.
+
 #### Overrides Opcionales `swarm.circuit_breaker` (`.unchained/project-profile.yaml`)
 Todos los campos son opcionales y aditivos (esquema Zod `.strict()`; omitir `swarm` mantiene los defaults y deja `.unchained/invariants.yaml` intacto):
 ```yaml
@@ -727,6 +743,8 @@ swarm:
     turns_budget_max: 24          # opcional, int > 0
     gate_retries_max: 3           # opcional, int >= 0
     lock_reconciles_max: 1        # opcional, int >= 0
+    goldfish_rounds_max: 2        # opcional, int >= 0 (rondas Goldfish)
+    goldfish_tokens_max: 20000    # opcional, int > 0 (tokens Goldfish)
     cheat_reverts_max: 1          # opcional, int >= 0
     tiers:                        # opcional, overrides por tier ("2" | "3" | "4")
       "4":

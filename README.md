@@ -244,6 +244,9 @@ Full 15-command reference and flags: [`docs/USER_GUIDE.md`](https://github.com/C
 
 ---
 
+### Goldfish Review Budget (Circuit Breaker)
+Fresh-context *Goldfish* reviewer rounds are capped per Risk Tier (Tier 1/Lane 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3` rounds); exceeding the budget or repeating the same `S4`/`S5` finding trips `TRIPPED_GOLDFISH_ROUNDS`, `TRIPPED_GOLDFISH_TOKENS`, or `TRIPPED_GOLDFISH_CHURN`. Overrides: `swarm.circuit_breaker.goldfish_rounds_max` / `goldfish_tokens_max`. Loop 2 adds eval tasks `T7`/`T8` and 4 reviewer-archetype simulators (`pnpm eval:agent --suite agent --driver mock`). See [`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md) and [`evals/README.md`](https://github.com/CodeKova/Unchained/blob/main/evals/README.md).
+
 ## Optional Local Semantic Sidecar (Laya)
 
 **Laya** (`laya-serve`, Apache-2.0) is an optional ~220M–300M parameter local semantic inference sidecar (`15–50 ms` CPU latency). `unchained` works 100% deterministically without it (`laya.enabled: false` by default).

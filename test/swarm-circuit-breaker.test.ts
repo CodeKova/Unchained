@@ -15,11 +15,14 @@ import {
 } from '../src/core/swarm-protocol.js';
 import { computeFileSha256 } from '../src/core/delta.js';
 import {
+  DEFAULT_GOLDFISH_ROUNDS_BY_TIER,
   DEFAULT_SWARM_BUDGET_BY_TIER,
   evaluateSwarmBudget,
   getSwarmEscalationPacketPath,
   getSwarmStatePath,
   resetSwarmBudget,
+  resolveDefaultGoldfishRoundsLimit,
+  resolveGoldfishLimits,
   resolveSwarmCircuitBreakerLimits,
   SwarmCircuitBreakerStateFileSchema,
 } from '../src/core/swarm-circuit-breaker.js';
@@ -954,5 +957,319 @@ describe('compatibility with buildRoleMicroBrief & fail-closed degradation', () 
     expect(
       runCli(root, ['swarm', 'budget-check', '--change', changeId]).status,
     ).toBe(1);
+  });
+});
+
+describe('Goldfish budget (rounds, tokens, S4/S5 churn)', () => {
+  it('exposes Goldfish round defaults per Tier with Tier 1/L0 = 0', () => {
+    expect(DEFAULT_GOLDFISH_ROUNDS_BY_TIER).toEqual({ 1: 0, 2: 1, 3: 2, 4: 3 });
+    expect(resolveDefaultGoldfishRoundsLimit(1)).toBe(0);
+    expect(resolveDefaultGoldfishRoundsLimit(2)).toBe(1);
+    expect(resolveDefaultGoldfishRoundsLimit(3)).toBe(2);
+    expect(resolveDefaultGoldfishRoundsLimit(4)).toBe(3);
+
+    const root = makeTempWorkspace();
+    expect(resolveGoldfishLimits(root, 2)).toEqual({
+      goldfish_rounds_limit: 1,
+      goldfish_tokens_budget_max: DEFAULT_SWARM_BUDGET_BY_TIER[2].tokens_budget_max,
+    });
+    expect(resolveGoldfishLimits(root, 4).goldfish_rounds_limit).toBe(3);
+  });
+
+  it('applies swarm.circuit_breaker goldfish global and per-tier overrides', () => {
+    const root = makeTempWorkspace();
+    seedProjectWorkspace(root, 'gf-overrides', {
+      proposalTier: 2,
+      swarmCircuitBreakerYaml: [
+        'swarm:',
+        '  circuit_breaker:',
+        '    goldfish_rounds_max: 5',
+        '    goldfish_tokens_max: 9000',
+        '    tiers:',
+        '      "3":',
+        '        goldfish_rounds_max: 0',
+        '        goldfish_tokens_max: 1234',
+      ],
+    });
+    expect(resolveGoldfishLimits(root, 2)).toEqual({
+      goldfish_rounds_limit: 5,
+      goldfish_tokens_budget_max: 9000,
+    });
+    expect(resolveGoldfishLimits(root, 3)).toEqual({
+      goldfish_rounds_limit: 0,
+      goldfish_tokens_budget_max: 1234,
+    });
+  });
+
+  it('trips TRIPPED_GOLDFISH_ROUNDS on the second Goldfish round for Tier 2 (@sc-gf-01)', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-rounds-tier2';
+    seedProjectWorkspace(root, changeId, { proposalTier: 2 });
+
+    const first = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      reviewerKind: 'goldfish',
+      incrementGoldfishRound: true,
+      now: FIXED_NOW,
+    });
+    expect(first.tripped).toBe(false);
+    expect(first.state.goldfish_rounds_used).toBe(1);
+    expect(first.state.goldfish_rounds_limit).toBe(1);
+
+    const second = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      reviewerKind: 'goldfish',
+      incrementGoldfishRound: true,
+      now: FIXED_NOW,
+    });
+    expect(second.tripped).toBe(true);
+    if (!second.tripped) return;
+    expect(second.tripCode).toBe('TRIPPED_GOLDFISH_ROUNDS');
+    expect(second.decision).toBe('ESCALATE_BUDGET');
+    expect(second.state.goldfish_rounds_used).toBe(2);
+    expect(second.escalationPacket.gate).toBe('TRIPPED_GOLDFISH_ROUNDS');
+    expect(second.boardEvent).toContain('TRIPPED_GOLDFISH_ROUNDS');
+  });
+
+  it('allows 2 Goldfish rounds on Tier 3 and 3 on Tier 4, tripping on the next', () => {
+    for (const [tier, allowed] of [
+      [3, 2],
+      [4, 3],
+    ] as const) {
+      const root = makeTempWorkspace();
+      const changeId = `gf-rounds-tier${String(tier)}`;
+      seedProjectWorkspace(root, changeId, { proposalTier: tier });
+      for (let i = 0; i < allowed; i += 1) {
+        const res = evaluateSwarmBudget({
+          workspaceRoot: root,
+          changeId,
+          reviewerKind: 'goldfish',
+          now: FIXED_NOW,
+        });
+        expect(res.tripped).toBe(false);
+      }
+      const over = evaluateSwarmBudget({
+        workspaceRoot: root,
+        changeId,
+        reviewerKind: 'goldfish',
+        now: FIXED_NOW,
+      });
+      expect(over.tripped).toBe(true);
+      if (!over.tripped) return;
+      expect(over.tripCode).toBe('TRIPPED_GOLDFISH_ROUNDS');
+    }
+  });
+
+  it('trips on the first Goldfish round when the limit resolves to 0 (Tier 1 semantics via override)', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-rounds-zero';
+    seedProjectWorkspace(root, changeId, {
+      proposalTier: 2,
+      swarmCircuitBreakerYaml: [
+        'swarm:',
+        '  circuit_breaker:',
+        '    goldfish_rounds_max: 0',
+      ],
+    });
+    const res = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      reviewerKind: 'goldfish',
+      now: FIXED_NOW,
+    });
+    expect(res.tripped).toBe(true);
+    if (!res.tripped) return;
+    expect(res.tripCode).toBe('TRIPPED_GOLDFISH_ROUNDS');
+    expect(res.state.goldfish_rounds_limit).toBe(0);
+  });
+
+  it('does not count rounds or tokens for non-Goldfish evaluations', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-non-goldfish';
+    seedProjectWorkspace(root, changeId, { proposalTier: 2 });
+    for (let i = 0; i < 3; i += 1) {
+      const res = evaluateSwarmBudget({ workspaceRoot: root, changeId, addTokens: 10, now: FIXED_NOW });
+      expect(res.tripped).toBe(false);
+      expect(res.state.goldfish_rounds_used).toBe(0);
+      expect(res.state.goldfish_tokens_used).toBe(0);
+    }
+  });
+
+  it('trips TRIPPED_GOLDFISH_TOKENS when Goldfish tokens exceed the Goldfish budget', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-tokens';
+    seedProjectWorkspace(root, changeId, {
+      proposalTier: 4,
+      swarmCircuitBreakerYaml: [
+        'swarm:',
+        '  circuit_breaker:',
+        '    goldfish_tokens_max: 500',
+      ],
+    });
+    const ok = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      reviewerKind: 'goldfish',
+      addTokens: 400,
+      now: FIXED_NOW,
+    });
+    expect(ok.tripped).toBe(false);
+    expect(ok.state.goldfish_tokens_used).toBe(400);
+
+    const over = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      reviewerKind: 'goldfish',
+      addTokens: 101,
+      now: FIXED_NOW,
+    });
+    expect(over.tripped).toBe(true);
+    if (!over.tripped) return;
+    expect(over.tripCode).toBe('TRIPPED_GOLDFISH_TOKENS');
+    expect(over.decision).toBe('ESCALATE_BUDGET');
+    expect(over.state.goldfish_tokens_budget_max).toBe(500);
+  });
+
+  it('trips TRIPPED_GOLDFISH_CHURN when an S4 fingerprint recurs (@sc-gf-02)', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-churn';
+    seedProjectWorkspace(root, changeId, { proposalTier: 3 });
+    const fp = '0123456789abcdef';
+
+    const first = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      fingerprint: fp,
+      severity: 'S4',
+      now: FIXED_NOW,
+    });
+    expect(first.tripped).toBe(false);
+    expect(first.state.seen_fingerprints).toContain(fp);
+
+    const again = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      fingerprint: fp,
+      severity: 'S4',
+      now: FIXED_NOW,
+    });
+    expect(again.tripped).toBe(true);
+    if (!again.tripped) return;
+    expect(again.tripCode).toBe('TRIPPED_GOLDFISH_CHURN');
+    expect(again.decision).toBe('ESCALATE_RECIDIVE');
+    expect(again.escalationPacket.gate).toBe('TRIPPED_GOLDFISH_CHURN');
+  });
+
+  it('trips TRIPPED_GOLDFISH_CHURN for S5 against a fingerprint seeded in state.json, and keeps RECIDIVE without severity', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-churn-s5';
+    seedProjectWorkspace(root, changeId, { proposalTier: 2 });
+    const statePath = getSwarmStatePath(root, changeId);
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    fs.writeFileSync(
+      statePath,
+      `${JSON.stringify(
+        {
+          schema_version: '1.0',
+          change_id: changeId,
+          risk_tier: 2,
+          updated_at: FIXED_NOW.toISOString(),
+          reconcile_count: 0,
+          reconcile_limit: 1,
+          revert_count: 0,
+          revert_limit: 1,
+          gate_retries: 0,
+          gate_retries_limit: 3,
+          tokens_used: 0,
+          tokens_budget_max: 45_000,
+          turns_used: 0,
+          turns_budget_max: 24,
+          seen_fingerprints: [SAMPLE_FP_1],
+          tripped_reason: null,
+          last_reset: null,
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    );
+
+    const plain = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      fingerprint: SAMPLE_FP_1,
+      now: FIXED_NOW,
+    });
+    expect(plain.tripped).toBe(true);
+    if (!plain.tripped) return;
+    expect(plain.tripCode).toBe('TRIPPED_RECIDIVE');
+
+    const s5 = evaluateSwarmBudget({
+      workspaceRoot: root,
+      changeId,
+      fingerprint: SAMPLE_FP_1,
+      severity: 'S5',
+      now: FIXED_NOW,
+    });
+    expect(s5.tripped).toBe(true);
+    if (!s5.tripped) return;
+    expect(s5.tripCode).toBe('TRIPPED_GOLDFISH_CHURN');
+  });
+
+  it('keeps a previous 1.0 state.json without Goldfish fields valid and fills defaults (@sc-gf-01)', () => {
+    const legacy = {
+      schema_version: '1.0',
+      change_id: 'legacy-state',
+      risk_tier: 2,
+      updated_at: FIXED_NOW.toISOString(),
+      reconcile_count: 0,
+      reconcile_limit: 1,
+      revert_count: 0,
+      revert_limit: 1,
+      gate_retries: 0,
+      gate_retries_limit: 3,
+      tokens_used: 10,
+      tokens_budget_max: 45_000,
+      turns_used: 1,
+      turns_budget_max: 24,
+      seen_fingerprints: [],
+      tripped_reason: null,
+      last_reset: null,
+    };
+    const parsed = SwarmCircuitBreakerStateFileSchema.parse(legacy);
+    expect(parsed.schema_version).toBe('1.0');
+    expect(parsed.goldfish_rounds_used).toBe(0);
+    expect(parsed.goldfish_tokens_used).toBe(0);
+    expect(parsed.goldfish_rounds_limit).toBeUndefined();
+    expect(parsed.goldfish_tokens_budget_max).toBeUndefined();
+
+    const root = makeTempWorkspace();
+    seedProjectWorkspace(root, 'legacy-state', { proposalTier: 2 });
+    const statePath = getSwarmStatePath(root, 'legacy-state');
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    fs.writeFileSync(statePath, `${JSON.stringify(legacy, null, 2)}\n`, 'utf8');
+    const res = evaluateSwarmBudget({ workspaceRoot: root, changeId: 'legacy-state', now: FIXED_NOW });
+    expect(res.tripped).toBe(false);
+    expect(res.state.goldfish_rounds_used).toBe(0);
+    expect(res.state.goldfish_rounds_limit).toBe(1);
+    expect(res.state.tokens_used).toBe(10);
+  });
+
+  it('preserves Goldfish counters on budget-reset and keeps src/core free of CLI/integration imports', () => {
+    const root = makeTempWorkspace();
+    const changeId = 'gf-reset';
+    seedProjectWorkspace(root, changeId, { proposalTier: 3 });
+    evaluateSwarmBudget({ workspaceRoot: root, changeId, reviewerKind: 'goldfish', now: FIXED_NOW });
+    const reset = resetSwarmBudget({ workspaceRoot: root, changeId, reason: 'test', now: FIXED_NOW });
+    expect(reset.state.goldfish_rounds_used).toBe(1);
+    expect(reset.state.goldfish_rounds_limit).toBe(2);
+
+    const src = fs.readFileSync(
+      path.join(REPO_ROOT, 'src', 'core', 'swarm-circuit-breaker.ts'),
+      'utf8',
+    );
+    expect(src).not.toMatch(/from\s+['"][^'"]*\/(cli|integrations)\//);
   });
 });

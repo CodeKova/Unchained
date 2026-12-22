@@ -29,6 +29,7 @@ const CANONICAL_FEATURES = [
   'memory-evals-and-loop2-calibration.feature',
   'roadmap-slug-artifacts-and-resolve-gate.feature',
   'adaptive-intent-interview-and-egm-skills.feature',
+  'goldfish-circuit-breaker-evals-and-bilingual-docs.feature',
 ] as const;
 
 const tempDirs: string[] = [];
@@ -252,7 +253,7 @@ describe('migrate-speckit-and-self-hosting', () => {
     const tasks = parsed.tasks ?? [];
     expect(tasks.length).toBeGreaterThanOrEqual(5);
     expect(tasks.length).toBeLessThanOrEqual(8);
-    expect(tasks).toHaveLength(6);
+    expect(tasks).toHaveLength(8);
 
     for (const task of tasks) {
       expect(typeof task.id).toBe('string');

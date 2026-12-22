@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -82,7 +82,7 @@ describe('eval runner', () => {
       expect(report.networkCalls).toBe(0);
       expect(report.agent).toBe('antigravity');
       expect(report.scriptType).toBe('ps');
-      expect(report.tasks.length).toBeGreaterThanOrEqual(6);
+      expect(report.tasks.length).toBeGreaterThanOrEqual(8);
     }
   });
 
@@ -336,7 +336,7 @@ describe('eval runner', () => {
     expect(parsed.mode).toBe('dry-run');
     expect(parsed.networkCalls).toBe(0);
     expect(Array.isArray(parsed.tasks)).toBe(true);
-    expect(parsed.tasks.length).toBeGreaterThanOrEqual(6);
+    expect(parsed.tasks.length).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -394,8 +394,8 @@ describe('eval manifest schema', () => {
 
     expect(manifest.schema_version).toBe('2.0');
     expect(manifest.ci_blocking).toBe(false);
-    expect(manifest.tasks.length).toBeGreaterThanOrEqual(6);
-    expect(manifest.tasks.map((t) => t.id)).toContain('T1');
+    expect(manifest.tasks.length).toBeGreaterThanOrEqual(8);
+    expect(manifest.tasks.map((t) => t.id)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']);
   });
 
   it('accepts optional timeout_ms and all 6 deterministic check types', () => {

@@ -172,6 +172,7 @@ All 15 commands resolve the root dynamically via `resolveWorkspaceRoot()` (`git 
 | `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resolves contextual skills per phase with opt-in `inject_in` gate, `paths > tags > keywords > inject_in` precedence, progressive disclosure, and fail-closed `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
 | `unchained swarm <brief\|packet\|digest>` | `[--change <id>] [--role <role>] [--input <path>] [--output <path>] [--format text\|json]` | Generates/validates typed swarm micro-briefs (`RoleMicroBriefSchema`), handoff packets (`SwarmHandoffPacketSchema`), and 0-token stack-agnostic redacted failure digests (`FailureDigestSchema`, `<=25` lines × `<=160` chars) (`swarm-protocol.ts`) |
 | `unchained verify-guidelines` | `[--base <ref>] [--format text\|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]` | Optional non-blocking Laya pre-evaluator for `.unchained/project-guidelines.md` over sanitized working-tree `git diff` (`<=64 KiB`, `noul` batches `<=32`, atomic `.unchained/guidelines-history.json`, `promotionCandidates[]` at `>=3` distinct changes without mutating `invariants.yaml`, exit `0` on `evaluated`/`skipped`, exit `2` on invalid flags/profile) (`src/integrations/laya/guidelines.ts`, `security.ts`) |
+| `unchained memory note` | `--type <adr\|decision\|gotcha\|domain\|incident\|impl-note> --title <txt> --summary <txt> --phase <phase> [--body-file <path\|->] [--domain <txt>] [--anchor <path[:symbol\|@sc-id]>...] [--supersedes <id>] [--trust <level>] [--redact] [--format text\|json]` | Atomically records LF Markdown notes under `.unchained/memory/` with strict Zod v4 frontmatter, POSIX anchor SHA-256/AST digests, bidirectional `--supersedes`, and fail-closed secret/Unicode scanning (exit `0` ok, `1` security block, `2` validation/usage error) (`src/core/memory/`, `src/cli/commands/memory.ts`) |
 
 ### 4.2 3-Layer Gherkin Quality
 * **Layer 1A — Local Format & Structure (`unchained lint`, 0 tokens):**
@@ -220,6 +221,15 @@ governance:
   skills_registry_path: ".unchained/skills-registry.yaml"
   skills_lock_path: ".agents/skills-lock.json"
   hooks_path: ".unchained/hooks.yaml"
+memory: # optional (v2.0 backward-compatible, independent of laya.enabled)
+  enabled: true
+  canonical_dir: ".unchained/memory"
+  cache_dir: ".unchained/.cache/memory"
+  default_budget_tokens: 1800
+  max_note_bytes: 16384
+  secret_scan: { enabled: true, mode: "block" } # block | redact
+  vector: { enabled: false, base_url: "http://127.0.0.1:11434" } # loopback only
+  rerank: { enabled: false }
 ```
 
 **2. `.unchained/invariants.yaml` (`InvariantsManifestSchema` in `src/core/governance-schemas.ts`):**

@@ -23,6 +23,7 @@ export const CLI_SUBCOMMANDS = [
   'verify-guidelines',
   'doctor',
   'status',
+  'memory',
 ] as const;
 
 export type CliSubcommand = (typeof CLI_SUBCOMMANDS)[number];

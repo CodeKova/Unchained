@@ -28,6 +28,7 @@ Integrate verified deltas into living specifications (`specs-workspace/specs/`) 
   - `unchained lint --corpus` (for example, `unchained lint specs-workspace/specs --corpus`).
 - Verify that the project's BDD runner/harness (e.g., `tests/bdd.rs` in Rust with `cucumber-rs`, or equivalent in other stacks) points to `specs-workspace/specs/` so living specifications remain the single executable source of truth without a parallel desynchronized `features/` directory.
 - If all repository gates are green, automatically execute terminal actions (merge the change branch into `main`, run the repository's native build/verification command if applicable — e.g., `cargo test`, `pytest`, or the configured project build script — and run `unchained sync --update-lock`) and report the exact result.
+- **Optional high-signal memory capture (post-archive):** Only when the archived change established a real gotcha, a Tier `>= 3` architectural decision (`--type adr` or `--type decision`), or a reusable domain finding, suggest **at most 1–2** explicit `unchained memory note` commands (e.g., `unchained memory note --type adr --phase archive --title "<short title>" --summary "<1-2 sentences>" --anchor <rel-path>`). Skip routine changes to keep `.unchained/memory/` high-signal and low-frequency.
 
 ## 4. Closing Recommended Handoff (LLM in `text` Block)
 - Inspect `specs-workspace/roadmap.md` to select the next pending capability (or `/spec-roadmap` if the roadmap is empty).

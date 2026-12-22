@@ -1,8 +1,8 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-> **Estado:** `@codekova/unchained@1.2.0` en `main` con `0` cambios activos; el ciclo previo (Arquitectura Lean de Swarms y Auto-Destrabe Gobernado en `verify`) quedó 100% archivado en `## Completed`. Nueva iniciativa activa: **Optimización DX, Gates y Suite Lean (Decisiones `1A–5A`)** (2 incrementos en `now`, 2 en `next`).
+> **Estado:** `@codekova/unchained@1.2.0` en `main` con `0` cambios activos; el ciclo previo (Optimización DX, Gates y Suite Lean) quedó 100% archivado en `## Completed`. Nueva iniciativa activa: **Memoria Potenciadora e Índice Principal Federado (Rondas 1–4: `1A–5A`)** (3 incrementos en `now`, 2 en `next`).
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`roadmap-sot.md`](roadmap-sot.md) (arquitectura compartida `D1–D5`, guardrails de caché/anti-tamper y estándares técnicos transversales en [`roadmap-sot.md#L9-L41`](roadmap-sot.md#L9-L41) `L9-L41`; separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`roadmap-sot.md`](roadmap-sot.md) (arquitectura compartida `shared-architecture` en [`roadmap-sot.md#L9-L578`](roadmap-sot.md#L9-L578) `L9-L578`; separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -15,41 +15,41 @@
 ## Active Increment
 <!-- Horizon: now -->
 
+- `federated-master-index-and-fts5-engine` — Tier 3 — Índice Principal federado de 6 sub-índices, `node:sqlite` FTS5 dual con fallback TS BM25, auto-bootstrap incremental en `memory search`, `memory index`/`get`, aislamiento por `git worktree` y diagnóstico en `doctor`. SoT: [roadmap-sot.md#L653-L734](roadmap-sot.md#L653-L734) `L653-L734`
+- `phase-fail-closed-quarantine-and-rot-guard` — Tier 3 — Compuerta `--phase` obligatoria, cuarentena SQL estricta en `verify`, *Spotlighting* anti-ASI06, protección de ADRs en `apply-lock`/`guard-hook`, `memory check` AST y `memory prune`. SoT: [roadmap-sot.md#L738-L830](roadmap-sot.md#L738-L830) `L738-L830`
 
 ## Next Increment
 <!-- Horizon: next -->
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L41`), minimizando consumo de contexto.
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`roadmap-sot.md`](roadmap-sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección (más arquitectura compartida `shared-architecture` en `L9-L578`), minimizando consumo de contexto.
+
+- `opt-in-vector-sidecar-and-wrrf-rerank` — Tier 3 — Sidecar vectorial HTTP *loopback* Int8+scale (`src/integrations/memory-vector/`), fusión wRRF calibrada + *Position-Aware Blending* y reranking System 1 opt-in vía Laya (`src/integrations/laya/memory-reranker.ts`). SoT: [roadmap-sot.md#L834-L911](roadmap-sot.md#L834-L911) `L834-L911`
+- `memory-evals-and-loop2-calibration` — Tier 2 — Suite determinista Loop 1 *offline* (`>=40` consultas doradas bilingües) y benchmark bajo demanda Loop 2 (`dist-evals/`, fuera del *tarball* npm) para calibrar wRRF, modelos de *embeddings* y reranking. SoT: [roadmap-sot.md#L915-L973](roadmap-sot.md#L915-L973) `L915-L973`
 
 ### Open Questions
 
-> **Notas históricas cerradas:** Las `Open Questions` #2–#4 del ciclo previo de Swarms Lean (aprobación humana Tier 3–4 en `test/fixtures/**`, umbrales de tokens/turnos en `autoroadmap` e integración de `verify-audit.json` en `drift`/CI) quedaron resueltas el 2026-12-21 y sus 4 incrementos archivados en `## Completed`. La iniciativa actual parte de las decisiones bloqueadas `D1–D5` (`1A–5A`).
+> **Notas históricas cerradas:** Las `Open Questions` #2–#5 del ciclo DX, Gates y Suite Lean (línea base de ESLint `--concurrency`, caché de `dependency-cruiser`, exclusión de `test/_helpers/` y *ratchet* de cuota E2E) quedaron cerradas y sus 4 incrementos archivados en `## Completed` el 2026-12-22. La iniciativa actual parte de las decisiones bloqueadas de las Rondas 1–4 (`1A–5A`).
 
 1. **Registro de Trusted Publisher en npmjs.com:**
    - `owner`: Maintainer
    - `trigger`: Antes de hacer `git push` del primer tag de release con Trusted Publisher tras `release-1-1-and-tag-publish`.
    - Evidencia esperada: `.github/workflows/publish.yml` configurado como Trusted Publisher para `@codekova/unchained` en npmjs.com.
-2. **Línea base de tiempos reales (`wall-clock`) y calibración de `--concurrency` en ESLint 10:**
+2. **Selección del modelo local de *embeddings* por defecto y dimensión Matryoshka (`768` vs `512`):**
    - `owner`: Maintainer
-   - `trigger`: Tarea 0 de `gate-dedup-and-incremental-cache`, antes de editar `ci.yml` o `vitest.config.ts`.
-   - Evidencia esperada: mediana de >=3 corridas frías y tibias (`vitest doctor`, `hyperfine` en ESLint `off|2|4` y duración por paso en CI 3-OS).
-   - Actualización `2026-12-21` (`spec-propose`): `hyperfine` no está instalado en Windows -> Tarea 0 usa harness Node `performance.now()` (default `--concurrency=off` hasta que la mediana pruebe mejora); telemetría CI 3-OS se registra sin extrapolar tiempos locales.
-3. **Fiabilidad del caché experimental de `dependency-cruiser` con `tsPreCompilationDeps: true`:**
+   - `trigger`: Durante `/spec-explore opt-in-vector-sidecar-and-wrrf-rerank` y validación empírica en `memory-evals-and-loop2-calibration`.
+   - Evidencia esperada: comparación en Loop 2 (`qwen3-embedding:0.6b` vs `bge-m3` vs `harrier-oss-v1-0.6b`) reportando `Recall@5`, `nDCG@10`, tamaño en `vectors.sqlite` y latencia p95 en hardware local.
+3. **Estrategia de reranking System 1 (`laya-serve /v1/systemone` vs `/v1/rerank`) y presupuesto de latencia p95 sobre Top-20:**
    - `owner`: Maintainer
-   - `trigger`: Durante `/spec-apply gate-dedup-and-incremental-cache`.
-   - Evidencia esperada: prueba controlada introduciendo una violación real de `INV-ARCH-01` con caché caliente demostrando invalidación 100% fiable antes de activarlo en local.
-   - Actualización `2026-12-21` (`spec-propose`): `depcruise --cache` permanece deshabilitado por defecto en `package.json` hasta completar la prueba controlada de invalidación `INV-ARCH-01`.
-4. **Exclusión de `test/_helpers/` respecto a `locked_paths_during_apply` y `tamper-check.ts`:**
+   - `trigger`: Antes de `/spec-propose opt-in-vector-sidecar-and-wrrf-rerank`.
+   - Evidencia esperada: decisión cerrada de endpoint/contrato y presupuesto `timeout_ms` demostrando degradación limpia a orden wRRF cuando el reranker no responde.
+4. **Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted*:**
    - `owner`: Maintainer
-   - `trigger`: Durante `/spec-explore inprocess-cli-harness-and-vitest5-projects`, antes de `/spec-propose`.
-   - Evidencia esperada: confirmación en `src/core/tamper-check.ts` (`isTestFilePath`) de que helpers auxiliares bajo `test/_helpers/` (sin sufijo `.test.ts`) no disparan falsos positivos de ratio mock/aserción ni quedan bloqueados por `test/fixtures/**`.
-   - Resolución `2026-12-22` (`spec-interview` — Opción A): confirmado en `.unchained/invariants.yaml` (`locked_paths_during_apply` solo bloquea `test/steps/**` y `test/fixtures/**`, no `test/_helpers/**`); `src/core/tamper-check.ts` (`isTestFilePath`) permanece estricto sin excepciones ya que `test/_helpers/*.ts` no usa mocks ni `process.exit`.
-5. **Baseline inicial del *ratchet* de cuota E2E en `.unchained/invariants-baseline.json`:**
+   - `trigger`: Tras operar `memory check` en modo consultivo durante al menos 1 ciclo completo después de `phase-fail-closed-quarantine-and-rot-guard`.
+   - Evidencia esperada: tasa medida de falsos positivos de `orphaned-anchor` y `stale-signature` antes de decidir si activar el bloqueo estricto en el CI del propio repo.
+5. **Calibración empírica wRRF vs combinación convexa TM2C2 (`alpha` en `[0.6, 0.8]`):**
    - `owner`: Maintainer
-   - `trigger`: Al cerrar `inprocess-cli-harness-and-vitest5-projects`, antes de `/spec-propose test-suite-consolidation-and-agile-philosophy`.
-   - Evidencia esperada: conteo real de `vitest list --project=e2e` frente a `vitest list` demostrando proporción `<=10%`.
-   - Medición `2026-12-22` (cierre en Windows): `total: 73`, `unit: 65`, `e2e: 8` (`10.96%` — ligeramente sobre `10%`, insumo base para `test-suite-consolidation-and-agile-philosophy`).
-   - Resolución `2026-12-22` (`spec-interview` — Opción A): `scripts/check-e2e-quota.mjs` reporta *basis points* enteros (`Math.round(e2e/total*10000)`, compatible con `invariants.ts`); al consolidar a `<=52` archivos con `<=5` E2E (`<=1000` bps / `<=10%`), se inicializa `.unchained/invariants-baseline.json` con `inv-e2e-quota-01 <= 1000` (listo para cablearse en `.unchained/invariants.yaml` tras liberar el lock).
+   - `trigger`: Durante `memory-evals-and-loop2-calibration` una vez disponible el corpus dorado bilingüe (`>=40` consultas).
+   - Evidencia esperada: reporte JSON de Loop 2 desglosado por clase (`exact-anchor`, `code-symbol`, `conceptual-bilingual`, `adversarial-quarantine`) sin regresiones `>5` puntos en `exact-anchor`.
 
 ## Future Possibilities
 <!-- Horizon: future -->
@@ -64,6 +64,10 @@
 - **Migración a TypeScript 7.1+ nativo (Go):** evaluar solo cuando la API programática soporte `ts.createSourceFile` en `src/core/tamper-check.ts` y `typescript-eslint` con paridad completa.
 - **Linter sintáctico auxiliar (`oxlint`) en Fast Gate:** evaluar solo si ESLint 10 cacheado supera `1.5s` en corridas incrementales al crecer el repo por encima de 250 archivos `.ts`.
 - **Mutation testing incremental focalizado (StrykerJS + Vitest 5):** ejecutar en CI nocturno o bajo demanda sobre módulos críticos de `src/core/` (`tamper-check`, `span-merge`, `guard-hook`, `impact`) con `coverageAnalysis: "perTest"` y `.stryker-tmp/incremental.json` en caché CI.
+- **`code-impact-structural-pagerank`:** cálculo ligero y determinista de PageRank sobre el grafo inverso TS/JS de `src/core/impact.ts` para ponderar módulos centrales en consultas amplias de `explore`/`propose` cuando Loop 2 lo justifique en repos `>500` archivos TS.
+- **`external-docs-federated-subindex`:** sub-índice opt-in `external-docs` para colecciones curadas de documentación externa versionada localmente, con `trust_level: external_ingested`, *Spotlighting* reforzado y exclusión por defecto en `--phase verify`.
+- **`tm2c2-convex-fusion-calibration`:** modo opt-in de combinación convexa normalizada (TM2C2) con calibración periódica de `alpha` para repos con `>=100` consultas etiquetadas en Loop 2 y *ratchet* anti-regresión en `exact-anchor`.
+- **`dora-lean-archive-metrics`:** métricas DORA y Lean (*lead time*, tasa de retrabajo, archivado el mismo día y reconciliación `<24h`) calculadas sobre `specs-workspace/changes/archive/` cuando existan `>=20` cambios archivados.
 
 ## Completed
 
@@ -98,3 +102,4 @@
 - [x] inprocess-cli-harness-and-vitest5-projects (archived 2026-12-22)
 - [x] test-suite-consolidation-and-agile-philosophy (archived 2026-12-22)
 - [x] impact-driven-fast-gate-and-digest-cache (archived 2026-12-22)
+- [x] memory-canonical-store-and-note-cli (archived 2026-12-22)

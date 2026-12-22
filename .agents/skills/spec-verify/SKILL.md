@@ -81,6 +81,9 @@ Evaluate `.unchained/project-guidelines.md` in a dedicated advisory section that
      4. Execute repository terminal actions (commit/merge to `main`, the repository's native build/verification command if applicable — e.g., `cargo test`, `pytest`, or the configured project build script — and `unchained sync --update-lock`) if all gates are green.
 5. **Tier >= 3 (manual):**
    - Never auto-archive **Tier 3 or higher** changes; after `unchained unlock`, hand off manually to `/spec-archive <change-id>`.
+6. **Optional high-signal memory capture (strictly post-`unchained unlock`):**
+   - Never run `unchained memory note` while `.unchained/.apply-lock.json` is still active or when verification is rejected.
+   - Only **after** `unchained unlock` succeeds, if verification uncovered a real gotcha, a Tier `>= 3` decision, or a reusable finding, suggest **at most 1–2** explicit commands (e.g., `unchained memory note --type gotcha --phase verify --title "<short title>" --summary "<1-2 sentences>" --anchor <rel-path>`). Skip routine findings to keep `.unchained/memory/` high-signal and low-frequency.
 
 ## 7. Closing Recommended Handoff (LLM in `text` Block)
 - Present a single copyable `text` block (`` ```text ``) formatted as:

@@ -146,6 +146,7 @@ export function verifyReleaseConsistency(options = {}) {
   const packagePath = path.resolve(options.packagePath ?? 'package.json');
   const changelogPath = path.resolve(options.changelogPath ?? 'CHANGELOG.md');
   const rawTag = options.tag ?? null;
+  const prCheck = options.prCheck === true;
   const errors = [];
 
   let pkgVersion = null;
@@ -186,6 +187,24 @@ export function verifyReleaseConsistency(options = {}) {
         changelogDate = entry.date;
       }
     }
+
+    if (prCheck) {
+      const lines = markdown.split(/\r?\n/);
+      const unreleasedIdx = lines.findIndex((line) => /^## \[Unreleased\]\s*$/.test(line));
+      if (unreleasedIdx === -1) {
+        errors.push('CHANGELOG.md is missing section "## [Unreleased]".');
+      } else if (pkgVersion !== null) {
+        const versionHeaderRe = new RegExp(
+          `^## \\[${escapeRegExp(pkgVersion)}\\] - \\d{4}-\\d{2}-\\d{2}\\s*$`,
+        );
+        const versionIdx = lines.findIndex((line) => versionHeaderRe.test(line));
+        if (versionIdx !== -1 && unreleasedIdx > versionIdx) {
+          errors.push(
+            `CHANGELOG.md section "## [Unreleased]" must appear above "## [${pkgVersion}]".`,
+          );
+        }
+      }
+    }
   }
 
   let resolvedTag = null;
@@ -223,11 +242,14 @@ function parseCliArgs(argv) {
     packagePath: 'package.json',
     changelogPath: 'CHANGELOG.md',
     format: 'text',
+    prCheck: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--tag' || arg === '--package' || arg === '--changelog' || arg === '--format') {
+    if (arg === '--pr-check') {
+      parsed.prCheck = true;
+    } else if (arg === '--tag' || arg === '--package' || arg === '--changelog' || arg === '--format') {
       const value = argv[i + 1];
       if (!value || value.startsWith('--')) {
         return { ok: false, error: `Missing value for flag ${arg}.` };

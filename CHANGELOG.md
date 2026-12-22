@@ -5,6 +5,18 @@ All notable changes to `@codekova/unchained` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Canonical EN-only references: `docs/reference/CLI_REFERENCE.md` (all 27 registered `CLI_SUBCOMMANDS` and exit codes) and `docs/reference/SKILLS_AND_CONTRACTS.md` (16 bundled, 1 local, 17 locked, 15 operational skills, 8 rules, and key machine contracts).
+- Documentation drift guard command pointer (`pnpm check:docs`).
+
+### Changed
+
+- Compacted `AGENTS.md` to a concise EN-only index (`<= 100` lines) pointing to `.agents/environment.json`, `.agents/skills-lock.json`, all 8 `.agents/rules/*.md` files, and `docs/reference/*`.
+- Aligned `.agents/rules/post-verify-docs-sync.md` to Tier A (mandatory ES mirror), Tier B (optional ES mirror), and Tier C (EN-only).
+
 ## [2.0.0] - 2026-12-22
 
 ### Added

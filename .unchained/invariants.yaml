@@ -43,3 +43,10 @@ invariants:
     mode: "binary"
     timeout_ms: 15000
     enabled: true
+  - id: "inv-docs-drift-01"
+    description: "Guardrails anti-deriva de documentación (CLI, AGENTS, enlaces y paridad i18n)."
+    command: "node scripts/check-docs-drift.mjs --cli --agents --links --i18n"
+    mode: "binary"
+    timeout_ms: 15000
+    enabled: true
+

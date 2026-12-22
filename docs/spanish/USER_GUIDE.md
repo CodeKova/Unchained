@@ -212,7 +212,7 @@ Para evitar la sobreespecificación en cascada manteniendo trazabilidad en las d
   - Las incógnitas diferibles se registran en **`Open Questions`** con `owner` y `trigger` explícitos.
 - **`/spec-roadmap`:** Mantiene `specs-workspace/roadmap.md` (índice en los horizontes `now`, `next` y `future`) emparejado **1:1 con el artefacto hermano `specs-workspace/roadmap-sot.md`**.
   - Cada incremento y sección de arquitectura compartida en `roadmap-sot.md` se delimita con anclas HTML (`<!-- sot:increment id="<id>" -->` ... `<!-- /sot:increment -->` y `<!-- sot:section id="<id>" -->` ... `<!-- /sot:section -->`).
-  - `roadmap.md` enlaza cada entrada mediante un índice de líneas (`SoT: [roadmap-sot.md#L<ini>-L<fin>](roadmap-sot.md#L<ini>-L<fin>)`).
+  - `roadmap.md` enlaza cada entrada mediante un índice de líneas (`SoT: roadmap-sot.md (líneas ini–fin)`).
   - Valida o actualiza los rangos de forma determinista con `unchained roadmap-index --check` o `unchained roadmap-index --reindex` (hallazgos: `ANCHOR_MISSING`, `ANCHOR_DUPLICATE`, `ANCHOR_UNCLOSED`, `RANGE_STALE`).
 
 ---

@@ -1,0 +1,134 @@
+{
+  "schema_version": "1.0",
+  "entries": [
+    {
+      "tier": "A",
+      "en": "README.md",
+      "es": "docs/spanish/README.md",
+      "es_mode": "mirror",
+      "en_headings": {
+        "h2": 10,
+        "h3": 7
+      },
+      "es_headings": {
+        "h2": 10,
+        "h3": 7
+      },
+      "en_sha256": "a558aa6b8048e2ea5d306d204c30b8c2242fe33298ce98f02b3433af7f5007dd",
+      "es_sha256": "072c80caee81b6531e546eaff33c603652e5c20176203ef90e7349593c80dd8e"
+    },
+    {
+      "tier": "A",
+      "en": "docs/USER_GUIDE.md",
+      "es": "docs/spanish/USER_GUIDE.md",
+      "es_mode": "mirror",
+      "en_headings": {
+        "h2": 19,
+        "h3": 39
+      },
+      "es_headings": {
+        "h2": 19,
+        "h3": 39
+      },
+      "en_sha256": "59dd96938d0cb39c92308d1c81c6da67c6517b385b0282eb06f5f089cd1cb13d",
+      "es_sha256": "4fe8f2660aca06cb4292ef1136e6449adfa51afc7ae83716a26108266f778ffd"
+    },
+    {
+      "tier": "A",
+      "en": "WHY_UNCHAINED.md",
+      "es": "docs/spanish/WHY_UNCHAINED.md",
+      "es_mode": "mirror",
+      "en_headings": {
+        "h2": 8,
+        "h3": 3
+      },
+      "es_headings": {
+        "h2": 8,
+        "h3": 3
+      },
+      "en_sha256": "86343c110d3e99806476e995021d40b99c2688923386a2346d89381bbdb8fbd6",
+      "es_sha256": "4609b776ab9ef16d12b53c77f4b836d18e6b4c26451b0d6220f644a176435d7f"
+    },
+    {
+      "tier": "B",
+      "en": "evals/README.md",
+      "es": "docs/spanish/EVALS_README.md",
+      "es_mode": "optional",
+      "en_headings": {
+        "h2": 6,
+        "h3": 8
+      },
+      "es_headings": {
+        "h2": 6,
+        "h3": 8
+      },
+      "en_sha256": "32f4c0a6339d311c399d417db8071fe854a933c9c003e50b35bdf3734864f7aa",
+      "es_sha256": "c06d315a999f89469069c94f1d90b698f0e214d90853b91964722655efbba765"
+    },
+    {
+      "tier": "C",
+      "en": "AGENTS.md",
+      "es": null,
+      "es_mode": "none",
+      "en_headings": {
+        "h2": 4,
+        "h3": 0
+      },
+      "es_headings": null,
+      "en_sha256": "15d2bc009ebfce1396c746362fc8de9da6c23d4b47dc1e595819b8afff1b88de",
+      "es_sha256": null
+    },
+    {
+      "tier": "C",
+      "en": "CHANGELOG.md",
+      "es": null,
+      "es_mode": "none",
+      "en_headings": {
+        "h2": 8,
+        "h3": 14
+      },
+      "es_headings": null,
+      "en_sha256": "e75f18649bb47ccaaac4cc9cf1b780ea715726ece8e52ec4eddb43c8063d70e4",
+      "es_sha256": null
+    },
+    {
+      "tier": "C",
+      "en": "docs/reference/CLI_REFERENCE.md",
+      "es": null,
+      "es_mode": "none",
+      "en_headings": {
+        "h2": 3,
+        "h3": 0
+      },
+      "es_headings": null,
+      "en_sha256": "b9aa735d6960d0dd8d82b3d94264bd11d1f6765d65c56e0e90fb63265fc0ae8a",
+      "es_sha256": null
+    },
+    {
+      "tier": "C",
+      "en": "docs/reference/SKILLS_AND_CONTRACTS.md",
+      "es": null,
+      "es_mode": "none",
+      "en_headings": {
+        "h2": 3,
+        "h3": 5
+      },
+      "es_headings": null,
+      "en_sha256": "45a047f6aef6c4c0497e0500c8b4b1e8c3acdb809143dc0bda149d3734f5583b",
+      "es_sha256": null
+    },
+    {
+      "tier": "C",
+      "en": "SOURCE_OF_TRUTH.md",
+      "es": null,
+      "es_mode": "none",
+      "en_headings": {
+        "h2": 6,
+        "h3": 14
+      },
+      "es_headings": null,
+      "en_sha256": "4661510b398a3dd3c39bd16848ced23295338e5304e3fc6957a8a2d1961d3956",
+      "es_sha256": null
+    }
+  ]
+}

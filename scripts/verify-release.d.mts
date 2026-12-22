@@ -30,6 +30,7 @@ export interface VerifyReleaseOptions {
   packagePath?: string;
   changelogPath?: string;
   tag?: string | null;
+  prCheck?: boolean;
 }
 
 export interface VerifyReleaseResult {

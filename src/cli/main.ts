@@ -1223,9 +1223,9 @@ function handleDrift(parsed: ParsedFlags): number {
   }
 }
 
-function handleCheckInvariants(parsed: ParsedFlags): number {
+async function handleCheckInvariants(parsed: ParsedFlags): Promise<number> {
   const info = inspectWorkspace();
-  const result = checkInvariants({
+  const result = await checkInvariants({
     workspaceRoot: info.root,
     ratchet: parsed.ratchet,
   });
@@ -2949,7 +2949,7 @@ export async function runCli(argv: string[]): Promise<number> {
       case 'drift':
         return handleDrift(parsed);
       case 'check-invariants':
-        return handleCheckInvariants(parsed);
+        return await handleCheckInvariants(parsed);
       case 'sync':
         return handleSync(parsed);
       case 'lock':

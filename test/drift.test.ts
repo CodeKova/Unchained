@@ -3,9 +3,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computeSha256 } from '../src/core/delta.js';
 import { detectDrift } from '../src/core/drift.js';
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return {
+    ...actual,
+    execFileSync: vi.fn(actual.execFileSync),
+  };
+});
 
 const UNCHAINED_BIN = fileURLToPath(new URL('../bin/unchained.js', import.meta.url));
 
@@ -278,6 +286,84 @@ targets:
     expect(driftFinding).toBeDefined();
     expect(driftFinding?.severity).toBe('error');
     expect(driftFinding?.files).toEqual(['src/legacy.ts']);
+  });
+
+  it('tracks files in merge commits, preserves UTF-8 paths without octal escaping, and runs a single git log without diff-tree', () => {
+    const repo = makeTempDir();
+    const base = initRepoWithBaseline(repo);
+
+    // 1. Branch with UTF-8 filename change and grace marker, merged via --no-ff
+    git(repo, ['checkout', '-b', 'hotfix/utf8-merge']);
+    fs.writeFileSync(path.join(repo, 'src', 'facturación.ts'), 'export const impuesto = 0.21;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: agregar facturación\n\nneeds-spec-reconcile'], {
+      GIT_AUTHOR_DATE: '2026-12-09T06:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T06:00:00Z',
+    });
+
+    git(repo, ['checkout', 'main']);
+    git(repo, ['merge', '--no-ff', 'hotfix/utf8-merge', '-m', 'merge: hotfix utf8\n\nneeds-spec-reconcile'], {
+      GIT_AUTHOR_DATE: '2026-12-09T07:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T07:00:00Z',
+    });
+
+    // 2. Subsequent commit touching another UTF-8 path (inherits grace from merge commit)
+    fs.writeFileSync(path.join(repo, 'src', 'cálculo-año.ts'), 'export const año = 2026;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: ajuste cálculo'], {
+      GIT_AUTHOR_DATE: '2026-12-09T08:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T08:00:00Z',
+    });
+
+    // 3. Third commit modifying billing.ts
+    fs.writeFileSync(path.join(repo, 'src', 'billing.ts'), 'export const tax = 0.22;\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'hotfix: ajustar tax'], {
+      GIT_AUTHOR_DATE: '2026-12-09T09:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-09T09:00:00Z',
+    });
+
+    const execMock = vi.mocked(execFileSync);
+    execMock.mockClear();
+
+    const result = detectDrift({
+      repoRoot: repo,
+      baseRef: base,
+      headRef: 'HEAD',
+      now: new Date('2026-12-09T12:00:00Z'),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(result.changedSourceFiles).toEqual([
+      'src/billing.ts',
+      'src/cálculo-año.ts',
+      'src/facturación.ts',
+    ]);
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.code).toBe('hotfix-grace-active');
+    expect(result.findings[0]?.files).toEqual([
+      'src/facturación.ts',
+      'src/cálculo-año.ts',
+      'src/billing.ts',
+    ]);
+    expect(result.findings[0]?.expiresAt).toBe('2026-12-10T07:00:00.000Z');
+
+    const gitCalls = execMock.mock.calls
+      .filter((call) => call[0] === 'git')
+      .map((call) => call[1] as string[]);
+    const diffCalls = gitCalls.filter((args) => args.includes('diff'));
+    const logCalls = gitCalls.filter((args) => args.includes('log'));
+    const diffTreeCalls = gitCalls.filter((args) => args.includes('diff-tree'));
+
+    expect(diffCalls).toHaveLength(1);
+    expect(diffCalls[0]).toContain('core.quotePath=false');
+    expect(logCalls).toHaveLength(1);
+    expect(logCalls[0]).toContain('core.quotePath=false');
+    expect(logCalls[0]).toContain('-m');
+    expect(logCalls[0]).toContain('--first-parent');
+    expect(logCalls[0]).toContain('--name-only');
+    expect(diffTreeCalls).toHaveLength(0);
   });
 });
 

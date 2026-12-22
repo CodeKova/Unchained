@@ -1,7 +1,28 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const childProcessMock = vi.hoisted(() => ({
+  spawnImpl: undefined as
+    | ((command: string, options: unknown) => unknown)
+    | undefined,
+}));
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return {
+    ...actual,
+    spawn: ((...args: Parameters<typeof actual.spawn>) => {
+      if (childProcessMock.spawnImpl !== undefined) {
+        return childProcessMock.spawnImpl(args[0], args[1]);
+      }
+      return actual.spawn(...args);
+    }) as typeof actual.spawn,
+  };
+});
+
 import { checkInvariants } from '../src/core/index.js';
 import { runCli } from '../src/cli/main.js';
 
@@ -15,6 +36,7 @@ function createTempWorkspace(): string {
 }
 
 afterEach(() => {
+  childProcessMock.spawnImpl = undefined;
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir && fs.existsSync(dir)) {
@@ -65,7 +87,7 @@ async function runCliInDir(
 }
 
 describe('checkInvariants core runner', () => {
-  it('runs binary invariants and reports pass/fail with exitCode and duration', () => {
+  it('runs binary invariants and reports pass/fail with exitCode and duration', async () => {
     const root = createTempWorkspace();
     fs.writeFileSync(
       path.join(root, '.unchained', 'invariants.yaml'),
@@ -81,7 +103,7 @@ describe('checkInvariants core runner', () => {
       'utf8',
     );
 
-    const res = checkInvariants({ workspaceRoot: root });
+    const res = await checkInvariants({ workspaceRoot: root });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.results).toHaveLength(3);
@@ -93,27 +115,119 @@ describe('checkInvariants core runner', () => {
     expect(res.results[2]?.status).toBe('skipped');
   });
 
-  it('terminates commands exceeding timeout_ms and marks them failed with timeout reason', () => {
+  it('preserves deterministic results order when earlier invariants finish slower than later ones', async () => {
     const root = createTempWorkspace();
     fs.writeFileSync(
       path.join(root, '.unchained', 'invariants.yaml'),
       `invariants:
-  - id: slow-cmd
-    command: 'node -e "setTimeout(() => {}, 800)"'
-    timeout_ms: 100
+  - id: slow-first
+    command: 'node -e "setTimeout(() => console.log(\\"first\\"), 250)"'
+  - id: disabled-middle
+    command: 'node -e "process.exit(1)"'
+    enabled: false
+  - id: fast-last
+    command: 'node -e "console.log(\\"last\\")"'
 `,
       'utf8',
     );
 
-    const res = checkInvariants({ workspaceRoot: root });
+    const res = await checkInvariants({ workspaceRoot: root });
+    expect(res.ok).toBe(true);
+    expect(res.exitCode).toBe(0);
+    expect(res.results.map((r) => r.id)).toEqual([
+      'slow-first',
+      'disabled-middle',
+      'fast-last',
+    ]);
+    expect(res.results[0]?.status).toBe('pass');
+    expect(res.results[0]?.stdout).toContain('first');
+    expect(res.results[1]?.status).toBe('skipped');
+    expect(res.results[2]?.status).toBe('pass');
+    expect(res.results[2]?.stdout).toContain('last');
+  });
+
+  it('terminates commands exceeding timeout_ms without leaving orphan child processes', async () => {
+    const root = createTempWorkspace();
+    const orphanMarker = path.join(root, 'orphan-wrote.txt');
+    const parentScript = path.join(root, 'spawn-slow-child.cjs');
+    fs.writeFileSync(
+      parentScript,
+      `const cp = require('node:child_process');
+const childCode = "setTimeout(() => require('node:fs').writeFileSync(" + ${JSON.stringify(JSON.stringify(orphanMarker))} + ", 'alive'), 600);";
+cp.spawn(process.execPath, ['-e', childCode], { stdio: 'ignore' });
+setTimeout(() => {}, 2000);
+`,
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `invariants:
+  - id: slow-cmd
+    command: 'node "${parentScript}"'
+    timeout_ms: 150
+`,
+      'utf8',
+    );
+
+    const res = await checkInvariants({ workspaceRoot: root });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.results[0]?.status).toBe('fail');
     expect(res.results[0]?.timedOut).toBe(true);
     expect(res.results[0]?.reason).toMatch(/timed out/i);
+
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    expect(fs.existsSync(orphanMarker)).toBe(false);
   });
 
-  it('fails metric invariant on regression above recorded baseline', () => {
+  it('records spawn error without aborting sibling invariants', async () => {
+    const root = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(root, '.unchained', 'invariants.yaml'),
+      `invariants:
+  - id: broken-spawn
+    command: 'does-not-matter'
+  - id: healthy-sibling
+    command: 'ok-cmd'
+`,
+      'utf8',
+    );
+
+    childProcessMock.spawnImpl = (command: string) => {
+      const fakeChild = Object.assign(new EventEmitter(), {
+        pid: 99999,
+        stdout: Object.assign(new EventEmitter(), {
+          setEncoding: () => undefined,
+          destroy: () => undefined,
+        }),
+        stderr: Object.assign(new EventEmitter(), {
+          setEncoding: () => undefined,
+          destroy: () => undefined,
+        }),
+      });
+      queueMicrotask(() => {
+        if (command === 'does-not-matter') {
+          fakeChild.emit('error', new Error('spawn ENOENT'));
+        } else {
+          fakeChild.emit('close', 0);
+        }
+      });
+      return fakeChild;
+    };
+
+    const res = await checkInvariants({ workspaceRoot: root });
+    expect(res.ok).toBe(false);
+    expect(res.exitCode).toBe(1);
+    expect(res.results).toHaveLength(2);
+    expect(res.results[0]?.id).toBe('broken-spawn');
+    expect(res.results[0]?.status).toBe('fail');
+    expect(res.results[0]?.timedOut).toBe(false);
+    expect(res.results[0]?.reason).toMatch(/Failed to execute command: spawn ENOENT/);
+    expect(res.results[1]?.id).toBe('healthy-sibling');
+    expect(res.results[1]?.status).toBe('pass');
+  });
+
+  it('fails metric invariant on regression above recorded baseline', async () => {
     const root = createTempWorkspace();
     fs.writeFileSync(
       path.join(root, '.unchained', 'invariants.yaml'),
@@ -131,7 +245,7 @@ describe('checkInvariants core runner', () => {
       'utf8',
     );
 
-    const res = checkInvariants({ workspaceRoot: root });
+    const res = await checkInvariants({ workspaceRoot: root });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.results[0]?.observedCount).toBe(5);
@@ -139,7 +253,7 @@ describe('checkInvariants core runner', () => {
     expect(res.results[0]?.reason).toMatch(/regression/i);
   });
 
-  it('ratchets baseline down when count improves', () => {
+  it('ratchets baseline down when count improves', async () => {
     const root = createTempWorkspace();
     fs.writeFileSync(
       path.join(root, '.unchained', 'invariants.yaml'),
@@ -157,7 +271,7 @@ describe('checkInvariants core runner', () => {
       'utf8',
     );
 
-    const res = checkInvariants({ workspaceRoot: root, ratchet: true });
+    const res = await checkInvariants({ workspaceRoot: root, ratchet: true });
     expect(res.ok).toBe(true);
     expect(res.exitCode).toBe(0);
     expect(res.baselineUpdated).toBe(true);
@@ -169,7 +283,7 @@ describe('checkInvariants core runner', () => {
     expect(saved.baselines['lint-warnings']).toBe(2);
   });
 
-  it('refuses to raise baseline on regression even when --ratchet is passed', () => {
+  it('refuses to raise baseline on regression even when --ratchet is passed', async () => {
     const root = createTempWorkspace();
     fs.writeFileSync(
       path.join(root, '.unchained', 'invariants.yaml'),
@@ -187,7 +301,7 @@ describe('checkInvariants core runner', () => {
       'utf8',
     );
 
-    const res = checkInvariants({ workspaceRoot: root, ratchet: true });
+    const res = await checkInvariants({ workspaceRoot: root, ratchet: true });
     expect(res.ok).toBe(false);
     expect(res.exitCode).toBe(1);
     expect(res.baselineUpdated).toBe(false);

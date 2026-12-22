@@ -69,26 +69,20 @@ jobs:
           DIST_TAG="$(node -e 'const r = JSON.parse(process.argv[1]); process.stdout.write(String(r.distTag));' "$RESULT")"
           printf 'dist_tag=%s\n' "$DIST_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Build
-        run: pnpm build
+      - name: Build (clean)
+        run: pnpm build:clean
 
-      - name: Lint
-        run: pnpm lint
+      - name: Check invariants (unchained — owns lint, check:arch, hygiene)
+        run: node ./bin/unchained.js check-invariants
 
       - name: Test
         run: pnpm test
 
-      - name: Architecture check
-        run: pnpm check:arch
-
-      - name: Smoke test (npm pack)
-        run: pnpm test:pack
+      - name: Smoke test (npm pack, reusing dist)
+        run: node scripts/smoke-pack.mjs --reuse-dist
 
       - name: Lint living specs corpus (unchained)
         run: node ./bin/unchained.js lint specs-workspace/specs --corpus
-
-      - name: Check invariants (unchained)
-        run: node ./bin/unchained.js check-invariants
 
       - name: Tamper check (unchained)
         run: node ./bin/unchained.js tamper-check --strict

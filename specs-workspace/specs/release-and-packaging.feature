@@ -45,6 +45,20 @@ Feature: Preparación de lanzamiento público 1.0.0 con empaquetado npm y matriz
       Then "README.md" usa enlaces absolutos a "GitHub" sin bloques "Mermaid"
       And cada par de documentación activa conserva igual cantidad de secciones principales sin banderas inexistentes
 
+    @sc-rel-11
+    Scenario: Empaquetado smoke-pack con reutilización validada de dist sin doble compilación
+      Given artefactos precompilados en "dist/" verificables ante ausencia de "dist/cli/bin.js"
+      When se ejecuta "scripts/smoke-pack.mjs" con la bandera "--reuse-dist"
+      Then valida fail-closed "dist/cli/bin.js" junto a "calibrated-defaults.json" usando "npm pack --ignore-scripts"
+      And evita asumir caché "~/.npm" caliente empleando "--prefer-offline" salvo modo estricto explícito
+
+    @sc-rel-12
+    Scenario: Hub Linux estático y fan-out multi-OS con workflows deduplicados
+      Given los workflows ".github/workflows/ci.yml" junto a ".github/workflows/publish.yml"
+      When se audita "package.json", ".github/workflows/ci.yml" con la documentación activa
+      Then "ci.yml" corre el hub Linux "static" una vez distribuyendo "dist/" a tres sistemas operativos
+      And "check-invariants" posee en exclusiva "lint" junto a "check:arch" preservando SHA-256 con OIDC
+
   Rule: La publicación automática por tags valida CHANGELOG, versión 1.1.0 y Trusted Publishing OIDC
 
     @sc-rel-07

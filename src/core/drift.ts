@@ -56,6 +56,7 @@ interface GitCommitRecord {
   hash: string;
   committedAtIso: string;
   body: string;
+  files: string[];
 }
 
 const ARCHIVED_DELTA_RE = /^specs-workspace\/changes\/archive\/[^/]+\/delta\.yaml$/;
@@ -117,18 +118,37 @@ function resolveDefaultBaseRef(repoRoot: string, headRef: string): string {
 }
 
 function parseGitLog(raw: string): GitCommitRecord[] {
+  const byHash = new Map<string, { record: GitCommitRecord; fileSet: Set<string> }>();
   const records: GitCommitRecord[] = [];
   for (const chunk of raw.split('\x1e')) {
-    const trimmed = chunk.trim();
-    if (trimmed.length === 0) {
+    if (chunk.trim().length === 0) {
       continue;
     }
-    const parts = trimmed.split('\x1f');
+    const groupSepIndex = chunk.indexOf('\x1d');
+    const header = groupSepIndex === -1 ? chunk : chunk.slice(0, groupSepIndex);
+    const filesBlock = groupSepIndex === -1 ? '' : chunk.slice(groupSepIndex + 1);
+    const parts = header.split('\x1f');
     const hash = parts[0]?.trim();
     const committedAtIso = parts[1]?.trim();
-    const body = (parts[2] ?? '').trim();
-    if (hash && committedAtIso) {
-      records.push({ hash, committedAtIso, body });
+    const body = parts.slice(2).join('\x1f').trim();
+    if (!hash || !committedAtIso) {
+      continue;
+    }
+
+    let entry = byHash.get(hash);
+    if (!entry) {
+      const record: GitCommitRecord = { hash, committedAtIso, body, files: [] };
+      entry = { record, fileSet: new Set<string>() };
+      byHash.set(hash, entry);
+      records.push(record);
+    }
+
+    for (const line of filesBlock.split(/\r?\n/)) {
+      const normalized = normalizePosix(line);
+      if (normalized.length > 0 && !entry.fileSet.has(normalized)) {
+        entry.fileSet.add(normalized);
+        entry.record.files.push(normalized);
+      }
     }
   }
   return records;
@@ -159,20 +179,6 @@ function matchesImpactSource(filePath: string, coveredSources: readonly string[]
   return false;
 }
 
-function getCommitFiles(repoRoot: string, commitHash: string): string[] {
-  const out = runGit(repoRoot, [
-    'diff-tree',
-    '--no-commit-id',
-    '--name-only',
-    '-r',
-    commitHash,
-  ]);
-  return out
-    .split(/\r?\n/)
-    .map(normalizePosix)
-    .filter((f) => f.length > 0);
-}
-
 export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
   const headRef = options.headRef ?? 'HEAD';
   const baseRef = options.baseRef ?? resolveDefaultBaseRef(options.repoRoot, headRef);
@@ -184,7 +190,13 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
   const now = options.now ?? new Date();
 
   const range = `${baseRef}..${headRef}`;
-  const diffRaw = runGit(options.repoRoot, ['diff', '--name-only', range]);
+  const diffRaw = runGit(options.repoRoot, [
+    '-c',
+    'core.quotePath=false',
+    'diff',
+    '--name-only',
+    range,
+  ]);
   const changedFiles = diffRaw
     .split(/\r?\n/)
     .map(normalizePosix)
@@ -295,9 +307,14 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
   }
 
   const logRaw = runGit(options.repoRoot, [
+    '-c',
+    'core.quotePath=false',
     'log',
     '--reverse',
-    '--format=%H%x1f%cI%x1f%B%x1e',
+    '-m',
+    '--first-parent',
+    '--name-only',
+    '--format=%x1e%H%x1f%cI%x1f%B%x1d',
     range,
   ]);
   const commits = parseGitLog(logRaw);
@@ -312,9 +329,7 @@ export function detectDrift(options: DriftCheckOptions): DriftCheckResult {
   const unreconciledSet = new Set(unreconciledFiles);
 
   for (const commit of commits) {
-    const touchedInCommit = getCommitFiles(options.repoRoot, commit.hash).filter((f) =>
-      unreconciledSet.has(f),
-    );
+    const touchedInCommit = commit.files.filter((f) => unreconciledSet.has(f));
     if (GRACE_MARKER_RE.test(commit.body)) {
       activeGroup = {
         anchorCommit: commit,

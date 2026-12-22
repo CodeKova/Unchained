@@ -250,7 +250,8 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     ]);
     expect(pkg.main).toBeUndefined();
     expect(pkg.exports).toBeUndefined();
-    expect(pkg.scripts['prepack']).toBe('npm run build');
+    expect(pkg.scripts['prepack']).toContain('UNCHAINED_SKIP_PREPACK_BUILD');
+    expect(pkg.scripts['prepack']).toContain('build:clean');
     expect(pkg.scripts['prepublishOnly']).toContain('test:pack');
     expect(pkg.scripts['test:pack']).toBe('node scripts/smoke-pack.mjs');
     expect(pkg.scripts['build:evals']).toContain('tsconfig.evals.json');
@@ -261,31 +262,84 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     expect(ciRaw).toContain("base64 | tr -d '\\r\\n'");
     expect(ciRaw).toContain('core.autocrlf false');
     expect(ciRaw).toContain('core.symlinks true');
+    expect(ciRaw).not.toContain('paths-ignore');
 
     const ciParsed = parseYaml(ciRaw) as {
+      permissions: Record<string, string>;
       jobs: {
+        static: {
+          'runs-on': string;
+          steps: Array<{
+            name?: string;
+            shell?: string;
+            run?: string;
+            uses?: string;
+            with?: Record<string, unknown>;
+          }>;
+        };
         verify: {
+          needs: string;
           strategy: { 'fail-fast': boolean; matrix: { os: string[] } };
           'runs-on': string;
-          steps: Array<{ name?: string; shell?: string; run?: string }>;
+          steps: Array<{
+            name?: string;
+            shell?: string;
+            run?: string;
+            uses?: string;
+            with?: Record<string, unknown>;
+          }>;
         };
       };
     };
+    expect(ciParsed.permissions).toEqual({ contents: 'read' });
+
+    const staticJob = ciParsed.jobs.static;
+    expect(staticJob['runs-on']).toBe('ubuntu-latest');
+    const staticCheckout = staticJob.steps.find((s) => s.name?.includes('Checkout'));
+    const driftStep = staticJob.steps.find((s) => s.name?.includes('Drift check'));
+    const verifyReleaseStep = staticJob.steps.find((s) =>
+      s.run?.includes('scripts/verify-release.mjs --format json'),
+    );
+    const invariantsStep = staticJob.steps.find((s) =>
+      s.run?.includes('node ./bin/unchained.js check-invariants'),
+    );
+    const corpusLintStep = staticJob.steps.find((s) =>
+      s.run?.includes('node ./bin/unchained.js lint specs-workspace/specs --corpus'),
+    );
+    const tamperStep = staticJob.steps.find((s) =>
+      s.run?.includes('node ./bin/unchained.js tamper-check --strict'),
+    );
+    const uploadDistStep = staticJob.steps.find((s) =>
+      s.uses?.startsWith('actions/upload-artifact@'),
+    );
+    expect(staticCheckout?.shell).toBe('bash');
+    expect(driftStep?.shell).toBe('bash');
+    expect(verifyReleaseStep).toBeDefined();
+    expect(invariantsStep).toBeDefined();
+    expect(corpusLintStep).toBeDefined();
+    expect(tamperStep).toBeDefined();
+    expect(uploadDistStep?.with?.['retention-days']).toBe(1);
+    expect(uploadDistStep?.with?.['path']).toBe('dist/');
+    const staticRuns = staticJob.steps.map((s) => s.run ?? '').join('\n');
+    expect(staticRuns).not.toContain('pnpm lint');
+    expect(staticRuns).not.toContain('pnpm check:arch');
+
     const verify = ciParsed.jobs.verify;
+    expect(verify.needs).toBe('static');
     expect(verify.strategy['fail-fast']).toBe(false);
     expect(verify.strategy.matrix.os).toEqual(['ubuntu-latest', 'windows-latest', 'macos-latest']);
     expect(verify['runs-on']).toBe('${{ matrix.os }}');
 
-    const checkoutStep = verify.steps.find((s) => s.name?.includes('Checkout'));
-    const driftStep = verify.steps.find((s) => s.name?.includes('Drift check'));
-    const packStep = verify.steps.find((s) => s.run === 'pnpm test:pack');
-    const verifyReleaseStep = verify.steps.find((s) =>
-      s.run?.includes('scripts/verify-release.mjs --format json'),
+    const verifyCheckout = verify.steps.find((s) => s.name?.includes('Checkout'));
+    const downloadDistStep = verify.steps.find((s) =>
+      s.uses?.startsWith('actions/download-artifact@'),
     );
-    expect(checkoutStep?.shell).toBe('bash');
-    expect(driftStep?.shell).toBe('bash');
+    const packStep = verify.steps.find((s) =>
+      s.run?.includes('node scripts/smoke-pack.mjs --reuse-dist'),
+    );
+    expect(verifyCheckout?.shell).toBe('bash');
+    expect(downloadDistStep?.with?.['path']).toBe('dist/');
     expect(packStep).toBeDefined();
-    expect(verifyReleaseStep).toBeDefined();
 
     const readmeEn = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
     const readmeEs = fs.readFileSync(path.join(REPO_ROOT, 'docs', 'spanish', 'README.md'), 'utf8');
@@ -429,11 +483,11 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       .map((s) => s.run ?? '')
       .join('\n');
     expect(allRuns).toContain('scripts/verify-release.mjs --tag');
-    expect(allRuns).toContain('pnpm build');
-    expect(allRuns).toContain('pnpm lint');
+    expect(allRuns).toContain('pnpm build:clean');
+    expect(allRuns).not.toContain('pnpm lint');
+    expect(allRuns).not.toContain('pnpm check:arch');
     expect(allRuns).toContain('pnpm test');
-    expect(allRuns).toContain('pnpm check:arch');
-    expect(allRuns).toContain('pnpm test:pack');
+    expect(allRuns).toContain('node scripts/smoke-pack.mjs --reuse-dist');
     expect(allRuns).toContain('lint specs-workspace/specs --corpus');
     expect(allRuns).toContain('check-invariants');
     expect(allRuns).toContain('tamper-check --strict');
@@ -486,6 +540,53 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
 
     expect(() => parseNpmPackJson('not valid json output')).toThrow(
       /Unable to parse JSON output from npm pack --json/,
+    );
+  });
+
+  it('supports fail-closed --reuse-dist and offline opt-in in scripts/smoke-pack.mjs', () => {
+    const smokeScriptSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'scripts', 'smoke-pack.mjs'),
+      'utf8',
+    );
+    expect(smokeScriptSrc).toContain('--reuse-dist');
+    expect(smokeScriptSrc).toContain('UNCHAINED_SKIP_PREPACK_BUILD');
+    expect(smokeScriptSrc).toContain('--ignore-scripts');
+    expect(smokeScriptSrc).toContain('--prefer-offline');
+    expect(smokeScriptSrc).toContain('--no-audit');
+    expect(smokeScriptSrc).toContain('--no-fund');
+    expect(smokeScriptSrc).toContain('UNCHAINED_SMOKE_OFFLINE');
+    expect(smokeScriptSrc).toContain('--offline');
+
+    const isolatedRoot = makeTempDir('unchained-smoke-reuse-dist-');
+    fs.mkdirSync(path.join(isolatedRoot, 'scripts'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'scripts', 'smoke-pack.mjs'),
+      path.join(isolatedRoot, 'scripts', 'smoke-pack.mjs'),
+    );
+    fs.writeFileSync(
+      path.join(isolatedRoot, 'package.json'),
+      JSON.stringify({ name: '@codekova/unchained', version: '1.2.0', type: 'module' }),
+      'utf8',
+    );
+
+    const missingDistRes = spawnSync(
+      process.execPath,
+      [path.join(isolatedRoot, 'scripts', 'smoke-pack.mjs'), '--reuse-dist'],
+      { cwd: isolatedRoot, encoding: 'utf8' },
+    );
+    expect(missingDistRes.status).not.toBe(0);
+    expect(missingDistRes.stderr).toContain('dist/cli/bin.js');
+
+    fs.mkdirSync(path.join(isolatedRoot, 'dist', 'cli'), { recursive: true });
+    fs.writeFileSync(path.join(isolatedRoot, 'dist', 'cli', 'bin.js'), '// stub\n', 'utf8');
+    const missingCalibratedRes = spawnSync(
+      process.execPath,
+      [path.join(isolatedRoot, 'scripts', 'smoke-pack.mjs'), '--reuse-dist'],
+      { cwd: isolatedRoot, encoding: 'utf8' },
+    );
+    expect(missingCalibratedRes.status).not.toBe(0);
+    expect(missingCalibratedRes.stderr).toContain(
+      'dist/integrations/laya/calibrated-defaults.json',
     );
   });
 });

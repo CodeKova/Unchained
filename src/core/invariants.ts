@@ -1,5 +1,7 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { loadProjectProfile } from './config.js';
 import {
@@ -65,51 +67,174 @@ function extractMetricCount(stdout: string, countRegex?: string): number | null 
   return value;
 }
 
-function executeInvariantCommand(
-  inv: InvariantDefinition,
-  workspaceRoot: string,
-): {
+interface CommandExecutionResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
   durationMs: number;
   timedOut: boolean;
   spawnError?: string;
-} {
-  const startedAt = Date.now();
-  const proc = spawnSync(inv.command, {
-    cwd: workspaceRoot,
-    shell: true,
-    timeout: inv.timeout_ms,
-    killSignal: 'SIGTERM',
-    encoding: 'utf8',
-    windowsHide: true,
-  });
-  const durationMs = Date.now() - startedAt;
+}
 
-  const errCode = (proc.error as NodeJS.ErrnoException | undefined)?.code;
-  const timedOut = errCode === 'ETIMEDOUT';
+const DEFAULT_MAX_CONCURRENCY = 4;
+const POSIX_SIGKILL_GRACE_MS = 200;
+const KILL_SETTLE_FALLBACK_MS = 500;
 
-  const result: {
-    exitCode: number | null;
-    stdout: string;
-    stderr: string;
-    durationMs: number;
-    timedOut: boolean;
-    spawnError?: string;
-  } = {
-    exitCode: proc.status,
-    stdout: proc.stdout ?? '',
-    stderr: proc.stderr ?? '',
-    durationMs,
-    timedOut,
-  };
-
-  if (proc.error && !timedOut) {
-    result.spawnError = proc.error.message;
+function terminateProcessTree(
+  child: ChildProcess,
+  onForceTimer: (timer: ReturnType<typeof setTimeout>) => void,
+  onKillerSettled?: () => void,
+): void {
+  const pid = child.pid;
+  if (pid === undefined) {
+    onKillerSettled?.();
+    return;
   }
 
-  return result;
+  if (process.platform === 'win32') {
+    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    let killerDone = false;
+    const done = (): void => {
+      if (killerDone) {
+        return;
+      }
+      killerDone = true;
+      onKillerSettled?.();
+    };
+    killer.on('error', done);
+    killer.on('close', done);
+    return;
+  }
+
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch {
+    // Ignore ESRCH or already-exited process group
+  }
+
+  const sigkillTimer = setTimeout(() => {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // Ignore ESRCH or already-exited process group
+    }
+    onKillerSettled?.();
+  }, POSIX_SIGKILL_GRACE_MS);
+  sigkillTimer.unref?.();
+  onForceTimer(sigkillTimer);
+}
+
+function executeInvariantCommand(
+  inv: InvariantDefinition,
+  workspaceRoot: string,
+): Promise<CommandExecutionResult> {
+  return new Promise<CommandExecutionResult>((resolve) => {
+    const startedAt = Date.now();
+    const stdoutChunks: string[] = [];
+    const stderrChunks: string[] = [];
+    let settled = false;
+    let timedOut = false;
+    let sigkillTimer: ReturnType<typeof setTimeout> | undefined;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    let child: ChildProcess | undefined;
+
+    const clearTimers = (timeoutTimer: ReturnType<typeof setTimeout>): void => {
+      clearTimeout(timeoutTimer);
+      if (sigkillTimer !== undefined) {
+        clearTimeout(sigkillTimer);
+        sigkillTimer = undefined;
+      }
+      if (fallbackTimer !== undefined) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+      }
+    };
+
+    const finish = (
+      exitCode: number | null,
+      spawnError?: string,
+    ): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimers(timeoutTimer);
+      child?.stdout?.destroy();
+      child?.stderr?.destroy();
+
+      const result: CommandExecutionResult = {
+        exitCode,
+        stdout: stdoutChunks.join(''),
+        stderr: stderrChunks.join(''),
+        durationMs: Date.now() - startedAt,
+        timedOut,
+      };
+      if (spawnError !== undefined && !timedOut) {
+        result.spawnError = spawnError;
+      }
+      resolve(result);
+    };
+
+    const timeoutTimer = setTimeout(() => {
+      if (settled) {
+        return;
+      }
+      timedOut = true;
+      if (child === undefined) {
+        finish(null);
+        return;
+      }
+      terminateProcessTree(
+        child,
+        (timer) => {
+          sigkillTimer = timer;
+        },
+        () => {
+          if (settled) {
+            return;
+          }
+          fallbackTimer = setTimeout(() => {
+            finish(null);
+          }, KILL_SETTLE_FALLBACK_MS);
+          fallbackTimer.unref?.();
+        },
+      );
+    }, inv.timeout_ms);
+
+    try {
+      child = spawn(inv.command, {
+        cwd: workspaceRoot,
+        shell: true,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      finish(null, message);
+      return;
+    }
+
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string | Buffer) => {
+      stdoutChunks.push(typeof chunk === 'string' ? chunk : chunk.toString('utf8'));
+    });
+    child.stderr?.on('data', (chunk: string | Buffer) => {
+      stderrChunks.push(typeof chunk === 'string' ? chunk : chunk.toString('utf8'));
+    });
+
+    child.on('error', (err) => {
+      finish(null, err.message);
+    });
+
+    child.on('close', (code) => {
+      finish(code);
+    });
+  });
 }
 
 function writeBaselineFile(filePath: string, baseline: InvariantsBaseline): void {
@@ -128,7 +253,9 @@ function writeBaselineFile(filePath: string, baseline: InvariantsBaseline): void
   fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 }
 
-export function checkInvariants(options: CheckInvariantsOptions): CheckInvariantsResult {
+export async function checkInvariants(
+  options: CheckInvariantsOptions,
+): Promise<CheckInvariantsResult> {
   const ratchet = options.ratchet ?? false;
   const { profile } = loadProjectProfile(options.workspaceRoot);
 
@@ -144,11 +271,56 @@ export function checkInvariants(options: CheckInvariantsOptions): CheckInvariant
   const manifest = loadInvariantsManifest(options.workspaceRoot, manifestRel);
   const baselineLoaded = loadInvariantsBaseline(options.workspaceRoot, baselineRel);
 
+  const invariants = manifest.data.invariants;
+  const executions = new Array<CommandExecutionResult | undefined>(invariants.length);
+  const runnableIndices: number[] = [];
+
+  for (let i = 0; i < invariants.length; i += 1) {
+    const inv = invariants[i];
+    if (inv?.enabled) {
+      runnableIndices.push(i);
+    }
+  }
+
+  const concurrency = Math.max(
+    1,
+    Math.min(DEFAULT_MAX_CONCURRENCY, os.availableParallelism()),
+  );
+  const workerCount = Math.min(concurrency, runnableIndices.length);
+  let nextQueuePos = 0;
+
+  const workers: Array<Promise<void>> = [];
+  for (let w = 0; w < workerCount; w += 1) {
+    workers.push(
+      (async (): Promise<void> => {
+        while (nextQueuePos < runnableIndices.length) {
+          const queuePos = nextQueuePos;
+          nextQueuePos += 1;
+          const idx = runnableIndices[queuePos];
+          if (idx === undefined) {
+            continue;
+          }
+          const inv = invariants[idx];
+          if (inv === undefined) {
+            continue;
+          }
+          executions[idx] = await executeInvariantCommand(inv, options.workspaceRoot);
+        }
+      })(),
+    );
+  }
+  await Promise.all(workers);
+
   const nextBaselines: Record<string, number> = { ...baselineLoaded.data.baselines };
   let baselineUpdated = false;
   const results: InvariantRunResult[] = [];
 
-  for (const inv of manifest.data.invariants) {
+  for (let i = 0; i < invariants.length; i += 1) {
+    const inv = invariants[i];
+    if (inv === undefined) {
+      continue;
+    }
+
     if (!inv.enabled) {
       results.push({
         id: inv.id,
@@ -162,7 +334,20 @@ export function checkInvariants(options: CheckInvariantsOptions): CheckInvariant
       continue;
     }
 
-    const exec = executeInvariantCommand(inv, options.workspaceRoot);
+    const exec = executions[i];
+    if (exec === undefined) {
+      results.push({
+        id: inv.id,
+        mode: inv.mode,
+        status: 'fail',
+        exitCode: null,
+        durationMs: 0,
+        timedOut: false,
+        reason: 'Failed to execute command: missing execution result',
+      });
+      continue;
+    }
+
     const baseResult: InvariantRunResult = {
       id: inv.id,
       mode: inv.mode,

@@ -140,6 +140,139 @@ export function parseNpmPackJson(stdout) {
   throw new Error(`Unable to parse JSON output from npm pack --json:\n${stdout}`);
 }
 
+function stripFencedCodeBlocks(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const output = [];
+  let fenceChar = null;
+  let fenceLength = 0;
+
+  for (const line of lines) {
+    if (fenceChar === null) {
+      const openMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (openMatch) {
+        fenceChar = openMatch[1][0];
+        fenceLength = openMatch[1].length;
+        continue;
+      }
+      output.push(line);
+    } else {
+      const closeMatch = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLength) {
+        fenceChar = null;
+        fenceLength = 0;
+      }
+    }
+  }
+
+  return output.join('\n');
+}
+
+function stripInlineCode(markdown) {
+  let result = '';
+  let i = 0;
+  while (i < markdown.length) {
+    if (markdown[i] === '`') {
+      let tickEnd = i;
+      while (tickEnd < markdown.length && markdown[tickEnd] === '`') {
+        tickEnd += 1;
+      }
+      const tickCount = tickEnd - i;
+      const closingFence = '`'.repeat(tickCount);
+      let closeIdx = markdown.indexOf(closingFence, tickEnd);
+      while (closeIdx !== -1) {
+        const before = markdown[closeIdx - 1];
+        const after = markdown[closeIdx + tickCount];
+        if (before !== '`' && after !== '`') {
+          break;
+        }
+        closeIdx = markdown.indexOf(closingFence, closeIdx + 1);
+      }
+      if (closeIdx !== -1) {
+        i = closeIdx + tickCount;
+        continue;
+      }
+      result += markdown.slice(i, tickEnd);
+      i = tickEnd;
+      continue;
+    }
+    result += markdown[i];
+    i += 1;
+  }
+  return result;
+}
+
+function normalizePackedPath(rawPath) {
+  return String(rawPath).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
+function isIgnoredLinkTarget(target) {
+  return (
+    target.length === 0 ||
+    target.startsWith('#') ||
+    target.startsWith('//') ||
+    /^(?:https?:|mailto:|data:)/i.test(target)
+  );
+}
+
+export function validateReadmeRelativeLinks(readmeContent, packedPaths) {
+  const normalizedPacked = new Set();
+  for (const packedPath of packedPaths) {
+    const normalized = normalizePackedPath(packedPath);
+    if (normalized.length > 0) {
+      normalizedPacked.add(normalized);
+    }
+  }
+
+  const sanitized = stripInlineCode(stripFencedCodeBlocks(String(readmeContent)));
+  const linkPattern = /!?\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+["'][^"']*["'])?\s*\)/g;
+  const broken = [];
+  const seenBroken = new Set();
+
+  let match;
+  while ((match = linkPattern.exec(sanitized)) !== null) {
+    const rawTarget = (match[1] ?? match[2] ?? '').trim();
+    if (isIgnoredLinkTarget(rawTarget)) {
+      continue;
+    }
+
+    const withoutQueryOrHash = rawTarget.split(/[?#]/, 1)[0];
+    if (withoutQueryOrHash.length === 0) {
+      continue;
+    }
+
+    let decoded = withoutQueryOrHash;
+    try {
+      decoded = decodeURIComponent(withoutQueryOrHash);
+    } catch {
+      // Preserve raw target when percent-encoding is invalid.
+    }
+
+    const slashNormalized = decoded.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (slashNormalized.length === 0 || slashNormalized === '.') {
+      continue;
+    }
+
+    const resolved = path.posix
+      .normalize(slashNormalized)
+      .replace(/^\.\//, '')
+      .replace(/\/+$/, '');
+    if (resolved.length === 0 || resolved === '.') {
+      continue;
+    }
+
+    const escapesRoot = resolved === '..' || resolved.startsWith('../');
+    if ((escapesRoot || !normalizedPacked.has(resolved)) && !seenBroken.has(rawTarget)) {
+      seenBroken.add(rawTarget);
+      broken.push(rawTarget);
+    }
+  }
+
+  return {
+    ok: broken.length === 0,
+    broken,
+  };
+}
+
 function collectFilesRecursively(dir) {
   if (!fs.existsSync(dir)) {
     return [];
@@ -356,6 +489,14 @@ function main() {
       (file) => file.endsWith('.js.map'),
     );
     assert(installedDistMaps.length === 0, 'Installed dist/ contains *.js.map files');
+
+    const installedReadmePath = path.join(installedPkgDir, 'README.md');
+    const installedReadmeContent = fs.readFileSync(installedReadmePath, 'utf8');
+    const readmeLinksCheck = validateReadmeRelativeLinks(installedReadmeContent, packedPaths);
+    assert(
+      readmeLinksCheck.ok,
+      `Installed README.md contains broken relative link(s): ${readmeLinksCheck.broken.join(', ')}`,
+    );
 
     const versionOut = runInstalledBin(sandboxDir, ['--version']).trim();
     assert(

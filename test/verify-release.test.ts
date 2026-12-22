@@ -154,4 +154,76 @@ describe('verify-release deterministic validator', () => {
     });
     expect(cliBadFormat.status).toBe(2);
   });
+
+  describe('prCheck mode', () => {
+    it('passes with valid current version and empty [Unreleased] section (LF and CRLF)', () => {
+      const dir = makeTempDir('unchained-rel-pr-ok-');
+      const changelogLf = [
+        '# Changelog',
+        '',
+        '## [Unreleased]',
+        '',
+        '## [2.1.0] - 2026-12-20',
+        '',
+        '### Added',
+        '',
+        '- Docs drift guard.',
+        '',
+      ].join('\n');
+
+      const lfFixture = writeReleaseFixture(dir, '2.1.0', changelogLf);
+      const lfResult = verifyReleaseConsistency({ ...lfFixture, prCheck: true });
+      expect(lfResult.ok).toBe(true);
+      expect(lfResult.errors).toEqual([]);
+
+      const crlfDir = makeTempDir('unchained-rel-pr-crlf-');
+      const crlfFixture = writeReleaseFixture(
+        crlfDir,
+        '2.1.0',
+        changelogLf.replace(/\n/g, '\r\n'),
+      );
+      const crlfResult = verifyReleaseConsistency({ ...crlfFixture, prCheck: true });
+      expect(crlfResult.ok).toBe(true);
+      expect(crlfResult.errors).toEqual([]);
+    });
+
+    it('fails when [Unreleased] is missing, below current version, or current version is missing', () => {
+      const missingUnreleasedDir = makeTempDir('unchained-rel-pr-no-unrel-');
+      const missingUnreleased = writeReleaseFixture(
+        missingUnreleasedDir,
+        '2.1.0',
+        '# Changelog\n\n## [2.1.0] - 2026-12-20\n\n- Notes.\n',
+      );
+      const missingUnreleasedRes = verifyReleaseConsistency({
+        ...missingUnreleased,
+        prCheck: true,
+      });
+      expect(missingUnreleasedRes.ok).toBe(false);
+      expect(
+        missingUnreleasedRes.errors.some((e) => e.includes('missing section "## [Unreleased]"')),
+      ).toBe(true);
+
+      const orderDir = makeTempDir('unchained-rel-pr-order-');
+      const badOrder = writeReleaseFixture(
+        orderDir,
+        '2.1.0',
+        '# Changelog\n\n## [2.1.0] - 2026-12-20\n\n- Notes.\n\n## [Unreleased]\n',
+      );
+      const badOrderRes = verifyReleaseConsistency({ ...badOrder, prCheck: true });
+      expect(badOrderRes.ok).toBe(false);
+      expect(badOrderRes.errors.some((e) => e.includes('must appear above'))).toBe(true);
+
+      const missingVerDir = makeTempDir('unchained-rel-pr-no-ver-');
+      const missingVer = writeReleaseFixture(
+        missingVerDir,
+        '2.2.0',
+        '# Changelog\n\n## [Unreleased]\n\n## [2.1.0] - 2026-12-20\n\n- Notes.\n',
+      );
+      const missingVerRes = verifyReleaseConsistency({ ...missingVer, prCheck: true });
+      expect(missingVerRes.ok).toBe(false);
+      expect(
+        missingVerRes.errors.some((e) => e.includes('missing section "## [2.2.0] - YYYY-MM-DD"')),
+      ).toBe(true);
+    });
+  });
 });

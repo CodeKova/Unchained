@@ -212,7 +212,7 @@ To prevent waterfall over-specification while keeping decisions traceable:
   - Deferrable unknowns are logged in **`Open Questions`** with an explicit `owner` and `trigger`.
 - **`/spec-roadmap`:** Maintains `specs-workspace/roadmap.md` (index across `now`, `next`, and `future` horizons) paired **1:1 with the sibling source-of-truth artifact `specs-workspace/roadmap-sot.md`**.
   - Each increment and shared architecture section in `roadmap-sot.md` is wrapped in HTML anchors (`<!-- sot:increment id="<id>" -->` ... `<!-- /sot:increment -->` and `<!-- sot:section id="<id>" -->` ... `<!-- /sot:section -->`).
-  - `roadmap.md` links each entry via a line-range reference (`SoT: [roadmap-sot.md#L<start>-L<end>](roadmap-sot.md#L<start>-L<end>)`).
+  - `roadmap.md` links each entry via a line-range reference (`SoT: roadmap-sot.md (lines start–end)`).
   - Validate or refresh line ranges deterministically with `unchained roadmap-index --check` or `unchained roadmap-index --reindex` (findings: `ANCHOR_MISSING`, `ANCHOR_DUPLICATE`, `ANCHOR_UNCLOSED`, `RANGE_STALE`).
 
 ---

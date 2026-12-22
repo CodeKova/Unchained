@@ -54,6 +54,9 @@ jobs:
       - name: Verify release metadata (CHANGELOG)
         run: node scripts/verify-release.mjs --format json
 
+      - name: Verify release metadata (PR check / Unreleased)
+        run: node scripts/verify-release.mjs --pr-check --format json
+
       - name: Lint living specs corpus (unchained)
         run: node ./bin/unchained.js lint specs-workspace/specs --corpus
 

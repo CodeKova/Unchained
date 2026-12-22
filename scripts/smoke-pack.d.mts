@@ -12,4 +12,13 @@ export interface NpmPackEntry {
   files: NpmPackFileEntry[];
 }
 
+export interface ReadmeLinksValidationResult {
+  ok: boolean;
+  broken: string[];
+}
+
 export function parseNpmPackJson(stdout: string): NpmPackEntry[];
+export function validateReadmeRelativeLinks(
+  readmeContent: string,
+  packedPaths: ReadonlySet<string> | readonly string[],
+): ReadmeLinksValidationResult;

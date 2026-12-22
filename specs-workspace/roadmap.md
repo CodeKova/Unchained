@@ -17,7 +17,8 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 ## Active Increment
 <!-- Horizon: now -->
 
-- `docs-drift-guard-and-canonical-reference` (Tier 3, `OUT-2`, `OUT-3`, parcial `OUT-1`; `DEC-03`..`DEC-09`) — Implementa los 6 guardrails deterministas offline (`scripts/check-docs-drift.mjs`, `docs/.i18n-manifest.json`, `scripts/verify-release.mjs --pr-check`, `scripts/smoke-pack.mjs`, `inv-docs-drift-01`, `ci.yml`), crea `docs/reference/{CLI_REFERENCE,SKILLS_AND_CONTRACTS}.md`, compacta `AGENTS.md` (`<=100L`, EN-only), añade `[Unreleased]` en `CHANGELOG.md`, alinea `.agents/rules/post-verify-docs-sync.md` y corrige los 2 enlaces rotos `UG-04`. SoT: [artifacts/docs-architecture-and-drift-guard/sot.md#L115-L145](artifacts/docs-architecture-and-drift-guard/sot.md#L115-L145) `L115-L145`
+*(vacío — pendiente de promoción desde `## Next Increment`)*
+
 
 ## Next Increment
 <!-- Horizon: next -->
@@ -131,3 +132,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 - [x] federated-memory-self-hosted-ci (archived 2026-12-22)
 - [x] agy-host-isolation-negative-e2e (archived 2026-12-22)
 - [x] memory-embeddings-empirical-benchmark (archived 2026-12-22)
+- [x] docs-drift-guard-and-canonical-reference (archived 2026-12-22)

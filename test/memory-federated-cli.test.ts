@@ -381,7 +381,7 @@ describe('unchained memory federated CLI (in-process)', () => {
     const payload = JSON.parse(res.stdout) as IndexMemoryResult;
     expect(fs.existsSync(getMasterIndexPath(ws))).toBe(true);
     expect(fs.existsSync(getMasterIndexPath(subDir))).toBe(false);
-    expect(payload.manifestPath).toBe(getMasterIndexPath(ws));
+    expect(payload.manifestPath).toBe(getMasterIndexPath(fs.realpathSync.native(ws)));
   });
 
   it.each([

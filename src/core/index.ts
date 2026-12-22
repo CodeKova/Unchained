@@ -400,13 +400,43 @@ export type {
   GuardHookDecision,
   GuardHookEvaluateOptions,
 } from './guard-hook.js';
-export { buildImpactMap } from './impact.js';
+export { buildImpactMap, isGlobalManifestFile } from './impact.js';
 export type {
   ImpactMapOptions,
   ImpactMapResult,
+  ImpactNotice,
+  ImpactNoticeCode,
   ImpactReason,
   SourceImpactEntry,
 } from './impact.js';
+export {
+  ALLOWED_CACHE_ENV_KEYS,
+  collectInputHashes,
+  computeGlobalGateHash,
+  computeTaskGateHash,
+  createEmptyGateCache,
+  diffCacheInputHashes,
+  GATE_CACHE_FILENAME,
+  GATE_CACHE_RELATIVE_DIR,
+  GATE_CACHE_SCHEMA_VERSION,
+  getGateCacheDir,
+  getGateCachePath,
+  GLOBAL_CACHE_INPUT_FILES,
+  hashFileOrMissing,
+  lookupGateCacheEntry,
+  readGateCache,
+  recordGateCachePass,
+  writeGateCacheAtomic,
+} from './gate-cache.js';
+export type {
+  ComputeGlobalGateHashOptions,
+  ComputeTaskGateHashOptions,
+  GateCacheEntry,
+  GateCacheFile,
+  GateCacheReadResult,
+  LookupGateCacheEntryOptions,
+  RecordGateCachePassOptions,
+} from './gate-cache.js';
 export {
   classifyTamperViolation,
   computeViolationFingerprint,

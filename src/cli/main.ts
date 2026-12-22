@@ -76,6 +76,7 @@ import {
   runInitPrompts,
 } from './init-prompt.js';
 import { handleDoctor } from './commands/doctor.js';
+import { handleGate } from './commands/gate.js';
 import { isCliSubcommand } from './commands/registry.js';
 import { resolveCliRuntime } from './runtime.js';
 import type { CliRuntime } from './runtime.js';
@@ -757,6 +758,7 @@ function printHelp(runtime: CliRuntime): void {
     '  unchained lock --mark-verified --change <id> --audit <path> [--format text|json]',
     '  unchained unlock [--format text|json]',
     '  unchained guard-hook [--mode apply-lock]',
+    '  unchained gate --fast [--base <ref>] [--no-cache] [--format text|json]',
     '  unchained impact [--change <id>] [--files <paths...>] [--base <ref>] [--format text|json]',
     '  unchained tamper-check [--base <ref>] [--head <ref>] [--require-lock] [--strict] [--format text|json]',
     '  unchained tamper-revert --change <id> --digest-out <path> [--format text|json]',
@@ -2952,6 +2954,13 @@ export async function runCli(
   }
   if (command === 'doctor') {
     return await handleDoctor(argv.slice(1), {
+      cwd: runtime.cwd,
+      stdout: runtime.stdout,
+      stderr: runtime.stderr,
+    });
+  }
+  if (command === 'gate') {
+    return handleGate(argv.slice(1), {
       cwd: runtime.cwd,
       stdout: runtime.stdout,
       stderr: runtime.stderr,

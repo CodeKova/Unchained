@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { buildImpactMap } from '../src/core/impact.js';
+import { buildImpactMap, isGlobalManifestFile } from '../src/core/impact.js';
 import { runCliInProcess } from './_helpers/cli-harness.js';
 import { removeDirWithRetry } from './_helpers/fs-cleanup.js';
 import { createGitRepoTemplate, runGit, type GitRepoTemplate } from './_helpers/git-fixture.js';
@@ -286,5 +286,142 @@ targets:
     expect(result.notices).toHaveLength(1);
     expect(result.notices[0]?.code).toBe('IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS');
     expect(result.notices[0]?.files).toEqual(['pkg/worker.go']);
+  });
+
+  // @sc-impact-04
+  const ALL_GLOBAL_MANIFESTS = [
+    'package.json',
+    'pnpm-lock.yaml',
+    'tsconfig.json',
+    'tsconfig.build.json',
+    'tsconfig.evals.json',
+    'vitest.config.ts',
+    'eslint.config.mjs',
+    '.dependency-cruiser.cjs',
+    '.unchained/invariants.yaml',
+    'src/cli/bin.ts',
+  ] as const;
+
+  it.each(ALL_GLOBAL_MANIFESTS)(
+    '@sc-impact-04 flags %s as requiring full suite',
+    (manifest) => {
+      const root = createTempWorkspace();
+      expect(isGlobalManifestFile(manifest)).toBe(true);
+
+      const result = buildImpactMap({
+        workspaceRoot: root,
+        files: [manifest],
+      });
+
+      expect(result.fullSuiteRequired).toBe(true);
+      expect(result.fullSuiteReasons).toEqual([manifest]);
+    },
+  );
+
+  it('@sc-impact-04 detects all root manifests in git diff before non-code exclusion and preserves @sc-impact-03 for README.md and config.yaml', async () => {
+    expect(isGlobalManifestFile('README.md')).toBe(false);
+    expect(isGlobalManifestFile('config.yaml')).toBe(false);
+    expect(isGlobalManifestFile('src/core/impact.ts')).toBe(false);
+
+    const root = cloneGitWorkspace();
+    writeFile(root, 'README.md', '# Initial\n');
+    writeFile(root, 'config.yaml', 'mode: dev\n');
+    writeFile(root, 'tsconfig.json', '{"compilerOptions":{}}\n');
+    writeFile(root, '.unchained/invariants.yaml', 'invariants: []\n');
+    for (const manifest of ALL_GLOBAL_MANIFESTS) {
+      if (manifest === 'tsconfig.json' || manifest === '.unchained/invariants.yaml') {
+        continue;
+      }
+      writeFile(root, manifest, '// initial\n');
+    }
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'initial']);
+
+    // Isolated doc/config change keeps fullSuiteRequired false (@sc-impact-03)
+    runGit(root, ['checkout', '-b', 'feat/docs-only']);
+    writeFile(root, 'README.md', '# Updated docs\n');
+    writeFile(root, 'config.yaml', 'mode: prod\n');
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'docs only']);
+
+    const docsOnly = buildImpactMap({ workspaceRoot: root, baseRef: 'main' });
+    expect(docsOnly.fullSuiteRequired).toBe(false);
+    expect(docsOnly.fullSuiteReasons).toEqual([]);
+    expect(docsOnly.sources).toEqual([]);
+    expect(docsOnly.degraded).toBe(false);
+    expect(docsOnly.notices).toEqual([]);
+
+    // Manifest changes trigger fullSuiteRequired even for .json/.yaml/.unchained/ paths
+    runGit(root, ['checkout', '-b', 'feat/manifest-changes', 'main']);
+    for (const manifest of ALL_GLOBAL_MANIFESTS) {
+      writeFile(root, manifest, '// updated\n');
+    }
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'update manifests']);
+
+    const cliRun = await runCliInProcess(
+      ['impact', '--base', 'main', '--format', 'json'],
+      { cwd: root },
+    );
+    expect(cliRun.exitCode).toBe(0);
+    const parsed = JSON.parse(cliRun.stdout) as {
+      fullSuiteRequired: boolean;
+      fullSuiteReasons: string[];
+    };
+    const expectedSorted = [...ALL_GLOBAL_MANIFESTS].sort((a, b) => a.localeCompare(b));
+    expect(parsed.fullSuiteRequired).toBe(true);
+    expect(parsed.fullSuiteReasons).toEqual(expectedSorted);
+  });
+
+  // @sc-impact-05
+  it('@sc-impact-05 includes untracked files on valid base and degrades fail-closed with GIT_DIFF_UNAVAILABLE on invalid base', async () => {
+    const root = cloneGitWorkspace();
+    writeFile(root, 'README.md', '# Base\n');
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-m', 'initial']);
+
+    // Add untracked module and linked test without staging or committing
+    writeFile(root, 'src/core/fresh-mod.ts', 'export const fresh = () => 123;\n');
+    writeFile(
+      root,
+      'test/fresh-mod.test.ts',
+      "import { fresh } from '../src/core/fresh-mod.js';\nconsole.log(fresh());\n",
+    );
+
+    const invalidBase = buildImpactMap({
+      workspaceRoot: root,
+      baseRef: 'ref-inexistente',
+    });
+    expect(invalidBase.degraded).toBe(true);
+    expect(invalidBase.fullSuiteRequired).toBe(true);
+    expect(invalidBase.notices).toHaveLength(1);
+    expect(invalidBase.notices[0]?.code).toBe('GIT_DIFF_UNAVAILABLE');
+    expect(invalidBase.notices[0]?.files).toEqual(['ref-inexistente']);
+    expect(invalidBase.notices[0]?.message).toContain('ref-inexistente');
+
+    const cliInvalid = await runCliInProcess(
+      ['impact', '--base', 'ref-inexistente', '--format', 'json'],
+      { cwd: root },
+    );
+    expect(cliInvalid.exitCode).toBe(0);
+    const parsedInvalid = JSON.parse(cliInvalid.stdout) as {
+      degraded: boolean;
+      fullSuiteRequired: boolean;
+      notices: Array<{ code: string; files?: string[] }>;
+    };
+    expect(parsedInvalid.degraded).toBe(true);
+    expect(parsedInvalid.fullSuiteRequired).toBe(true);
+    expect(parsedInvalid.notices[0]?.code).toBe('GIT_DIFF_UNAVAILABLE');
+
+    const validBase = buildImpactMap({
+      workspaceRoot: root,
+      baseRef: 'main',
+    });
+    expect(validBase.degraded).toBe(false);
+    expect(validBase.fullSuiteRequired).toBe(false);
+    expect(validBase.fullSuiteReasons).toEqual([]);
+    expect(validBase.sources).toEqual(['src/core/fresh-mod.ts']);
+    expect(validBase.impactedTests).toEqual(['test/fresh-mod.test.ts']);
+    expect(validBase.bySource[0]?.reasons).toEqual(['import-graph']);
   });
 });

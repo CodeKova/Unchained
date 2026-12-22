@@ -49,6 +49,7 @@
     "build:clean": "node scripts/build-incremental.mjs --clean",
     "build:evals": "node -e \"require('node:fs').rmSync('dist-evals',{recursive:true,force:true})\" && tsc -p tsconfig.evals.json && node -e \"const fs=require('node:fs');fs.mkdirSync('dist-evals/integrations/laya',{recursive:true});fs.copyFileSync('src/integrations/laya/calibrated-defaults.json','dist-evals/integrations/laya/calibrated-defaults.json')\"",
     "lint": "tsc --noEmit && eslint . --cache --cache-location node_modules/.cache/unchained-gates/.eslintcache --cache-strategy content",
+    "gate:fast": "node bin/unchained.js gate --fast",
     "test": "vitest run",
     "test:pack": "node scripts/smoke-pack.mjs",
     "check:arch": "depcruise src --config .dependency-cruiser.cjs",

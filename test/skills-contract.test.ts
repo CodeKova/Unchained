@@ -41,7 +41,7 @@ const REQUIRED_SOURCE_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<stri
   ['spec-explore', ['specs-workspace/specs/', 'specs-workspace/roadmap-sot.md', 'shared-architecture', 'unchained roadmap-index --check', 'RANGE_STALE', 'unchained resolve-skills --phase spec-explore --format json', '/spec-hotfix', '/spec-reconcile']],
   ['spec-propose', ['unchained resolve-skills --phase spec-propose --format json', 'content: |', 'unchained archive <change-id> --dry-run', '## Parallel Execution Plan', '| Wave | Lane | Tasks | Exclusive files | Depends on |', 'unchained check-plan', '## Must-Be-True', 'roadmap-sot.md#L<start>-L<end>', 'TestGen-LLM', 'ACH', 'agile-testing-philosophy.md', 'unchained next']],
   ['spec-reconcile', ['Lane 0', 'needs-spec-reconcile', 'unchained drift --format json', 'delta.yaml', 'base_sha256: null', 'unchained lint --corpus', '/spec-verify <change-id>']],
-  ['spec-apply', ['## 1. Clean-Session Start and Oracle Lock', 'unchained lock --change <id>', 'unchained impact --change <id>', 'unchained resolve-skills --phase spec-apply --change <id> --format json', 'TestGen-LLM', 'ACH', 'locked_paths_during_apply', 'Orchestrated Lane Mode', 'applier-<lane>', '[escape-valve]', '[blocked]', 'unchained next']],
+  ['spec-apply', ['## 1. Clean-Session Start and Oracle Lock', 'unchained lock --change <id>', 'unchained impact --change <id>', 'unchained resolve-skills --phase spec-apply --change <id> --format json', 'unchained gate --fast', 'TestGen-LLM', 'ACH', 'locked_paths_during_apply', 'Orchestrated Lane Mode', 'applier-<lane>', '[escape-valve]', '[blocked]', 'unchained next']],
   ['spec-verify', ['unchained tamper-check --require-lock --strict', 'unchained check-invariants', 'Must-Be-True', '.unchained/project-guidelines.md', 'ponytail-oracle-rubric.md', 'lock --reconcile', 'lock --mark-verified', 'tamper-revert', 'verify-audit.json', 'LOCK_V1_MIGRATED_TO_V2']],
   ['spec-archive', ['.unchained/.apply-lock.json', 'unchained archive <change-id> --dry-run', 'git merge-tree', 'specs-workspace/specs/', 'unchained lint --corpus', 'specs-workspace/roadmap.md', '/spec-roadmap']],
   ['spec-wire', ['.unchained/wires/', '--to all', 'unwire', 'unchained sync --update-lock', 'unchained resolve-skills']],
@@ -136,7 +136,7 @@ describe('skills-contract (consolidated)', () => {
       if (m[1]) expect(VALID_CLI_COMMANDS.has(m[1]), `unknown '${m[1]}' in ${name}`).toBe(true);
     }
   });
-  // @sc-init-13 @sc-wf-11 @sc-ptlm-06 @sc-rsot-05 @sc-ap-03 @sc-ar-01
+  // @sc-init-13 @sc-wf-11 @sc-ptlm-06 @sc-rsot-05 @sc-ap-03 @sc-ar-01 @sc-gate-04
   test.each(REQUIRED_SOURCE_TOKENS)('preserves contract tokens in skills/%s/SKILL.md', (name, tokens) => {
     const src = getSnap(name).source;
     for (const token of tokens) expect(src, `${name} missing '${token}'`).toContain(token);

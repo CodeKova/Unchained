@@ -5,9 +5,17 @@ import { matchesAnyGlob, toPosixPath } from './apply-lock.js';
 import { loadProjectProfile } from './config.js';
 import { loadDeltaFile } from './delta.js';
 import type { DeltaManifest } from './delta.js';
-import type { DegradationNotice } from './tamper-check.js';
+import type { DegradationNoticeCode } from './tamper-check.js';
 
 export type ImpactReason = 'import-graph' | 'delta-impact-map' | 'scenario-tag';
+
+export type ImpactNoticeCode = DegradationNoticeCode | 'GIT_DIFF_UNAVAILABLE';
+
+export interface ImpactNotice {
+  code: ImpactNoticeCode;
+  message: string;
+  files?: string[];
+}
 
 export interface SourceImpactEntry {
   source: string;
@@ -34,8 +42,26 @@ export interface ImpactMapResult {
   impactedSpecs: string[];
   scenarioTags: string[];
   bySource: SourceImpactEntry[];
+  fullSuiteRequired: boolean;
+  fullSuiteReasons: string[];
   degraded: boolean;
-  notices: DegradationNotice[];
+  notices: ImpactNotice[];
+}
+
+const GLOBAL_MANIFEST_FILES = new Set([
+  'package.json',
+  'pnpm-lock.yaml',
+  'vitest.config.ts',
+  'eslint.config.mjs',
+  '.dependency-cruiser.cjs',
+  '.unchained/invariants.yaml',
+  'src/cli/bin.ts',
+]);
+const TSCONFIG_MANIFEST_RE = /^tsconfig(?:\.[^/]+)?\.json$/;
+
+export function isGlobalManifestFile(relPosix: string): boolean {
+  const normalized = toPosixPath(relPosix.trim());
+  return GLOBAL_MANIFEST_FILES.has(normalized) || TSCONFIG_MANIFEST_RE.test(normalized);
 }
 
 const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx']);
@@ -232,9 +258,18 @@ function extractScenarioTags(content: string): string[] {
   return [...tags].sort((a, b) => a.localeCompare(b));
 }
 
-function getGitChangedFiles(workspaceRoot: string, baseRef: string): string[] {
+interface GitChangedFilesResult {
+  files: string[];
+  baseDiffFailed: boolean;
+  baseDiffError?: string;
+}
+
+function getGitChangedFiles(workspaceRoot: string, baseRef: string): GitChangedFilesResult {
   const changed = new Set<string>();
-  const run = (args: string[]): void => {
+  let baseDiffFailed = false;
+  let baseDiffError: string | undefined;
+
+  const run = (args: string[], isBaseDiff = false): void => {
     try {
       const out = execFileSync('git', args, {
         cwd: workspaceRoot,
@@ -247,14 +282,26 @@ function getGitChangedFiles(workspaceRoot: string, baseRef: string): string[] {
           changed.add(trimmed);
         }
       }
-    } catch {
-      // Ignore if git diff fails in non-git or empty repo
+    } catch (err) {
+      if (isBaseDiff) {
+        baseDiffFailed = true;
+        baseDiffError = err instanceof Error ? err.message : String(err);
+      }
     }
   };
 
-  run(['diff', '--name-only', `${baseRef}...HEAD`]);
+  run(['diff', '--name-only', `${baseRef}...HEAD`], true);
   run(['diff', '--name-only', 'HEAD']);
-  return [...changed].sort((a, b) => a.localeCompare(b));
+  run(['ls-files', '--others', '--exclude-standard']);
+
+  const result: GitChangedFilesResult = {
+    files: [...changed].sort((a, b) => a.localeCompare(b)),
+    baseDiffFailed,
+  };
+  if (baseDiffError !== undefined) {
+    result.baseDiffError = baseDiffError;
+  }
+  return result;
 }
 
 export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
@@ -379,18 +426,31 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
     }
   }
 
-  // 4. Determine target source files
+  // 4. Determine target source files and global manifest triggers
   const sourceSet = new Set<string>();
+  const fullSuiteReasonSet = new Set<string>();
+  let baseDiffFailed = false;
+  let baseDiffError: string | undefined;
+
   if (options.files !== undefined) {
     for (const f of options.files) {
       const normalized = toPosixPath(f.trim());
       if (normalized.length > 0) {
+        if (isGlobalManifestFile(normalized)) {
+          fullSuiteReasonSet.add(normalized);
+        }
         sourceSet.add(normalized);
       }
     }
   }
   if (options.baseRef !== undefined && options.baseRef.trim().length > 0) {
-    for (const changed of getGitChangedFiles(rootAbs, options.baseRef.trim())) {
+    const gitResult = getGitChangedFiles(rootAbs, options.baseRef.trim());
+    baseDiffFailed = gitResult.baseDiffFailed;
+    baseDiffError = gitResult.baseDiffError;
+    for (const changed of gitResult.files) {
+      if (isGlobalManifestFile(changed)) {
+        fullSuiteReasonSet.add(changed);
+      }
       if (!isExcludedNonCodeForBase(changed) && !isTestFile(changed, stepGlobs)) {
         sourceSet.add(changed);
       }
@@ -504,16 +564,25 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
   }
 
   const nonTsJsSources = sources.filter((s) => !isCodeFile(s));
-  const degraded = nonTsJsSources.length > 0;
-  const notices: DegradationNotice[] = degraded
-    ? [
-        {
-          code: 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS',
-          message: `Import graph analysis is unavailable for ${String(nonTsJsSources.length)} non-TS/JS source file(s); delta.yaml and @sc-... tag mapping applied.`,
-          files: nonTsJsSources,
-        },
-      ]
-    : [];
+  const fullSuiteReasons = [...fullSuiteReasonSet].sort((a, b) => a.localeCompare(b));
+  const fullSuiteRequired = fullSuiteReasons.length > 0 || baseDiffFailed;
+  const degraded = nonTsJsSources.length > 0 || baseDiffFailed;
+  const notices: ImpactNotice[] = [];
+  if (baseDiffFailed) {
+    const refLabel = options.baseRef?.trim() ?? '';
+    notices.push({
+      code: 'GIT_DIFF_UNAVAILABLE',
+      message: `Unable to compute git diff against base ref "${refLabel}": ${baseDiffError ?? 'git diff failed'}. Escalating fail-closed to full suite.`,
+      files: refLabel.length > 0 ? [refLabel] : [],
+    });
+  }
+  if (nonTsJsSources.length > 0) {
+    notices.push({
+      code: 'IMPORT_GRAPH_UNAVAILABLE_NON_TS_JS',
+      message: `Import graph analysis is unavailable for ${String(nonTsJsSources.length)} non-TS/JS source file(s); delta.yaml and @sc-... tag mapping applied.`,
+      files: nonTsJsSources,
+    });
+  }
 
   const result: ImpactMapResult = {
     ok: true,
@@ -523,6 +592,8 @@ export function buildImpactMap(options: ImpactMapOptions): ImpactMapResult {
     impactedSpecs: [...globalSpecs].sort((a, b) => a.localeCompare(b)),
     scenarioTags: [...globalTags].sort((a, b) => a.localeCompare(b)),
     bySource,
+    fullSuiteRequired,
+    fullSuiteReasons,
     degraded,
     notices,
   };

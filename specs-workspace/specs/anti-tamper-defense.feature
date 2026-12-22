@@ -165,3 +165,17 @@ Feature: Defensa anti-reward hacking en tres capas
       When se ejecuta "unchained sync --update-lock" sobre un workspace limpio
       Then la rúbrica compilada conserva paridad SHA-256 con la fuente declarando "Verdict: Ship."
       And "spec-verify" junto con "tamper-triage-protocol.md" prohíben que Laya autorice reconciliación
+
+    @sc-impact-04
+    Scenario: Invalidación global por manifiestos raíz preservando exclusión de documentación
+      Given un repositorio Git con cambios en "tsconfig.json" junto a ".unchained/invariants.yaml"
+      When el agente calcula impacto con "unchained impact --base main --format json"
+      Then el resultado marca "fullSuiteRequired" verdadero listando los manifiestos en "fullSuiteReasons"
+      And un cambio aislado en "README.md" mantiene "fullSuiteRequired" falso
+
+    @sc-impact-05
+    Scenario: Inclusión de archivos nuevos sin seguimiento con degradación ante base inválida
+      Given un repositorio Git con un módulo TypeScript nuevo sin seguimiento enlazado a una prueba
+      When el agente ejecuta "unchained impact --base ref-inexistente --format json"
+      Then el resultado marca "degraded" con "fullSuiteRequired" verdaderos emitiendo "GIT_DIFF_UNAVAILABLE"
+      And sobre una referencia base válida incluye el archivo nuevo sin seguimiento en el impacto

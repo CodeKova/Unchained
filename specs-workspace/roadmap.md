@@ -1,10 +1,10 @@
 # Roadmap — Unchained 1.x (Post-1.0)
 
-Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-guard/`
+Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-guard_implemented/`
 
 > **Estado:** `@codekova/unchained@1.2.0` en `main` (`d0e7fea`, `47` commits tras `v1.2.0`, `0` cambios activos); los ciclos previos (incluido `open-questions-empirical-closure`) quedaron concluidos. Nueva iniciativa activa (Fase 3 completada el 2026-12-22, pendiente pausa ociosa y sellado `roadmap-resolve --seal`): **Rediseño Documental y Guardrails Anti-Drift (`docs-architecture-and-drift-guard`)**.
 > **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../docs/archive/laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
-> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md), [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
+> **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/docs-architecture-and-drift-guard_implemented/sot.md`](artifacts/docs-architecture-and-drift-guard_implemented/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencias previas en [`artifacts/open-questions-empirical-closure_implemented/sot.md`](artifacts/open-questions-empirical-closure_implemented/sot.md), [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) y [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.
@@ -21,7 +21,7 @@ Active Roadmap Artifact: `specs-workspace/artifacts/docs-architecture-and-drift-
 <!-- Horizon: next -->
 
 
-> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/docs-architecture-and-drift-guard/sot.md`](artifacts/docs-architecture-and-drift-guard/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
+> **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/docs-architecture-and-drift-guard_implemented/sot.md`](artifacts/docs-architecture-and-drift-guard_implemented/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
 
 
 ### Open Questions

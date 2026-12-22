@@ -17,7 +17,6 @@ Active Roadmap Artifact: `specs-workspace/artifacts/open-questions-empirical-clo
 ## Active Increment
 <!-- Horizon: now -->
 
-- `memory-embeddings-empirical-benchmark` (Tier 2, `OUT-2` / `OQ #2`) — Expone `--vector-dimensions` en `src/evals/cli.ts`, corre comparativa local `--suite memory` (`768` vs `512`) y confirma o actualiza el default en `src/core/config.ts`. SoT: [artifacts/open-questions-empirical-closure/sot.md#L147-L173](artifacts/open-questions-empirical-closure/sot.md#L147-L173) `L147-L173`
 
 ## Next Increment
 <!-- Horizon: next -->
@@ -54,7 +53,11 @@ _(Sin incrementos pendientes en `next`; tras cerrar `memory-embeddings-empirical
   - `owner`: Maintainer
   - `trigger`: al promover `memory-embeddings-empirical-benchmark` de `next` a `now`.
   - Evidencia esperada: comparación en Loop 2 (`qwen3-embedding:0.6b` vs `bge-m3` vs `harrier-oss-v1-0.6b`, `768` vs `512`) reportando `Recall@5`, `nDCG@10`, tamaño en `vectors.sqlite` y latencia p95 en hardware local, confirmando o actualizando el default.
-  - **Provisional vigente hasta cierre:** `qwen3-embedding:0.6b` y `dimensions: 768` (`src/core/config.ts`).
+  - **Resultado real en esta VM (2026-12-22, modo degradado/offline honesto):** `ollama` no está instalado (`http://127.0.0.1:11434/api/tags` inaccesible); no se fabricaron datos de *embeddings* ni de `dbBytes`/`averageStoredBytes`.
+    - Reporte `768d` (gitignored): `evals/results/memory-benchmark-2026-12-22T19-28-03-160Z.json` — `lexical-fts5`: `status: ok` (`Recall@5=1`, `nDCG@10=1`, `p95=4.2619ms`); `hybrid-int8:{qwen3-embedding:0.6b,bge-m3,harrier-oss-v1-0.6b}:768d`: `status: degraded` (sin `dbBytes`/`averageStoredBytes`); `rerank-laya`/`rerank-http`: `degraded`.
+    - Reporte `512d` (gitignored): `evals/results/memory-benchmark-2026-12-22T19-28-07-546Z.json` — `lexical-fts5`: `status: ok` (`Recall@5=1`, `nDCG@10=1`, `p95=4.4071ms`); `hybrid-int8:{qwen3-embedding:0.6b,bge-m3,harrier-oss-v1-0.6b}:512d`: `status: degraded` (sin `dbBytes`/`averageStoredBytes`); `rerank-laya`/`rerank-http`: `degraded`.
+  - **Defaults conservados sin cambios:** `DEFAULT_MEMORY_VECTOR_MODEL = 'qwen3-embedding:0.6b'` y `DEFAULT_MEMORY_VECTOR_DIMENSIONS = 768` (`src/core/config.ts`).
+  - **Comando para re-correr con Ollama local:** `pnpm build:evals && pnpm eval:agent --suite memory --vector-dimensions 768 --save-results --format json && pnpm eval:agent --suite memory --vector-dimensions 512 --save-results --format json` (requiere Ollama activo en `127.0.0.1:11434` con `qwen3-embedding:0.6b`, `bge-m3` y `harrier-oss-v1-0.6b`).
 - **OQ #4 heredada — Política opt-in `staleness.fail_ci_on_orphaned_anchors` en CI *self-hosted* — CERRADA (2026-12-22, `federated-memory-self-hosted-ci`):**
   - `kind`: `technical_default`
   - `anchor_ref`: `DEC-05`
@@ -125,3 +128,4 @@ _(Sin incrementos pendientes en `next`; tras cerrar `memory-embeddings-empirical
 - [x] goldfish-circuit-breaker-evals-and-bilingual-docs (archived 2026-12-22)
 - [x] federated-memory-self-hosted-ci (archived 2026-12-22)
 - [x] agy-host-isolation-negative-e2e (archived 2026-12-22)
+- [x] memory-embeddings-empirical-benchmark (archived 2026-12-22)

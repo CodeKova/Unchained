@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -285,6 +285,58 @@ describe('eval runner', () => {
     }
     expect(parsed.tm2c2Simulation.alphaRange).toEqual([0.6, 0.8]);
     expect(parsed.tm2c2Simulation.results.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // @sc-mem-eval-04
+  it('rejects invalid or missing --vector-dimensions values with exit code 2', async () => {
+    const origErr = console.error;
+    console.error = () => undefined;
+    try {
+      expect(await runEvalCli(['--suite', 'memory', '--vector-dimensions', '0'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'memory', '--vector-dimensions', '-1'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'memory', '--vector-dimensions', '1.5'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'memory', '--vector-dimensions', 'abc'])).toBe(2);
+      expect(await runEvalCli(['--suite', 'memory', '--vector-dimensions'])).toBe(2);
+    } finally {
+      console.error = origErr;
+    }
+  });
+
+  // @sc-mem-eval-04
+  it('forwards --vector-dimensions 512 in --suite memory --dry-run --format json', async () => {
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: unknown[]) => {
+      logs.push(args.map((a) => String(a)).join(' '));
+    };
+    try {
+      const code = await runEvalCli([
+        '--suite',
+        'memory',
+        '--dry-run',
+        '--vector-dimensions',
+        '512',
+        '--format',
+        'json',
+      ]);
+      expect(code).toBe(0);
+    } finally {
+      console.log = origLog;
+    }
+
+    const parsed = JSON.parse(logs.join('\n')) as {
+      suite: string;
+      mode: string;
+      variants: { id: string; kind: string; vectorDimensions?: number }[];
+    };
+    expect(parsed.suite).toBe('memory');
+    expect(parsed.mode).toBe('dry-run');
+    const hybridVariants = parsed.variants.filter((v) => v.kind === 'hybrid-int8');
+    expect(hybridVariants.length).toBeGreaterThan(0);
+    for (const variant of hybridVariants) {
+      expect(variant.id).toContain(':512d');
+      expect(variant.vectorDimensions).toBe(512);
+    }
   });
 
   // @sc-mem-eval-03

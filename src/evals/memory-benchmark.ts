@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
@@ -28,7 +29,11 @@ import {
   type ResolvedLayaConfig,
 } from '../core/index.js';
 import { createMemoryRerankerAdapter } from '../integrations/laya/memory-reranker.js';
-import { createMemoryVectorAdapter } from '../integrations/memory-vector/index.js';
+import {
+  createMemoryVectorAdapter,
+  SqliteVectorStore,
+  VECTORS_SQLITE_FILENAME,
+} from '../integrations/memory-vector/index.js';
 import { DEFAULT_RESULTS_DIR, redactSecrets } from './traces.js';
 
 export const MEMORY_QUERY_CLASSES = [
@@ -151,6 +156,9 @@ export interface BenchmarkVariantReport {
   kind: BenchmarkVariantKind;
   status: BenchmarkVariantStatus;
   model?: string;
+  vectorDimensions?: number;
+  dbBytes?: number;
+  averageStoredBytes?: number;
   alpha?: number;
   degradationReason?: string;
   overall: {
@@ -566,6 +574,18 @@ function normalizeTm2c2Alphas(alphas: readonly number[] | undefined): number[] {
   return validated;
 }
 
+function normalizeVectorDimensions(dimensions: number | undefined): number | undefined {
+  if (dimensions === undefined) {
+    return undefined;
+  }
+  if (!Number.isInteger(dimensions) || dimensions <= 0) {
+    throw new MemoryBenchmarkError(
+      `Invalid vectorDimensions ${String(dimensions)}: expected a positive integer.`,
+    );
+  }
+  return dimensions;
+}
+
 function buildDefaultLayaConfig(endpoint: string): ResolvedLayaConfig {
   return {
     enabled: true,
@@ -645,6 +665,9 @@ function aggregateOutcomes(input: {
   outcomes: readonly PerQueryOutcome[];
   baselineExactAnchorRecallAt5?: number;
   model?: string;
+  vectorDimensions?: number;
+  dbBytes?: number;
+  averageStoredBytes?: number;
   alpha?: number;
   degradationReason?: string;
 }): BenchmarkVariantReport {
@@ -714,6 +737,11 @@ function aggregateOutcomes(input: {
     kind: input.kind,
     status: input.status,
     ...(input.model !== undefined ? { model: input.model } : {}),
+    ...(input.vectorDimensions !== undefined ? { vectorDimensions: input.vectorDimensions } : {}),
+    ...(input.dbBytes !== undefined ? { dbBytes: input.dbBytes } : {}),
+    ...(input.averageStoredBytes !== undefined
+      ? { averageStoredBytes: input.averageStoredBytes }
+      : {}),
     ...(input.alpha !== undefined ? { alpha: input.alpha } : {}),
     ...(input.degradationReason !== undefined
       ? { degradationReason: input.degradationReason }
@@ -798,6 +826,8 @@ export async function runMemoryBenchmark(
   const dryRun = options.dryRun === true;
   const models = options.models && options.models.length > 0 ? options.models : DEFAULT_EMBEDDING_MODELS;
   const alphas = normalizeTm2c2Alphas(options.tm2c2Alphas);
+  const explicitVectorDimensions = normalizeVectorDimensions(options.vectorDimensions);
+  const resolvedVectorDimensions = explicitVectorDimensions ?? DEFAULT_MEMORY_VECTOR_DIMENSIONS;
   const thresholdPoints =
     options.exactAnchorAlertThresholdPoints ?? EXACT_ANCHOR_DROP_ALERT_POINTS;
   const now = options.now ?? new Date();
@@ -869,15 +899,25 @@ export async function runMemoryBenchmark(
 
     // 2. Hybrid Int8 variants (qwen3-embedding:0.6b, bge-m3, harrier-oss-v1-0.6b)
     for (const model of models) {
-      const variantId = `hybrid-int8:${model}`;
+      const variantId =
+        explicitVectorDimensions !== undefined
+          ? `hybrid-int8:${model}:${explicitVectorDimensions}d`
+          : `hybrid-int8:${model}`;
+      const variantLabel =
+        explicitVectorDimensions !== undefined
+          ? `Hybrid Int8 (${model}, ${explicitVectorDimensions}d)`
+          : `Hybrid Int8 (${model})`;
       if (dryRun && !options.vectorPortFactory) {
         variants.push(
           aggregateOutcomes({
             id: variantId,
-            label: `Hybrid Int8 (${model})`,
+            label: variantLabel,
             kind: 'hybrid-int8',
             status: 'degraded',
             model,
+            ...(explicitVectorDimensions !== undefined
+              ? { vectorDimensions: explicitVectorDimensions }
+              : {}),
             degradationReason: 'dry-run mode: skipped loopback vector sidecar call (0 network calls)',
             outcomes: lexicalOutcomes,
             baselineExactAnchorRecallAt5: baselineExactRecall,
@@ -886,17 +926,24 @@ export async function runMemoryBenchmark(
         continue;
       }
 
+      let tempVectorDir: string | undefined;
+      let tempDbPath: string | undefined;
+      if (!options.vectorPortFactory) {
+        tempVectorDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-mem-bench-'));
+        tempDbPath = path.join(tempVectorDir, VECTORS_SQLITE_FILENAME);
+      }
+
       const vectorPort = options.vectorPortFactory
         ? options.vectorPortFactory(model)
         : createMemoryVectorAdapter({
             workspaceRoot,
-            dbPath: ':memory:',
+            dbPath: tempDbPath ?? ':memory:',
             config: {
               enabled: true,
               provider: 'ollama',
               base_url: options.vectorBaseUrl ?? DEFAULT_MEMORY_VECTOR_BASE_URL,
               model,
-              dimensions: options.vectorDimensions ?? DEFAULT_MEMORY_VECTOR_DIMENSIONS,
+              dimensions: resolvedVectorDimensions,
               quantization: 'int8',
               timeout_ms: options.vectorTimeoutMs ?? DEFAULT_MEMORY_VECTOR_TIMEOUT_MS,
             },
@@ -904,6 +951,8 @@ export async function runMemoryBenchmark(
           });
 
       let degradedReason: string | undefined;
+      let dbBytes: number | undefined;
+      let averageStoredBytes: number | undefined;
       const outcomes: PerQueryOutcome[] = [];
 
       try {
@@ -959,15 +1008,39 @@ export async function runMemoryBenchmark(
         degradedReason = error instanceof Error ? error.message : String(error);
       } finally {
         await vectorPort.close();
+        try {
+          if (tempDbPath && fs.existsSync(tempDbPath)) {
+            const measureStore = new SqliteVectorStore(tempDbPath);
+            try {
+              if (measureStore.getVectorCount(model, resolvedVectorDimensions) > 0) {
+                dbBytes = measureStore.getDbFileBytes();
+                averageStoredBytes = round2(
+                  measureStore.getAverageStoredBytes(model, resolvedVectorDimensions),
+                );
+              }
+            } finally {
+              measureStore.close();
+            }
+          }
+        } finally {
+          if (tempVectorDir) {
+            fs.rmSync(tempVectorDir, { recursive: true, force: true });
+          }
+        }
       }
 
       variants.push(
         aggregateOutcomes({
           id: variantId,
-          label: `Hybrid Int8 (${model})`,
+          label: variantLabel,
           kind: 'hybrid-int8',
           status: degradedReason ? 'degraded' : 'ok',
           model,
+          ...(explicitVectorDimensions !== undefined
+            ? { vectorDimensions: explicitVectorDimensions }
+            : {}),
+          ...(dbBytes !== undefined ? { dbBytes } : {}),
+          ...(averageStoredBytes !== undefined ? { averageStoredBytes } : {}),
           ...(degradedReason ? { degradationReason: degradedReason } : {}),
           outcomes: outcomes.length === corpus.queries.length ? outcomes : lexicalOutcomes,
           baselineExactAnchorRecallAt5: baselineExactRecall,

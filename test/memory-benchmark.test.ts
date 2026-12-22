@@ -196,4 +196,124 @@ describe('memory-benchmark (Loop 2)', () => {
     expect(raw).not.toContain('sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456');
     expect(raw).toContain('[REDACTED]');
   });
+
+  // @sc-mem-eval-05
+  it('differentiates variantId, label, and vectorDimensions when vectorDimensions is provided and preserves backward compatibility when omitted', async () => {
+    const withDims = await runMemoryBenchmark({
+      dryRun: true,
+      models: ['qwen3-embedding:0.6b'],
+      vectorDimensions: 512,
+    });
+    const variant512 = withDims.variants.find(
+      (v) => v.id === 'hybrid-int8:qwen3-embedding:0.6b:512d',
+    );
+    expect(variant512).toBeDefined();
+    expect(variant512?.label).toContain('512d');
+    expect(variant512?.vectorDimensions).toBe(512);
+    expect(
+      withDims.variants.find((v) => v.id === 'hybrid-int8:qwen3-embedding:0.6b'),
+    ).toBeUndefined();
+
+    const withoutDims = await runMemoryBenchmark({
+      dryRun: true,
+      models: ['qwen3-embedding:0.6b'],
+    });
+    const variantDefault = withoutDims.variants.find(
+      (v) => v.id === 'hybrid-int8:qwen3-embedding:0.6b',
+    );
+    expect(variantDefault).toBeDefined();
+    expect(variantDefault?.label).toBe('Hybrid Int8 (qwen3-embedding:0.6b)');
+    expect(variantDefault?.vectorDimensions).toBeUndefined();
+  });
+
+  // @sc-mem-eval-05
+  it('rejects invalid vectorDimensions values', async () => {
+    for (const invalid of [0, -4, 3.5]) {
+      await expect(
+        runMemoryBenchmark({
+          dryRun: true,
+          vectorDimensions: invalid,
+        }),
+      ).rejects.toThrow(/vectorDimensions/i);
+    }
+  });
+
+  // @sc-mem-eval-05
+  it('measures real SQLite dbBytes and averageStoredBytes for 768 vs 512 using mocked loopback fetch and cleans up temp dirs', async () => {
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith('/api/embed')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          input?: string[];
+          dimensions?: number;
+        };
+        const texts = Array.isArray(body.input) ? body.input : [];
+        const dims = typeof body.dimensions === 'number' && body.dimensions > 0 ? body.dimensions : 768;
+        const embeddings = texts.map((text, rowIdx) => {
+          const seed = text.length + rowIdx + 1;
+          return Array.from({ length: dims }, (_, colIdx) => Math.sin(seed * (colIdx + 1) * 0.01));
+        });
+        return new Response(JSON.stringify({ embeddings }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ error: 'offline in unit test' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    const noopReranker: MemoryRerankerPort = {
+      backend: 'http-rerank',
+      async rerank() {
+        return { orderedIds: [], degradedWarning: 'skipped in unit test' };
+      },
+    };
+
+    const beforeDirs = new Set(
+      fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('unchained-mem-bench-')),
+    );
+
+    const report768 = await runMemoryBenchmark({
+      dryRun: false,
+      models: ['qwen3-embedding:0.6b'],
+      vectorDimensions: 768,
+      fetchImpl: mockFetch,
+      layaReranker: noopReranker,
+      httpReranker: noopReranker,
+    });
+
+    const report512 = await runMemoryBenchmark({
+      dryRun: false,
+      models: ['qwen3-embedding:0.6b'],
+      vectorDimensions: 512,
+      fetchImpl: mockFetch,
+      layaReranker: noopReranker,
+      httpReranker: noopReranker,
+    });
+
+    const afterDirs = fs
+      .readdirSync(os.tmpdir())
+      .filter((name) => name.startsWith('unchained-mem-bench-'));
+    expect(afterDirs.filter((name) => !beforeDirs.has(name))).toEqual([]);
+
+    const variant768 = report768.variants.find(
+      (v) => v.id === 'hybrid-int8:qwen3-embedding:0.6b:768d',
+    );
+    const variant512 = report512.variants.find(
+      (v) => v.id === 'hybrid-int8:qwen3-embedding:0.6b:512d',
+    );
+
+    expect(variant768?.status).toBe('ok');
+    expect(variant512?.status).toBe('ok');
+    expect(variant768?.vectorDimensions).toBe(768);
+    expect(variant512?.vectorDimensions).toBe(512);
+    expect(variant768?.dbBytes).toBeGreaterThan(0);
+    expect(variant512?.dbBytes).toBeGreaterThan(0);
+    expect(variant768?.averageStoredBytes).toBeGreaterThan(0);
+    expect(variant512?.averageStoredBytes).toBeGreaterThan(0);
+    expect(variant512?.averageStoredBytes ?? Infinity).toBeLessThan(variant768?.averageStoredBytes ?? 0);
+    expect(variant512?.dbBytes ?? Infinity).toBeLessThan(variant768?.dbBytes ?? 0);
+  });
 });

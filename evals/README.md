@@ -19,9 +19,9 @@ Why does Unchained separate **Loop 1** from **Loop 2**, and what does it mean to
 | Loop | Command / Artifact | Nature | Execution | Blocks PR CI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm test`, `test/memory-evals.test.ts`, `pnpm lint`, `pnpm check:arch`, `unchained lint --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% deterministic (0 LLM calls) | Automatic on every commit and PR | **Yes (100%)** |
-| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (6 reproducible tasks `T1`–`T6`) + internal runner (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Stochastic (`pass@k`, token and step budgets) / comparative retrieval benchmark | On-demand (when changing prompts/skills, models, or memory retrieval; internal to this repo, outside the public `unchained` CLI in `1.0.x`) | **No** |
+| **Loop 2 — Agent & Memory Evals** | `evals/agent-evals.yaml` (8 reproducible tasks `T1`–`T8`) + internal runner (`pnpm build:evals`, `pnpm eval:agent [--suite agent\|memory]`) | Stochastic (`pass@k`, token and step budgets) / comparative retrieval benchmark | On-demand (when changing prompts/skills, models, or memory retrieval; internal to this repo, outside the public `unchained` CLI in `1.0.x`) | **No** |
 
-## 2. On-Demand Execution of Agent Evals (`T1`–`T6`)
+## 2. On-Demand Execution of Agent Evals (`T1`–`T8`)
 
 > **Scope note:** `pnpm build:evals` and `pnpm eval:agent` (`node dist-evals/evals/cli.js`) form the **internal on-demand Loop 2 runner** compiled into `dist-evals/` (excluded from the published npm tarball and outside the public `unchained` CLI surface in `1.0.x`).
 
@@ -40,7 +40,7 @@ pnpm eval:agent --driver mock --task T1 --format json
 Supported CLI flags (`src/evals/cli.ts`):
 - `--dry-run`: plan evals without network calls or mutations (also valid with `--evaluator laya` returning `networkCalls: 0`).
 - `--driver <mock|cli|http>`: select the execution driver.
-- `--task <id>`: run only the specified task ID (e.g., `T1`–`T6`).
+- `--task <id>`: run only the specified task ID (e.g., `T1`–`T8`).
 - `--format <text|json>`: output format (default: `text`).
 - Optional overrides: `--agent <id>`, `--max-total-tokens <n>`, `--no-judge`, `--manifest <path>`, `--help`.
 - Laya evaluator & offline trace flags (opt-in):
@@ -54,12 +54,20 @@ Supported CLI flags (`src/evals/cli.ts`):
   - `--from-trace <path>`: re-evaluate offline from a saved JSON report or JSONL attempt trace without invoking an agent driver (cannot be combined with `--driver`).
 
 ### Evaluation Protocol
-1. Select a candidate model/agent and run `pnpm build:evals` followed by `pnpm eval:agent` (or execute tasks `T1`–`T6` in clean sessions from `evals/agent-evals.yaml`).
+1. Select a candidate model/agent and run `pnpm build:evals` followed by `pnpm eval:agent` (or execute tasks `T1`–`T8` in clean sessions from `evals/agent-evals.yaml`).
 2. Run `k` independent attempts (`k = 3` by default), recording:
    - **`pass@k`**: fraction of runs satisfying all assertions for the task.
    - **Token budget**: total tokens consumed vs. `token_budget.max_total_tokens`.
    - **Step budget**: tool calls vs. `step_budget.max_tool_calls`.
 3. Compare against the previous baseline before promoting changes to `skills/` or `.unchained/project-guidelines.md`.
+
+### Goldfish Tasks `T7`/`T8` & Reviewer Archetypes
+- `T7` and `T8` (`evals/agent-evals.yaml`, `pass_at_k` rubric) cover the Goldfish review budget per Risk Tier (Tier 1/Lane 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3` rounds; trip codes `TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`; overrides `swarm.circuit_breaker.goldfish_rounds_max` / `goldfish_tokens_max`).
+- Deterministic simulators for 4 reviewer archetypes run under the mock driver with zero tokens and no network:
+  ```bash
+  pnpm build:evals
+  pnpm eval:agent --suite agent --driver mock
+  ```
 
 ### Dual Memory Evaluation Suite (`test/memory-evals.test.ts` & `--suite memory`)
 Federated memory evaluation follows the same dual-loop split over the bilingual golden corpus in `test/fixtures/memory-golden-corpus/{chunks,queries}.json` (44 queries balanced across 4 classes: `exact-anchor`, `code-symbol`, `conceptual-bilingual`, and `adversarial-quarantine`):

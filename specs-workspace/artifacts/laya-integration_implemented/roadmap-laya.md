@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Referencia técnica y legal:** [`laya-adoption.md`](../laya-adoption.md) (integración **100% opt-in** del sidecar semántico local **Laya**, licencia Apache-2.0 compatible con MIT).
+> **Referencia técnica y legal:** [`laya-adoption.md`](../../../laya-adoption.md) (integración **100% opt-in** del sidecar semántico local **Laya**, licencia Apache-2.0 compatible con MIT).
 >
 > **Principios no negociables:**
 > 1. **100% Opt-In (`laya.enabled: false` por defecto):** ningún comando de `unchained` requiere Laya para funcionar, compilar o pasar CI.

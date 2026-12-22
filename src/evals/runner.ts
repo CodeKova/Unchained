@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { createArchetypeMockBehavior } from './archetype-simulators.js';
 import { compareAgainstBaseline, loadBaselineFile, type BaselineTaskInput } from './baseline.js';
 import { collectEvaluatorPairs, computeEvaluatorComparison } from './compare.js';
 import {
@@ -356,7 +357,11 @@ export async function runAgentEvals(
       taskReports.push(taskReport);
     }
   } else {
-    const driver: EvalDriver = createEvalDriver(context, options.env, options.mockBehavior);
+    const driver: EvalDriver = createEvalDriver(
+      context,
+      options.env,
+      options.mockBehavior ?? createArchetypeMockBehavior(),
+    );
     driverKind = driver.kind;
 
     for (const task of selectedTasks) {

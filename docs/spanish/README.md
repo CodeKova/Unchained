@@ -244,6 +244,9 @@ Referencia completa de los 15 comandos y flags: [`docs/spanish/USER_GUIDE.md`](U
 
 ---
 
+### Presupuesto de Revisión Goldfish (Circuit Breaker)
+Las rondas de revisores *Goldfish* (contexto limpio) tienen tope por Risk Tier (Tier 1/Carril 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3` rondas); exceder el presupuesto o repetir el mismo hallazgo `S4`/`S5` dispara `TRIPPED_GOLDFISH_ROUNDS`, `TRIPPED_GOLDFISH_TOKENS` o `TRIPPED_GOLDFISH_CHURN`. Overrides: `swarm.circuit_breaker.goldfish_rounds_max` / `goldfish_tokens_max`. El Loop 2 suma las tareas `T7`/`T8` y 4 simuladores de arquetipos de revisor (`pnpm eval:agent --suite agent --driver mock`). Ver [`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md) y [`docs/spanish/EVALS_README.md`](EVALS_README.md).
+
 ## Sidecar Semántico Local Opcional (Laya)
 
 **Laya** (`laya-serve`, Apache-2.0) es un sidecar opcional de inferencia semántica local (~220M–300M parámetros, `15–50 ms` en CPU). `unchained` funciona 100% determinista sin él (`laya.enabled: false` por defecto).

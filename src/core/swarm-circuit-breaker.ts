@@ -60,6 +60,23 @@ export const DEFAULT_SWARM_BUDGET_BY_TIER: Record<ApplyLockRiskTier, SwarmTierBu
   },
 };
 
+/** Max Goldfish reviewer rounds per Risk Tier (Tier 1/L0 has no Goldfish rounds). */
+export const DEFAULT_GOLDFISH_ROUNDS_BY_TIER: Record<1 | 2 | 3 | 4, number> = {
+  1: 0,
+  2: 1,
+  3: 2,
+  4: 3,
+};
+
+export type SwarmGoldfishSeverity = 'S4' | 'S5';
+
+export function resolveDefaultGoldfishRoundsLimit(riskTier: number): number {
+  if (riskTier === 2 || riskTier === 3 || riskTier === 4) {
+    return DEFAULT_GOLDFISH_ROUNDS_BY_TIER[riskTier];
+  }
+  return DEFAULT_GOLDFISH_ROUNDS_BY_TIER[1];
+}
+
 export const SwarmCircuitBreakerLastResetSchema = z
   .object({
     timestamp: z.string().min(1),
@@ -89,6 +106,10 @@ export const SwarmCircuitBreakerStateFileSchema = z
     seen_fingerprints: z.array(
       z.string().regex(BLAKE2B64_HEX_RE, 'fingerprint must be a 16-character BLAKE2b-64 hex string'),
     ),
+    goldfish_rounds_used: z.number().int().nonnegative().default(0),
+    goldfish_rounds_limit: z.number().int().nonnegative().optional(),
+    goldfish_tokens_used: z.number().int().nonnegative().default(0),
+    goldfish_tokens_budget_max: z.number().int().positive().optional(),
     tripped_reason: SwarmTripCodeSchema.nullable(),
     last_reset: SwarmCircuitBreakerLastResetSchema.nullable(),
   })
@@ -103,6 +124,11 @@ export interface ResolvedSwarmCircuitBreakerLimits {
   turns_budget_max: number;
 }
 
+export interface ResolvedGoldfishLimits {
+  goldfish_rounds_limit: number;
+  goldfish_tokens_budget_max: number;
+}
+
 export interface EvaluateSwarmBudgetOptions {
   workspaceRoot: string;
   changeId: string;
@@ -113,6 +139,9 @@ export interface EvaluateSwarmBudgetOptions {
   incrementTurn?: boolean;
   incrementReconcile?: boolean;
   incrementRevert?: boolean;
+  reviewerKind?: 'goldfish';
+  incrementGoldfishRound?: boolean;
+  severity?: SwarmGoldfishSeverity;
   now?: Date;
 }
 
@@ -261,6 +290,38 @@ export function resolveSwarmCircuitBreakerLimits(
     // Keep conservative tier defaults if project profile is missing or unreadable.
   }
 
+  return resolved;
+}
+
+export function resolveGoldfishLimits(
+  workspaceRoot: string,
+  riskTier: ApplyLockRiskTier,
+): ResolvedGoldfishLimits {
+  const resolved: ResolvedGoldfishLimits = {
+    goldfish_rounds_limit: resolveDefaultGoldfishRoundsLimit(riskTier),
+    goldfish_tokens_budget_max: DEFAULT_SWARM_BUDGET_BY_TIER[riskTier].tokens_budget_max,
+  };
+  try {
+    const { profile } = loadProjectProfile(workspaceRoot);
+    const cb = profile.swarm?.circuit_breaker;
+    if (cb !== undefined) {
+      if (cb.goldfish_rounds_max !== undefined) {
+        resolved.goldfish_rounds_limit = cb.goldfish_rounds_max;
+      }
+      if (cb.goldfish_tokens_max !== undefined) {
+        resolved.goldfish_tokens_budget_max = cb.goldfish_tokens_max;
+      }
+      const tierOverride = cb.tiers?.[String(riskTier) as '2' | '3' | '4'];
+      if (tierOverride?.goldfish_rounds_max !== undefined) {
+        resolved.goldfish_rounds_limit = tierOverride.goldfish_rounds_max;
+      }
+      if (tierOverride?.goldfish_tokens_max !== undefined) {
+        resolved.goldfish_tokens_budget_max = tierOverride.goldfish_tokens_max;
+      }
+    }
+  } catch {
+    // Keep conservative tier defaults if project profile is missing or unreadable.
+  }
   return resolved;
 }
 
@@ -578,13 +639,38 @@ export function evaluateSwarmBudget(
   const nextTurnsUsed =
     (existingState?.turns_used ?? 0) + (options.incrementTurn === false ? 0 : 1);
 
+  const goldfishLimits = resolveGoldfishLimits(rootAbs, riskTier);
+  const isGoldfish = options.reviewerKind === 'goldfish';
+  const nextGoldfishRounds =
+    (existingState?.goldfish_rounds_used ?? 0) +
+    (isGoldfish && options.incrementGoldfishRound !== false ? 1 : 0);
+  const nextGoldfishTokens =
+    (existingState?.goldfish_tokens_used ?? 0) + (isGoldfish ? addedTokens : 0);
+  const isChurnSeverity = options.severity === 'S4' || options.severity === 'S5';
+
   let tripCode: SwarmTripCode | null = null;
   let decision: Extract<VerifyAuditDecision, 'ESCALATE_RECIDIVE' | 'ESCALATE_BUDGET'> =
     'ESCALATE_BUDGET';
 
-  if (normalizedFingerprint !== undefined && seenFingerprints.includes(normalizedFingerprint)) {
+  if (
+    isChurnSeverity &&
+    normalizedFingerprint !== undefined &&
+    seenFingerprints.includes(normalizedFingerprint)
+  ) {
+    tripCode = 'TRIPPED_GOLDFISH_CHURN';
+    decision = 'ESCALATE_RECIDIVE';
+  } else if (
+    normalizedFingerprint !== undefined &&
+    seenFingerprints.includes(normalizedFingerprint)
+  ) {
     tripCode = 'TRIPPED_RECIDIVE';
     decision = 'ESCALATE_RECIDIVE';
+  } else if (nextGoldfishRounds > goldfishLimits.goldfish_rounds_limit) {
+    tripCode = 'TRIPPED_GOLDFISH_ROUNDS';
+    decision = 'ESCALATE_BUDGET';
+  } else if (nextGoldfishTokens > goldfishLimits.goldfish_tokens_budget_max) {
+    tripCode = 'TRIPPED_GOLDFISH_TOKENS';
+    decision = 'ESCALATE_BUDGET';
   } else if (
     nextReconcileCount > limits.reconcile_limit ||
     (options.incrementReconcile === true && baseReconcileCount >= limits.reconcile_limit)
@@ -608,6 +694,12 @@ export function evaluateSwarmBudget(
     decision = 'ESCALATE_BUDGET';
   }
 
+  // Register S4/S5 fingerprints so a later recurrence is attributed to Goldfish churn.
+  const stateFingerprints =
+    isChurnSeverity && normalizedFingerprint !== undefined
+      ? mergeSeenFingerprints(seenFingerprints, [normalizedFingerprint])
+      : seenFingerprints;
+
   const timestamp = (options.now ?? new Date()).toISOString();
   const nextState: SwarmCircuitBreakerStateFile = {
     schema_version: '1.0',
@@ -624,7 +716,11 @@ export function evaluateSwarmBudget(
     tokens_budget_max: tokensBudgetMax,
     turns_used: nextTurnsUsed,
     turns_budget_max: turnsBudgetMax,
-    seen_fingerprints: seenFingerprints,
+    seen_fingerprints: stateFingerprints,
+    goldfish_rounds_used: nextGoldfishRounds,
+    goldfish_rounds_limit: goldfishLimits.goldfish_rounds_limit,
+    goldfish_tokens_used: nextGoldfishTokens,
+    goldfish_tokens_budget_max: goldfishLimits.goldfish_tokens_budget_max,
     tripped_reason: tripCode,
     last_reset: existingState?.last_reset ?? null,
   };
@@ -751,6 +847,7 @@ export function resetSwarmBudget(options: ResetSwarmBudgetOptions): ResetSwarmBu
     lock?.seen_fingerprints ?? [],
   );
 
+  const goldfishLimitsForReset = resolveGoldfishLimits(rootAbs, riskTier);
   const timestamp = (options.now ?? new Date()).toISOString();
   const nextState: SwarmCircuitBreakerStateFile = {
     schema_version: '1.0',
@@ -770,6 +867,10 @@ export function resetSwarmBudget(options: ResetSwarmBudgetOptions): ResetSwarmBu
     turns_budget_max:
       options.turnsBudgetMax ?? existingState?.turns_budget_max ?? limits.turns_budget_max,
     seen_fingerprints: seenFingerprints,
+    goldfish_rounds_used: existingState?.goldfish_rounds_used ?? 0,
+    goldfish_rounds_limit: goldfishLimitsForReset.goldfish_rounds_limit,
+    goldfish_tokens_used: existingState?.goldfish_tokens_used ?? 0,
+    goldfish_tokens_budget_max: goldfishLimitsForReset.goldfish_tokens_budget_max,
     tripped_reason: null,
     last_reset: {
       timestamp,

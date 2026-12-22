@@ -3,7 +3,7 @@
 Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-governance/`
 
 > **Estado:** `@codekova/unchained@1.2.0` en `main` (`19ce845`, `0` cambios activos); los ciclos previos (Optimización DX, Gates y Suite Lean, y *Memoria Potenciadora e Índice Principal Federado*) quedaron 100% archivados en `## Completed`. Nueva iniciativa activa: **Gobernanza Pre-Código de Intención y Auditoría Fresca (`intent-and-egm-roadmap-governance`)** (1 incremento en `now`, 2 en `next`, 2 en `future`).
-> **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
+> **Referencia técnica y legal (Laya):** [`laya-adoption.md`](../laya-adoption.md) (plan base preservado en [`roadmap-laya.md`](artifacts/laya-integration_implemented/roadmap-laya.md); integración **100% opt-in**, Apache-2.0 compatible con MIT).
 > **Artefacto *Source of Truth* del roadmap (iteración actual):** [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) (separado de [`../SOURCE_OF_TRUTH.md`](../SOURCE_OF_TRUTH.md); referencia histórica anterior en [`roadmap-sot.md`](roadmap-sot.md)).
 >
 > **Principios no negociables (Laya):**
@@ -23,7 +23,6 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/intent-and-egm-roadmap-governance/sot.md`](artifacts/intent-and-egm-roadmap-governance/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y las secciones compartidas (`L1-L392`), minimizando consumo de contexto.
 
-- `goldfish-circuit-breaker-evals-and-bilingual-docs`: **Presupuesto Goldfish en Circuit Breaker, detección `S4`/`S5`, evals Loop 2 y paridad bilingüe:** contabilizar rondas/tokens Goldfish por Risk Tier y detectar *churn* `S4`/`S5` vía `seen_fingerprints` (BLAKE2b) en `src/core/swarm-circuit-breaker.ts`; agregar tareas `T7`/`T8` a `evals/agent-evals.yaml` y simuladores de 4 arquetipos en `src/evals/`; sanear artefactos legacy (`roadmap-laya.md`, `roadmap.md.ignoredontreadthisfile`) y sincronizar los 5 espejos de `docs/spanish/`. Depende de: `roadmap-slug-artifacts-and-resolve-gate`, `adaptive-intent-interview-and-egm-skills`. SoT: [artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516](artifacts/intent-and-egm-roadmap-governance/sot.md#L501-L516) `L501-L516`
 
 ### Open Questions
 
@@ -46,6 +45,7 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
   - `owner`: Maintainer
   - `trigger`: durante `/spec-explore` previo a `goldfish-circuit-breaker-evals-and-bilingual-docs`.
   - Evidencia esperada: auditoría de referencias cruzadas con `rg` sobre el repositorio y `unchained roadmap-index --check` en verde.
+  - **Resolución (2026-12-22 — anclada en `sot.md` D-10):** `roadmap.md.ignoredontreadthisfile` (plantilla vacía) se elimina; `roadmap-laya.md` se consolida con `git mv` en `artifacts/laya-integration_implemented/` actualizando el enlace de la cabecera; `Memoria Potenciadora e Índice Principal Federado.md` permanece intacto en `artifacts/`. Ejecución en `goldfish-circuit-breaker-evals-and-bilingual-docs` (T4).
 
 1. **Registro de Trusted Publisher en npmjs.com (OQ #1 heredada):**
    - `owner`: Maintainer
@@ -122,3 +122,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/intent-and-egm-roadmap-gover
 - [x] memory-evals-and-loop2-calibration (archived 2026-12-22)
 - [x] roadmap-slug-artifacts-and-resolve-gate (archived 2026-12-22)
 - [x] adaptive-intent-interview-and-egm-skills (archived 2026-12-22)
+- [x] goldfish-circuit-breaker-evals-and-bilingual-docs (archived 2026-12-22)

@@ -132,6 +132,8 @@ Antes de construir Unchained, auditamos las herramientas SDD líderes de finales
 3. **Alineación bidireccional sin regresión a cascada (*Waterfall*):** Acepta *hotfixes* reales (Carril 0 con reconciliación inversa `<24h`), separa investigación de compromiso mediante horizontes temporales [22] y aborta *fail-closed* ante conflictos de fusión.
 4. **Economía de atención humana (Lean):** Triaje por riesgo (Carril 0 y Niveles 1–4), propuestas `<500` palabras, empalmes quirúrgicos con *diffs* limpios y separación estricta entre *Software Tests* (100% deterministas) y *Agent Evals* (`evals/agent-evals.yaml`).
 
+> **Presupuesto Goldfish:** las rondas de revisores tienen tope por Risk Tier (Tier 1/Carril 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`) con códigos de corte deterministas `TRIPPED_GOLDFISH_ROUNDS|TOKENS|CHURN`, y las evals Loop 2 `T7`/`T8` más 4 arquetipos lo miden (`pnpm eval:agent --suite agent --driver mock`).
+
 ### 4.1 Flujo de Ciclo de Vida Bidireccional de Unchained
 
 ```mermaid

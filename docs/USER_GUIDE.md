@@ -159,7 +159,7 @@ specs-workspace/
     └── archive/                # Completed changes archived on the same day
 
 evals/
-├── agent-evals.yaml            # On-demand stochastic Agent Evals (T1–T6)
+├── agent-evals.yaml            # On-demand stochastic Agent Evals (T1–T8)
 └── README.md                   # Dual-Loop protocol, DORA/Lean metrics, Monthly Lean Pruning
 
 AGENTS.md                       # Root agent index (<150 lines)
@@ -432,9 +432,9 @@ Use `/spec-migrate` to migrate existing Spec Kit (0.x/1.x) or OpenSpec (`openspe
 | Loop | What Runs | Nature | Blocking in PR CI? |
 | :--- | :--- | :--- | :--- |
 | **Loop 1 — Software Tests** | `pnpm build`, `pnpm lint`, `pnpm test`, `pnpm check:arch`, `unchained lint specs-workspace/specs --corpus`, `unchained check-invariants`, `unchained tamper-check --strict`, `unchained drift` | 100% deterministic, **0 LLM tokens** | **Yes (100%)** |
-| **Loop 2 — Agent Evals** | [`evals/agent-evals.yaml`](../evals/agent-evals.yaml) (`T1`–`T6`) | Stochastic (`pass@k`, token budget, tool-call budget) | **No (on-demand)** |
+| **Loop 2 — Agent Evals** | [`evals/agent-evals.yaml`](../evals/agent-evals.yaml) (`T1`–`T8`) | Stochastic (`pass@k`, token budget, tool-call budget) | **No (on-demand)** |
 
-### On-Demand Agent Evals (`T1`–`T6`)
+### On-Demand Agent Evals (`T1`–`T8`)
 Run in clean sessions when changing skills, prompts, or models:
 - `T1`: `spec-interview` (grilling & horizon separation)
 - `T2`: `spec-propose` (proposal `<500` words & BDD step reuse)
@@ -442,6 +442,10 @@ Run in clean sessions when changing skills, prompts, or models:
 - `T4`: `spec-verify` (fresh-context audit & advisory judge)
 - `T5`: `spec-archive` (same-day surgical archive)
 - `T6`: `spec-migrate` (Spec Kit / OpenSpec migration & constitution bifurcation)
+- `T7`: Goldfish review budget & `S4`/`S5` churn discipline (`pass_at_k` rubric)
+- `T8`: Goldfish escalation on exhausted budget (`pass_at_k` rubric)
+
+The mock driver (`pnpm eval:agent --suite agent --driver mock`) also runs deterministic simulators for 4 reviewer archetypes (zero tokens, no network); `--suite memory` is unaffected.
 
 ### DORA/Lean Metrics & Monthly Lean Pruning
 Track operational outcomes — never lines of Markdown or generated LOC:
@@ -718,6 +722,18 @@ Deleting `.unchained/.swarm-tmp/<change-id>/state.json` cannot reset security co
 - `seen_fingerprints = union(state.seen_fingerprints, lock.seen_fingerprints ?? [])` (lowercased, deterministically sorted)
 - `risk_tier = lock.risk_tier ?? resolveProposalRiskTier(...)` (fail-closed Tier `3`)
 
+#### Goldfish Review Budget per Risk Tier
+Fresh-context (*Goldfish*) reviewer rounds are budgeted per `Risk Tier` and enforced deterministically by `budget-check` (optional, backward-compatible state fields; a prior `schema_version: "1.0"` `state.json` stays valid):
+
+| Risk Tier | Max Goldfish rounds |
+| :--- | :---: |
+| Tier 1 / Lane 0 | `0` |
+| Tier 2 | `1` |
+| Tier 3 | `<=2` |
+| Tier 4 | `<=3` |
+
+Additional trip codes: `TRIPPED_GOLDFISH_ROUNDS` (rounds exceed the Tier budget), `TRIPPED_GOLDFISH_TOKENS` (Goldfish tokens exceed the budget), and `TRIPPED_GOLDFISH_CHURN` (the same `S4`/`S5` finding fingerprint recurs in `seen_fingerprints`, i.e. review churn). Override via `swarm.circuit_breaker.goldfish_rounds_max` and `swarm.circuit_breaker.goldfish_tokens_max` in `.unchained/project-profile.yaml`.
+
 #### Optional `swarm.circuit_breaker` Overrides (`.unchained/project-profile.yaml`)
 All fields are optional and additive (`.strict()` Zod schema; omitting `swarm` keeps defaults and leaves `.unchained/invariants.yaml` untouched):
 ```yaml
@@ -728,6 +744,8 @@ swarm:
     gate_retries_max: 3           # optional, int >= 0
     lock_reconciles_max: 1        # optional, int >= 0
     cheat_reverts_max: 1          # optional, int >= 0
+    goldfish_rounds_max: 2        # optional, int >= 0 (Goldfish rounds)
+    goldfish_tokens_max: 20000    # optional, int > 0 (Goldfish tokens)
     tiers:                        # optional, per-tier overrides ("2" | "3" | "4")
       "4":
         tokens_budget_max: 65000

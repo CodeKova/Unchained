@@ -146,6 +146,8 @@ export interface SwarmCircuitBreakerTierOverride {
   gate_retries_max?: number;
   lock_reconciles_max?: number;
   cheat_reverts_max?: number;
+  goldfish_rounds_max?: number;
+  goldfish_tokens_max?: number;
 }
 
 export interface SwarmCircuitBreakerProfile {
@@ -154,6 +156,8 @@ export interface SwarmCircuitBreakerProfile {
   gate_retries_max?: number;
   lock_reconciles_max?: number;
   cheat_reverts_max?: number;
+  goldfish_rounds_max?: number;
+  goldfish_tokens_max?: number;
   tiers?: {
     '2'?: SwarmCircuitBreakerTierOverride;
     '3'?: SwarmCircuitBreakerTierOverride;
@@ -378,6 +382,16 @@ export const SwarmCircuitBreakerTierOverrideSchema = z
       .int('swarm.circuit_breaker.cheat_reverts_max must be an integer')
       .nonnegative('swarm.circuit_breaker.cheat_reverts_max must be >= 0')
       .optional(),
+    goldfish_rounds_max: z
+      .number()
+      .int('swarm.circuit_breaker.goldfish_rounds_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.goldfish_rounds_max must be >= 0')
+      .optional(),
+    goldfish_tokens_max: z
+      .number()
+      .int('swarm.circuit_breaker.goldfish_tokens_max must be an integer')
+      .positive('swarm.circuit_breaker.goldfish_tokens_max must be > 0')
+      .optional(),
   })
   .strict();
 
@@ -407,6 +421,16 @@ export const SwarmCircuitBreakerProfileSchema = z
       .number()
       .int('swarm.circuit_breaker.cheat_reverts_max must be an integer')
       .nonnegative('swarm.circuit_breaker.cheat_reverts_max must be >= 0')
+      .optional(),
+    goldfish_rounds_max: z
+      .number()
+      .int('swarm.circuit_breaker.goldfish_rounds_max must be an integer')
+      .nonnegative('swarm.circuit_breaker.goldfish_rounds_max must be >= 0')
+      .optional(),
+    goldfish_tokens_max: z
+      .number()
+      .int('swarm.circuit_breaker.goldfish_tokens_max must be an integer')
+      .positive('swarm.circuit_breaker.goldfish_tokens_max must be > 0')
       .optional(),
     tiers: z
       .object({
@@ -647,6 +671,8 @@ function normalizeSwarmCircuitBreakerTierOverride(
   if (raw.gate_retries_max !== undefined) out.gate_retries_max = raw.gate_retries_max;
   if (raw.lock_reconciles_max !== undefined) out.lock_reconciles_max = raw.lock_reconciles_max;
   if (raw.cheat_reverts_max !== undefined) out.cheat_reverts_max = raw.cheat_reverts_max;
+  if (raw.goldfish_rounds_max !== undefined) out.goldfish_rounds_max = raw.goldfish_rounds_max;
+  if (raw.goldfish_tokens_max !== undefined) out.goldfish_tokens_max = raw.goldfish_tokens_max;
   return out;
 }
 

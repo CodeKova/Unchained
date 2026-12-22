@@ -77,6 +77,7 @@ import {
 } from './init-prompt.js';
 import { handleDoctor } from './commands/doctor.js';
 import { handleGate } from './commands/gate.js';
+import { handleMemory } from './commands/memory.js';
 import { isCliSubcommand } from './commands/registry.js';
 import { resolveCliRuntime } from './runtime.js';
 import type { CliRuntime } from './runtime.js';
@@ -751,6 +752,7 @@ function printHelp(runtime: CliRuntime): void {
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
     '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
     '  unchained swarm <brief|packet|digest|budget-check|budget-reset> [options] [--format text|json]',
+    '  unchained memory note --type <type> --title <text> --summary <text> --phase <phase> [--body-file <path|->] [--domain <slug>] [--anchor <path>...] [--supersedes <id>...] [--trust <level>] [--redact] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',
@@ -2974,6 +2976,9 @@ export async function runCli(
   }
   if (command === 'swarm') {
     return handleSwarm(argv.slice(1), runtime);
+  }
+  if (command === 'memory') {
+    return await handleMemory(argv.slice(1), runtime);
   }
   if (command === 'laya' && argv[1] === 'calibrate') {
     const res = runLayaCalibrate(argv.slice(2), { cwd: runtime.cwd });

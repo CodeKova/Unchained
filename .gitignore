@@ -19,3 +19,4 @@ graphify-out/
 .mcp.json
 .agents/rules/codemode-graphify.md
 reference/
+.unchained/.cache/

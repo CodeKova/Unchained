@@ -1,0 +1,65 @@
+export {
+  CodeAnchorSchema,
+  MEMORY_ID_RE,
+  MemoryNoteFrontmatterSchema,
+  MemoryNoteTypeSchema,
+  MemoryPhaseSchema,
+  MemoryStatusSchema,
+  POSIX_REL_PATH_RE,
+  SCENARIO_TAG_RE,
+  SHA256_HEX_RE,
+  TrustLevelSchema,
+  TypedLinkSchema,
+} from './schemas.js';
+export type {
+  CodeAnchor,
+  MemoryNoteFrontmatter,
+  MemoryNoteType,
+  MemoryPhase,
+  MemoryStatus,
+  TrustLevel,
+  TypedLink,
+} from './schemas.js';
+export {
+  DANGEROUS_UNICODE_RE,
+  DEFAULT_ENTROPY_THRESHOLD,
+  DEFAULT_MIN_ENTROPY_LENGTH,
+  REDACTED,
+  redactMemoryContent,
+  scanMemoryContent,
+  shannonEntropy,
+  stripDangerousUnicode,
+} from './secret-scanner.js';
+export type {
+  RedactResult,
+  ScanOptions,
+  ScanResult,
+  SecretFinding,
+  SecretFindingKind,
+} from './secret-scanner.js';
+export {
+  allocateNextMemoryId,
+  computeAstSignatureSha256,
+  createMemoryNote,
+  defaultPhaseVisibility,
+  findNoteById,
+  formatCompactUtcDate,
+  generateUlid6,
+  MEMORY_CATEGORY_DIR,
+  MemoryStoreError,
+  parseAnchorSpec,
+  parseMemoryNoteFile,
+  resolveAndHashAnchor,
+  serializeMemoryNote,
+  slugifyMemoryTitle,
+  writeFileAtomicLf,
+} from './note-store.js';
+export type {
+  CreateMemoryNoteInput,
+  CreateMemoryNoteResult,
+  LocatedMemoryNote,
+  MemoryStoreErrorCode,
+  MemoryStoreErrorOptions,
+  ParsedAnchorSpec,
+  ParsedMemoryNote,
+} from './note-store.js';

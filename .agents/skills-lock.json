@@ -14,7 +14,7 @@
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "5a523aea5096028fe23fba874ffe893582213b7753d14bb3e18d5db7f0e9e4b3",
+      "sha256": "c7d71ca01b8e6af19809da786f8ebab54c347aac42850766a12ea357a3eaf2bd",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-autopilot": {
@@ -26,7 +26,7 @@
       "source": "skills/spec-autoroadmap/SKILL.md"
     },
     "spec-explore": {
-      "sha256": "8f542f0bac259911a3593cc43da43d285fd60260370879fc1aa70c12d39c4820",
+      "sha256": "8f14d2773304a1ee03eeb6e342b5be149c09ed432f79691f3ace1e189bb22bc3",
       "source": "skills/spec-explore/SKILL.md"
     },
     "spec-hotfix": {
@@ -62,7 +62,7 @@
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {
-      "sha256": "a899a1be6629b833ce1b3d87188c5b3c2dc8e7f6b159bc1443b05b6785190791",
+      "sha256": "05482ec364128914823679ee46c4df5b963b33980d2e24f52953530d50a4b217",
       "source": "skills/spec-verify/SKILL.md"
     },
     "spec-wire": {

@@ -9,13 +9,27 @@ import {
   DEFAULT_LAYA_MODEL,
   DEFAULT_LAYA_TIMEOUT_MS,
   DEFAULT_LAYA_VENV_PATH,
+  DEFAULT_MEMORY_AGE_THRESHOLD_DAYS,
+  DEFAULT_MEMORY_BUDGET_TOKENS,
+  DEFAULT_MEMORY_CACHE_DIR,
+  DEFAULT_MEMORY_CANONICAL_DIR,
+  DEFAULT_MEMORY_MAX_NOTE_BYTES,
+  DEFAULT_MEMORY_RERANK_TIMEOUT_MS,
+  DEFAULT_MEMORY_RERANK_TOP_K,
+  DEFAULT_MEMORY_VECTOR_BASE_URL,
+  DEFAULT_MEMORY_VECTOR_DIMENSIONS,
+  DEFAULT_MEMORY_VECTOR_MODEL,
+  DEFAULT_MEMORY_VECTOR_QUANTIZATION,
+  DEFAULT_MEMORY_VECTOR_TIMEOUT_MS,
   DEFAULT_PROJECT_PROFILE,
   isLoopbackLayaUrl,
   LayaEndpointSchema,
   LayaProfileSchema,
   loadProjectProfile,
+  MemoryProfileSchema,
   ProjectProfileSchema,
   resolveLayaConfig,
+  resolveMemoryConfig,
 } from '../src/core/config.js';
 
 const tempDirs: string[] = [];
@@ -214,5 +228,108 @@ describe('core/config LayaProfileSchema and resolveLayaConfig', () => {
     );
 
     expect(() => loadProjectProfile(root)).toThrow(ConfigError);
+  });
+});
+
+describe('core/config MemoryProfileSchema and resolveMemoryConfig', () => {
+  // @sc-mem-config-01
+  it('@sc-mem-config-01 preserves v2.0 profiles without memory section and keeps vector/rerank independent of laya.enabled', () => {
+    const dir = createWorkspaceWithProfile(
+      [
+        'schema_version: "2.0"',
+        'laya:',
+        '  enabled: true',
+        '  endpoint: "http://127.0.0.1:8000"',
+        '  model: "laya-multilingual"',
+      ].join('\n'),
+    );
+
+    const loaded = loadProjectProfile(dir);
+    expect(loaded.exists).toBe(true);
+    expect(loaded.profile.memory).toBeUndefined();
+
+    const laya = resolveLayaConfig(loaded.profile);
+    const memory = resolveMemoryConfig(loaded.profile);
+    expect(laya.enabled).toBe(true);
+    expect(memory).toEqual({
+      enabled: true,
+      canonical_dir: DEFAULT_MEMORY_CANONICAL_DIR,
+      cache_dir: DEFAULT_MEMORY_CACHE_DIR,
+      default_budget_tokens: DEFAULT_MEMORY_BUDGET_TOKENS,
+      max_note_bytes: DEFAULT_MEMORY_MAX_NOTE_BYTES,
+      staleness: {
+        age_threshold_days: DEFAULT_MEMORY_AGE_THRESHOLD_DAYS,
+        fail_ci_on_orphaned_anchors: false,
+      },
+      secret_scan: {
+        enabled: true,
+        mode: 'block',
+      },
+      vector: {
+        enabled: false,
+        provider: 'ollama',
+        base_url: DEFAULT_MEMORY_VECTOR_BASE_URL,
+        model: DEFAULT_MEMORY_VECTOR_MODEL,
+        dimensions: DEFAULT_MEMORY_VECTOR_DIMENSIONS,
+        quantization: DEFAULT_MEMORY_VECTOR_QUANTIZATION,
+        timeout_ms: DEFAULT_MEMORY_VECTOR_TIMEOUT_MS,
+      },
+      rerank: {
+        enabled: false,
+        provider: 'laya',
+        top_k_candidates: DEFAULT_MEMORY_RERANK_TOP_K,
+        timeout_ms: DEFAULT_MEMORY_RERANK_TIMEOUT_MS,
+      },
+    });
+  });
+
+  it('rejects non-loopback vector.base_url, path traversal, and unknown memory keys', () => {
+    expect(
+      MemoryProfileSchema.safeParse({
+        vector: { base_url: 'http://192.168.1.10:11434' },
+      }).success,
+    ).toBe(false);
+    expect(
+      MemoryProfileSchema.safeParse({
+        vector: { base_url: 'http://127.0.0.1:11434' },
+      }).success,
+    ).toBe(true);
+    expect(
+      MemoryProfileSchema.safeParse({
+        canonical_dir: '../outside/memory',
+      }).success,
+    ).toBe(false);
+    expect(
+      MemoryProfileSchema.safeParse({
+        cache_dir: '/abs/cache',
+      }).success,
+    ).toBe(false);
+    expect(
+      MemoryProfileSchema.safeParse({
+        unknown_key: true,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('parses partial memory configuration and merges defaults cleanly', () => {
+    const dir = createWorkspaceWithProfile(
+      [
+        'schema_version: "2.0"',
+        'memory:',
+        '  secret_scan:',
+        '    mode: "redact"',
+        '  vector:',
+        '    enabled: true',
+        '    base_url: "http://localhost:11434"',
+      ].join('\n'),
+    );
+
+    const loaded = loadProjectProfile(dir);
+    const memory = resolveMemoryConfig(loaded.profile);
+    expect(memory.enabled).toBe(true);
+    expect(memory.secret_scan).toEqual({ enabled: true, mode: 'redact' });
+    expect(memory.vector.enabled).toBe(true);
+    expect(memory.vector.base_url).toBe('http://localhost:11434');
+    expect(memory.rerank.enabled).toBe(false);
   });
 });

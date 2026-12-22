@@ -172,6 +172,7 @@ Todos los 15 comandos resuelven la raíz dinámicamente con `resolveWorkspaceRoo
 | `unchained resolve-skills` | `--phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text\|json]` | Resuelve *skills* contextuales por fase con compuerta *opt-in* `inject_in`, precedencia `paths > tags > keywords > inject_in`, divulgación progresiva y fallo cerrado `SKILL_NOT_COMPILED` (exit `1`) (`skill-resolver.ts`) |
 | `unchained swarm <brief\|packet\|digest>` | `[--change <id>] [--role <role>] [--input <path>] [--output <path>] [--format text\|json]` | Genera/valida micro-briefs por rol (`RoleMicroBriefSchema`), paquetes de handoff (`SwarmHandoffPacketSchema`) y digests de fallos 0-tokens agnósticos al stack con redacción de secretos (`FailureDigestSchema`, `<=25` líneas × `<=160` chars) (`swarm-protocol.ts`) |
 | `unchained verify-guidelines` | `[--base <ref>] [--format text\|json] [--change <id>] [--laya-head <name>] [--no-record] [--reset-history]` | Pre-evaluador Laya opcional y no bloqueante de `.unchained/project-guidelines.md` sobre `git diff` sanitizado (`<=64 KiB`, lotes `noul` `<=32`, historial atómico `.unchained/guidelines-history.json`, `promotionCandidates[]` tras `>=3` cambios distintos sin mutar `invariants.yaml`, salida `0` en `evaluated`/`skipped`, salida `2` ante flags/perfil inválidos) (`src/integrations/laya/guidelines.ts`, `security.ts`) |
+| `unchained memory note` | `--type <adr\|decision\|gotcha\|domain\|incident\|impl-note> --title <txt> --summary <txt> --phase <phase> [--body-file <path\|->] [--domain <txt>] [--anchor <path[:symbol\|@sc-id]>...] [--supersedes <id>] [--trust <level>] [--redact] [--format text\|json]` | Registra atómicamente notas Markdown LF en `.unchained/memory/` con frontmatter Zod v4 estricto, digests SHA-256/AST de anclas POSIX, `--supersedes` bidireccional y escaneo *fail-closed* de secretos/Unicode (salida `0` ok, `1` bloqueo de seguridad, `2` error de validación/uso) (`src/core/memory/`, `src/cli/commands/memory.ts`) |
 
 ### 4.2 Calidad Gherkin en 3 Capas
 * **Capa 1A — Formato y Estructura Local (`unchained lint`, 0 tokens):**
@@ -220,6 +221,15 @@ governance:
   skills_registry_path: ".unchained/skills-registry.yaml"
   skills_lock_path: ".agents/skills-lock.json"
   hooks_path: ".unchained/hooks.yaml"
+memory: # opcional (retrocompatible v2.0, independiente de laya.enabled)
+  enabled: true
+  canonical_dir: ".unchained/memory"
+  cache_dir: ".unchained/.cache/memory"
+  default_budget_tokens: 1800
+  max_note_bytes: 16384
+  secret_scan: { enabled: true, mode: "block" } # block | redact
+  vector: { enabled: false, base_url: "http://127.0.0.1:11434" } # solo loopback
+  rerank: { enabled: false }
 ```
 
 **2. `.unchained/invariants.yaml` (`InvariantsManifestSchema` en `src/core/governance-schemas.ts`):**

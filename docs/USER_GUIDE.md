@@ -533,6 +533,9 @@ npx unchained check-invariants [--ratchet] [--format text|json]
 npx unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
 npx unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]
 
+# Canonical project memory (Git-versioned Markdown, zero hidden LLM calls, fail-closed secret/Unicode scan)
+npx unchained memory note --type <adr|decision|gotcha|domain|incident|impl-note> --title <text> --summary <text> --phase <explore|propose|apply|verify|archive|reconcile> [--body-file <path|->] [--domain <slug>] [--anchor <path>...] [--supersedes <id>...] [--trust <human_verified|agent_captured|external_ingested>] [--redact] [--format text|json]
+
 # 3-layer anti-reward-hacking & impact analysis
 npx unchained lock [--change <id>] [--format text|json]
 npx unchained lock --reconcile --change <id> --reason <rebase_drift|legitimate_step_glue|legitimate_contract_test> --audit <path> [--format text|json]
@@ -548,6 +551,42 @@ npx unchained next [--change <id>] [--base <ref>] [--format text|json]
 ### Live Laya GPU Calibration & Head Promotion
 - **NVIDIA CUDA acceleration:** If `torch.cuda.is_available()` is `False` inside `~/.unchained/laya-venv`, stop the sidecar and install CUDA PyTorch (`pip install --force-reinstall --no-deps torch --index-url https://download.pytorch.org/whl/cu128`). On CUDA GPUs, `pnpm laya:calibrate --finetune` automatically enables full-encoder finetuning (`freeze_encoder=False`, `amp=True`, `label_smoothing=0.05`, `max_len=512`), while CPU falls back cleanly to frozen-encoder training (`max_len=256`).
 - **Promote & autoload:** Once `pnpm laya:calibrate --finetune --max-epochs 8 --timeout-s 600 --format json` emits `decision: "ACCEPT"`, promote and verify the checkpoint into `~/.unchained/laya-models/manifest.json` (`unchained laya heads promote --from-report evals/results/laya-calibration/calibration-report.json --task risk_triage` followed by `unchained laya heads verify` and `unchained laya start --daemon`). See [`evals/README.md`](../evals/README.md) for the full RTX 3060 benchmark (`100.0%` decided accuracy on holdout, `7.3%` abstention, `0` regressions).
+
+### Canonical Project Memory (`memory:` in `.unchained/project-profile.yaml`)
+Unchained stores high-signal, low-frequency architectural decisions, gotchas, and domain nuances as Git-versioned Markdown files (one file per note, forced LF line endings) under `.unchained/memory/` with strict Zod frontmatter (`ADR-NNNN` or `MEM-YYYYMMDD-ULID6`), deterministic code anchors (`content_sha256` and `ast_signature_sha256` for TS/JS and `@sc-*`), and *fail-closed* secret and Unicode BiDi/ZW/PUA scanning (`exit 1` without `--redact`, explicit redaction with `--redact`):
+
+- **Git hygiene:** `.gitignore` ignores `.unchained/.cache/` and `.gitattributes` pins `.unchained/memory/**/*.md text eol=lf` (both maintained idempotently by `unchained init`).
+- **Zero hidden LLM calls & `laya.enabled` independence:** `memory:` defaults to `enabled: true`, while `vector.enabled` and `rerank.enabled` default to `false` independently of `laya.enabled`. `vector.base_url` accepts loopback hosts only (`127.0.0.1`, `localhost`, `::1`).
+- **Backward compatibility:** Existing v2.0 `.unchained/project-profile.yaml` files without a `memory:` block remain 100% valid.
+- **Guided capture hooks:** `/spec-explore` (read-only suggestion), `/spec-verify` (strictly post-`unchained unlock`), and `/spec-archive` suggest at most 1–2 explicit `unchained memory note` commands only for real gotchas, Tier `>= 3` decisions, or reusable findings.
+
+```yaml
+memory:
+  enabled: true
+  canonical_dir: .unchained/memory
+  cache_dir: .unchained/.cache/memory
+  default_budget_tokens: 1800
+  max_note_bytes: 16384
+  staleness:
+    age_threshold_days: 90
+    fail_ci_on_orphaned_anchors: false
+  secret_scan:
+    enabled: true
+    mode: block                    # "block" | "redact"
+  vector:
+    enabled: false
+    provider: ollama               # "ollama" | "openai-compat"
+    base_url: http://127.0.0.1:11434
+    model: qwen3-embedding:0.6b
+    dimensions: 768
+    quantization: int8
+    timeout_ms: 800
+  rerank:
+    enabled: false
+    provider: laya                 # "laya" | "http-rerank"
+    top_k_candidates: 20
+    timeout_ms: 1200
+```
 
 ---
 

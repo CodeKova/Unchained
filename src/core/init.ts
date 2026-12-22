@@ -129,6 +129,40 @@ const DEFAULT_EXAMPLE_FEATURE = `Feature: Example Workspace Specification
       Then the specification passes with zero errors
 `;
 
+const GITIGNORE_REQUIRED_ENTRIES: readonly string[] = ['.unchained/.cache/'];
+const GITATTRIBUTES_REQUIRED_ENTRIES: readonly string[] = [
+  '.unchained/memory/**/*.md text eol=lf',
+];
+
+function ensureLineEntries(
+  filePath: string,
+  requiredEntries: readonly string[],
+  root: string,
+  created: string[],
+  updated: string[],
+  existing: string[],
+): void {
+  const relPath = path.relative(root, filePath);
+  if (!fs.existsSync(filePath)) {
+    fs.writeFileSync(filePath, `${requiredEntries.join('\n')}\n`, 'utf8');
+    created.push(relPath);
+    return;
+  }
+
+  const content = fs.readFileSync(filePath, 'utf8');
+  const existingLines = new Set(content.split(/\r?\n/).map((line) => line.trim()));
+  const missingEntries = requiredEntries.filter((entry) => !existingLines.has(entry));
+
+  if (missingEntries.length === 0) {
+    existing.push(relPath);
+    return;
+  }
+
+  const prefix = content.length === 0 || content.endsWith('\n') ? '' : '\n';
+  fs.writeFileSync(filePath, `${content}${prefix}${missingEntries.join('\n')}\n`, 'utf8');
+  updated.push(relPath);
+}
+
 interface BundledSkillMetadata {
   disable_model_invocation: boolean;
   tags: string[];
@@ -758,6 +792,23 @@ export function initializeWorkspace(options: InitializeWorkspaceOptions): InitWo
   } else {
     existing.push(path.relative(root, roadmapPath));
   }
+
+  ensureLineEntries(
+    path.join(root, '.gitignore'),
+    GITIGNORE_REQUIRED_ENTRIES,
+    root,
+    created,
+    updated,
+    existing,
+  );
+  ensureLineEntries(
+    path.join(root, '.gitattributes'),
+    GITATTRIBUTES_REQUIRED_ENTRIES,
+    root,
+    created,
+    updated,
+    existing,
+  );
 
   if (withExample) {
     const examplePath = path.join(root, 'specs-workspace', 'specs', 'example.feature');

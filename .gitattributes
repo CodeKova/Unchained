@@ -3,3 +3,4 @@ skills/**/*.md text eol=lf
 .agents/skills-lock.json text eol=lf
 bin/*.js text eol=lf
 scripts/*.sh text eol=lf
+.unchained/memory/**/*.md text eol=lf

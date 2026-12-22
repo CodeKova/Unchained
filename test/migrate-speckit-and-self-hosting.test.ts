@@ -22,6 +22,8 @@ const CANONICAL_FEATURES = [
   'contextual-skill-resolver.feature',
   'release-and-packaging.feature',
   'laya-integration.feature',
+  'memory-canonical-store.feature',
+  'federated-master-index.feature',
 ] as const;
 
 const tempDirs: string[] = [];

@@ -15,7 +15,6 @@
 ## Active Increment
 <!-- Horizon: now -->
 
-- `federated-master-index-and-fts5-engine` — Tier 3 — Índice Principal federado de 6 sub-índices, `node:sqlite` FTS5 dual con fallback TS BM25, auto-bootstrap incremental en `memory search`, `memory index`/`get`, aislamiento por `git worktree` y diagnóstico en `doctor`. SoT: [roadmap-sot.md#L653-L734](roadmap-sot.md#L653-L734) `L653-L734`
 - `phase-fail-closed-quarantine-and-rot-guard` — Tier 3 — Compuerta `--phase` obligatoria, cuarentena SQL estricta en `verify`, *Spotlighting* anti-ASI06, protección de ADRs en `apply-lock`/`guard-hook`, `memory check` AST y `memory prune`. SoT: [roadmap-sot.md#L738-L830](roadmap-sot.md#L738-L830) `L738-L830`
 
 ## Next Increment
@@ -103,3 +102,4 @@
 - [x] test-suite-consolidation-and-agile-philosophy (archived 2026-12-22)
 - [x] impact-driven-fast-gate-and-digest-cache (archived 2026-12-22)
 - [x] memory-canonical-store-and-note-cli (archived 2026-12-22)
+- [x] federated-master-index-and-fts5-engine (archived 2026-12-22)

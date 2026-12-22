@@ -1,16 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  checkMemoryIndex,
   ConfigError,
+  createDefaultMemoryProviders,
   createMemoryNote,
+  DEFAULT_SEARCH_LIMIT,
+  formatMemoryItemJson,
+  formatMemoryItemText,
+  formatSearchResultsJson,
+  formatSearchResultsText,
+  getMemoryItem,
+  hasMasterIndexManifest,
+  indexMemoryWorkspace,
   loadProjectProfile,
   MemoryNoteTypeSchema,
   MemoryPhaseSchema,
   MemoryStoreError,
   resolveMemoryConfig,
+  resolveWorkspaceRoot,
+  searchMemory,
   TrustLevelSchema,
 } from '../../core/index.js';
 import type {
+  CheckMemoryIndexResult,
+  IndexMemoryResult,
   MemoryNoteType,
   MemoryPhase,
   SecretFinding,
@@ -278,6 +292,307 @@ async function resolveNoteBody(
   return fs.readFileSync(absPath, 'utf8');
 }
 
+interface ParsedMemoryIndexArgs {
+  subIndexId?: string;
+  rebuild: boolean;
+  check: boolean;
+  format: MemoryOutputFormat;
+}
+
+interface ParsedMemorySearchArgs {
+  query: string;
+  phase: MemoryPhase;
+  change?: string;
+  domain?: string;
+  subIndexId?: string;
+  limit: number;
+  budgetTokens?: number;
+  includeArchived: boolean;
+  explain: boolean;
+  format: MemoryOutputFormat;
+}
+
+interface ParsedMemoryGetArgs {
+  id: string;
+  phase: MemoryPhase;
+  change?: string;
+  expandLinks: boolean;
+  format: MemoryOutputFormat;
+}
+
+const KNOWN_SUB_INDEX_IDS = new Set<string>(
+  createDefaultMemoryProviders().map((provider) => provider.id),
+);
+
+function parsePositiveIntFlag(raw: string, flagName: string): number {
+  if (!/^\d+$/.test(raw)) {
+    throw new MemoryCliUsageError(
+      `Invalid ${flagName} value "${raw}". Expected a positive integer.`,
+    );
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new MemoryCliUsageError(
+      `Invalid ${flagName} value "${raw}". Expected a positive integer.`,
+    );
+  }
+  return value;
+}
+
+function validateSubIndexId(raw: string): string {
+  if (!KNOWN_SUB_INDEX_IDS.has(raw)) {
+    const allowed = [...KNOWN_SUB_INDEX_IDS].join(', ');
+    throw new MemoryCliUsageError(
+      `Invalid --sub-index "${raw}". Expected one of: ${allowed}.`,
+    );
+  }
+  return raw;
+}
+
+function parseFormatValue(raw: string): MemoryOutputFormat {
+  if (raw !== 'text' && raw !== 'json') {
+    throw new MemoryCliUsageError(
+      `Invalid --format value "${raw}". Expected "text" or "json".`,
+    );
+  }
+  return raw;
+}
+
+function parsePhaseValue(raw: string | undefined, commandLabel: string): MemoryPhase {
+  if (raw === undefined || raw.trim().length === 0) {
+    throw new MemoryCliUsageError(
+      `Missing required flag --phase for "${commandLabel}".`,
+    );
+  }
+  const phaseParsed = MemoryPhaseSchema.safeParse(raw);
+  if (!phaseParsed.success) {
+    throw new MemoryCliUsageError(
+      `Invalid --phase "${raw}". Expected one of: explore, propose, apply, verify, archive, reconcile.`,
+    );
+  }
+  return phaseParsed.data;
+}
+
+function parseMemoryIndexArgs(args: readonly string[]): ParsedMemoryIndexArgs {
+  let subIndexId: string | undefined;
+  let rebuild = false;
+  let check = false;
+  let format: MemoryOutputFormat = 'text';
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined) continue;
+
+    if (arg === '--sub-index' || arg.startsWith('--sub-index=')) {
+      const parsed = readValue(args, i, '--sub-index');
+      subIndexId = validateSubIndexId(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg === '--rebuild') {
+      rebuild = true;
+    } else if (arg === '--check') {
+      check = true;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readValue(args, i, '--format');
+      format = parseFormatValue(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      throw new MemoryCliUsageError(`Unknown flag for "memory index": ${arg}`);
+    } else {
+      throw new MemoryCliUsageError(
+        `Unexpected positional argument for "memory index": ${arg}`,
+      );
+    }
+  }
+
+  if (check && rebuild) {
+    throw new MemoryCliUsageError(
+      'Cannot combine --check and --rebuild for "memory index".',
+    );
+  }
+
+  const parsed: ParsedMemoryIndexArgs = { rebuild, check, format };
+  if (subIndexId !== undefined) {
+    parsed.subIndexId = subIndexId;
+  }
+  return parsed;
+}
+
+function parseMemorySearchArgs(args: readonly string[]): ParsedMemorySearchArgs {
+  const positional: string[] = [];
+  let rawPhase: string | undefined;
+  let change: string | undefined;
+  let domain: string | undefined;
+  let subIndexId: string | undefined;
+  let limit = DEFAULT_SEARCH_LIMIT;
+  let budgetTokens: number | undefined;
+  let includeArchived = false;
+  let explain = false;
+  let format: MemoryOutputFormat = 'text';
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined) continue;
+
+    if (arg === '--phase' || arg.startsWith('--phase=')) {
+      const parsed = readValue(args, i, '--phase');
+      rawPhase = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--change' || arg.startsWith('--change=')) {
+      const parsed = readValue(args, i, '--change');
+      change = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--domain' || arg.startsWith('--domain=')) {
+      const parsed = readValue(args, i, '--domain');
+      domain = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--sub-index' || arg.startsWith('--sub-index=')) {
+      const parsed = readValue(args, i, '--sub-index');
+      subIndexId = validateSubIndexId(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg === '--limit' || arg.startsWith('--limit=')) {
+      const parsed = readValue(args, i, '--limit');
+      limit = parsePositiveIntFlag(parsed.value, '--limit');
+      i = parsed.nextIndex;
+    } else if (arg === '--budget-tokens' || arg.startsWith('--budget-tokens=')) {
+      const parsed = readValue(args, i, '--budget-tokens');
+      budgetTokens = parsePositiveIntFlag(parsed.value, '--budget-tokens');
+      i = parsed.nextIndex;
+    } else if (arg === '--include-archived') {
+      includeArchived = true;
+    } else if (arg === '--explain') {
+      explain = true;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readValue(args, i, '--format');
+      format = parseFormatValue(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      throw new MemoryCliUsageError(`Unknown flag for "memory search": ${arg}`);
+    } else {
+      positional.push(arg);
+    }
+  }
+
+  const query = positional.join(' ').trim();
+  if (query.length === 0) {
+    throw new MemoryCliUsageError(
+      'Missing required <query> argument for "memory search".',
+    );
+  }
+
+  const phase = parsePhaseValue(rawPhase, 'memory search');
+
+  const parsed: ParsedMemorySearchArgs = {
+    query,
+    phase,
+    limit,
+    includeArchived,
+    explain,
+    format,
+  };
+  if (change !== undefined) {
+    parsed.change = change;
+  }
+  if (domain !== undefined) {
+    parsed.domain = domain;
+  }
+  if (subIndexId !== undefined) {
+    parsed.subIndexId = subIndexId;
+  }
+  if (budgetTokens !== undefined) {
+    parsed.budgetTokens = budgetTokens;
+  }
+  return parsed;
+}
+
+function parseMemoryGetArgs(args: readonly string[]): ParsedMemoryGetArgs {
+  const positional: string[] = [];
+  let rawPhase: string | undefined;
+  let change: string | undefined;
+  let expandLinks = false;
+  let format: MemoryOutputFormat = 'text';
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined) continue;
+
+    if (arg === '--phase' || arg.startsWith('--phase=')) {
+      const parsed = readValue(args, i, '--phase');
+      rawPhase = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--change' || arg.startsWith('--change=')) {
+      const parsed = readValue(args, i, '--change');
+      change = parsed.value;
+      i = parsed.nextIndex;
+    } else if (arg === '--expand-links') {
+      expandLinks = true;
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const parsed = readValue(args, i, '--format');
+      format = parseFormatValue(parsed.value);
+      i = parsed.nextIndex;
+    } else if (arg.startsWith('-')) {
+      throw new MemoryCliUsageError(`Unknown flag for "memory get": ${arg}`);
+    } else {
+      positional.push(arg);
+    }
+  }
+
+  if (positional.length === 0 || (positional[0]?.trim().length ?? 0) === 0) {
+    throw new MemoryCliUsageError(
+      'Missing required <id> argument for "memory get".',
+    );
+  }
+  if (positional.length > 1) {
+    throw new MemoryCliUsageError(
+      `Unexpected positional argument for "memory get": ${positional[1] ?? ''}`,
+    );
+  }
+
+  const phase = parsePhaseValue(rawPhase, 'memory get');
+
+  const parsed: ParsedMemoryGetArgs = {
+    id: (positional[0] ?? '').trim(),
+    phase,
+    expandLinks,
+    format,
+  };
+  if (change !== undefined) {
+    parsed.change = change;
+  }
+  return parsed;
+}
+
+function formatIndexCheckText(result: CheckMemoryIndexResult): string {
+  const status = result.ok ? 'OK' : 'STALE';
+  const backend = result.lexicalBackend ?? 'unknown';
+  const lines = [
+    `Memory index check: ${status} (backend=${backend}, checked=${String(result.checkedSubIndices.length)})`,
+    `Manifest: ${result.manifestPath}`,
+  ];
+  if (result.staleSubIndices.length > 0) {
+    lines.push(`Stale sub-indices: ${result.staleSubIndices.join(', ')}`);
+  }
+  if (result.missingSubIndices.length > 0) {
+    lines.push(`Missing sub-indices: ${result.missingSubIndices.join(', ')}`);
+  }
+  if (result.reason !== undefined) {
+    lines.push(`Reason: ${result.reason}`);
+  }
+  return lines.join('\n');
+}
+
+function formatIndexBuildText(result: IndexMemoryResult): string {
+  const lines = [
+    `Memory index updated: ${String(result.manifest.total_chunks)} chunks (backend=${result.manifest.lexical_backend}, fts5=${result.fts5Available ? 'enabled' : 'unavailable'})`,
+    `Reindexed: ${result.reindexedSubIndices.length > 0 ? result.reindexedSubIndices.join(', ') : 'none'}`,
+    `Unchanged: ${result.unchangedSubIndices.length > 0 ? result.unchangedSubIndices.join(', ') : 'none'}`,
+    `Manifest: ${result.manifestPath}`,
+  ];
+  if (result.fts5Reason !== undefined) {
+    lines.push(`FTS5 fallback reason: ${result.fts5Reason}`);
+  }
+  return lines.join('\n');
+}
+
 export async function handleMemory(
   args: readonly string[],
   runtime: CliRuntime,
@@ -290,24 +605,119 @@ export async function handleMemory(
       runtime,
       format,
       'INVALID_ARGUMENT',
-      'Missing subcommand for "unchained memory". Usage: unchained memory note --type <type> --title <text> --summary <text> --phase <phase> [options]',
+      'Missing subcommand for "unchained memory". Usage: unchained memory <note|index|search|get> [options]',
       2,
     );
   }
 
-  if (subcommand !== 'note') {
+  if (
+    subcommand !== 'note' &&
+    subcommand !== 'index' &&
+    subcommand !== 'search' &&
+    subcommand !== 'get'
+  ) {
     return emitMemoryError(
       runtime,
       format,
       'INVALID_ARGUMENT',
-      `Unknown memory subcommand "${subcommand}". Expected "note".`,
+      `Unknown memory subcommand "${subcommand}". Expected "note", "index", "search", or "get".`,
       2,
     );
   }
 
-  const workspaceRoot = path.resolve(runtime.cwd);
+  const workspaceRoot = resolveWorkspaceRoot(runtime.cwd);
 
   try {
+    if (subcommand === 'index') {
+      const parsed = parseMemoryIndexArgs(args.slice(1));
+      const loadedProfile = loadProjectProfile(workspaceRoot);
+      const memoryConfig = resolveMemoryConfig(loadedProfile.profile);
+
+      if (parsed.check) {
+        const result = checkMemoryIndex(workspaceRoot, {
+          cacheDir: memoryConfig.cache_dir,
+          canonicalDir: memoryConfig.canonical_dir,
+          ...(parsed.subIndexId !== undefined ? { subIndexId: parsed.subIndexId } : {}),
+        });
+        if (parsed.format === 'json') {
+          runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+        } else {
+          runtime.stdout.write(`${formatIndexCheckText(result)}\n`);
+        }
+        return result.ok ? 0 : 1;
+      }
+
+      const result = indexMemoryWorkspace(workspaceRoot, {
+        cacheDir: memoryConfig.cache_dir,
+        canonicalDir: memoryConfig.canonical_dir,
+        ...(parsed.subIndexId !== undefined ? { subIndexId: parsed.subIndexId } : {}),
+        ...(parsed.rebuild ? { rebuild: true } : {}),
+      });
+      if (parsed.format === 'json') {
+        runtime.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        runtime.stdout.write(`${formatIndexBuildText(result)}\n`);
+      }
+      return 0;
+    }
+
+    if (subcommand === 'search') {
+      const parsed = parseMemorySearchArgs(args.slice(1));
+      const loadedProfile = loadProjectProfile(workspaceRoot);
+      const memoryConfig = resolveMemoryConfig(loadedProfile.profile);
+
+      const result = searchMemory(workspaceRoot, {
+        query: parsed.query,
+        phase: parsed.phase,
+        limit: parsed.limit,
+        budgetTokens: parsed.budgetTokens ?? memoryConfig.default_budget_tokens,
+        includeArchived: parsed.includeArchived,
+        explain: parsed.explain,
+        cacheDir: memoryConfig.cache_dir,
+        canonicalDir: memoryConfig.canonical_dir,
+        autoRefresh: memoryConfig.enabled,
+        ...(parsed.change !== undefined ? { change: parsed.change } : {}),
+        ...(parsed.domain !== undefined ? { domain: parsed.domain } : {}),
+        ...(parsed.subIndexId !== undefined ? { subIndexId: parsed.subIndexId } : {}),
+      });
+      if (parsed.format === 'json') {
+        runtime.stdout.write(`${formatSearchResultsJson(result)}\n`);
+      } else {
+        runtime.stdout.write(`${formatSearchResultsText(result)}\n`);
+      }
+      return 0;
+    }
+
+    if (subcommand === 'get') {
+      const parsed = parseMemoryGetArgs(args.slice(1));
+      const loadedProfile = loadProjectProfile(workspaceRoot);
+      const memoryConfig = resolveMemoryConfig(loadedProfile.profile);
+
+      const item = getMemoryItem(workspaceRoot, parsed.id, {
+        phase: parsed.phase,
+        expandLinks: parsed.expandLinks,
+        cacheDir: memoryConfig.cache_dir,
+        canonicalDir: memoryConfig.canonical_dir,
+        autoRefresh: memoryConfig.enabled,
+        ...(parsed.change !== undefined ? { change: parsed.change } : {}),
+      });
+      if (item === null) {
+        return emitMemoryError(
+          runtime,
+          parsed.format,
+          'NOT_FOUND',
+          `Memory item "${parsed.id}" not found or not visible in phase "${parsed.phase}".`,
+          1,
+        );
+      }
+      if (parsed.format === 'json') {
+        runtime.stdout.write(`${formatMemoryItemJson(item)}\n`);
+      } else {
+        runtime.stdout.write(`${formatMemoryItemText(item)}\n`);
+      }
+      return 0;
+    }
+
     const parsed = parseMemoryNoteArgs(args.slice(1));
     const body = await resolveNoteBody(parsed.bodyFile, workspaceRoot, runtime);
     const loadedProfile = loadProjectProfile(workspaceRoot);
@@ -328,6 +738,23 @@ export async function handleMemory(
       memoryConfig,
     });
 
+    let indexRefreshed = false;
+    if (
+      memoryConfig.enabled &&
+      hasMasterIndexManifest(workspaceRoot, memoryConfig.cache_dir)
+    ) {
+      try {
+        indexMemoryWorkspace(workspaceRoot, {
+          cacheDir: memoryConfig.cache_dir,
+          canonicalDir: memoryConfig.canonical_dir,
+          subIndexId: 'notes-adrs',
+        });
+        indexRefreshed = true;
+      } catch {
+        // Degrade cleanly: the canonical note is already written atomically.
+      }
+    }
+
     if (parsed.format === 'json') {
       runtime.stdout.write(
         `${JSON.stringify(
@@ -341,6 +768,7 @@ export async function handleMemory(
             removedUnicodeCount: result.removedUnicodeCount,
             supersededFiles: result.supersededFiles,
             frontmatter: result.frontmatter,
+            indexRefreshed,
           },
           null,
           2,
@@ -357,6 +785,9 @@ export async function handleMemory(
       }
       if (result.supersededFiles.length > 0) {
         lines.push(`Superseded: ${result.supersededFiles.join(', ')}`);
+      }
+      if (indexRefreshed) {
+        lines.push('Refreshed sub-index: notes-adrs');
       }
       runtime.stdout.write(`${lines.join('\n')}\n`);
     }

@@ -752,7 +752,7 @@ function printHelp(runtime: CliRuntime): void {
     '  unchained roadmap-index [--check|--reindex] [--roadmap <path>] [--sot <path>] [--format text|json]',
     '  unchained check-plan [tasks-path] [--max-parallel <n>] [--format text|json]',
     '  unchained swarm <brief|packet|digest|budget-check|budget-reset> [options] [--format text|json]',
-    '  unchained memory note --type <type> --title <text> --summary <text> --phase <phase> [--body-file <path|->] [--domain <slug>] [--anchor <path>...] [--supersedes <id>...] [--trust <level>] [--redact] [--format text|json]',
+    '  unchained memory <note|index|search|get> [options] [--format text|json]',
     '  unchained check-invariants [--ratchet] [--format text|json]',
     '  unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]',
     '  unchained lock [--change <id>] [--format text|json]',

@@ -491,7 +491,7 @@ The core 15 commands (plus `laya` subcommands, `15+` total entry points) are wor
 npx unchained --version
 npx unchained init [--agent|--ai <list|all>] [--script <sh|ps>] [--laya|--no-laya] [--laya-model <laya|laya-multilingual>] [--laya-url <url>] [--non-interactive] [--force] [--with-example] [--format text|json]
 npx unchained status [--format json]
-npx unchained doctor [--format text|json] [--strict] # Unified diagnostics (exit 0=ok, 1=fail/strict warn, 2=bad flags; JSON: { ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] })
+npx unchained doctor [--format text|json] [--strict] # Unified diagnostics (exit 0=ok, 1=fail/strict warn, 2=bad flags; JSON: { ok, strict, summary: { pass, warn, fail }, checks: [{ id, status, message, remediation? }] }; includes memory-index once master-index.json exists (lexical_backend, WAL journal mode, freshness))
 
 # Optional Laya local sidecar (opt-in, loopback 127.0.0.1 only, 180s start timeout, LAYA_EXTRA_MODELS & 2-layer NVIDIA/CUDA auto-detection)
 npx unchained laya setup [--venv <path>] [--model <laya|laya-multilingual>] [--laya-version <ver>] [--skip-model-download] [--force] [--format text|json]
@@ -533,8 +533,11 @@ npx unchained check-invariants [--ratchet] [--format text|json]
 npx unchained sync [--update-lock] [--dry-run] [--platform <win32|linux|darwin>] [--format text|json]
 npx unchained resolve-skills --phase <phase> [--change <id>] [--files <paths...>] [--tags <tags...>] [--keywords <words...>] [--base <ref>] [--limit <n>] [--format text|json]
 
-# Canonical project memory (Git-versioned Markdown, zero hidden LLM calls, fail-closed secret/Unicode scan)
+# Canonical project memory & Federated Master Index (Git-versioned Markdown + per-worktree FTS5/BM25 cache, zero hidden LLM calls)
 npx unchained memory note --type <adr|decision|gotcha|domain|incident|impl-note> --title <text> --summary <text> --phase <explore|propose|apply|verify|archive|reconcile> [--body-file <path|->] [--domain <slug>] [--anchor <path>...] [--supersedes <id>...] [--trust <human_verified|agent_captured|external_ingested>] [--redact] [--format text|json]
+npx unchained memory index [--sub-index <id>] [--rebuild] [--check] [--format text|json] # Builds/refreshes or read-only checks master-index.json (exit 0=fresh, 1=stale/missing in --check, 2=bad flags)
+npx unchained memory search <query> --phase <phase> [--change <id>] [--domain <d>] [--sub-index <id>] [--limit <n=8>] [--budget-tokens <n=1800>] [--include-archived] [--explain] [--format text|json] # 0-token routed search (fail-closed exit 2 if --phase missing; <=16 KiB UTF-8 cap)
+npx unchained memory get <id> --phase <phase> [--change <id>] [--expand-links] [--format text|json] # Full L2 item fetch enforcing --phase (1-hop link expansion for notes-adrs)
 
 # 3-layer anti-reward-hacking & impact analysis
 npx unchained lock [--change <id>] [--format text|json]
@@ -559,6 +562,9 @@ Unchained stores high-signal, low-frequency architectural decisions, gotchas, an
 - **Zero hidden LLM calls & `laya.enabled` independence:** `memory:` defaults to `enabled: true`, while `vector.enabled` and `rerank.enabled` default to `false` independently of `laya.enabled`. `vector.base_url` accepts loopback hosts only (`127.0.0.1`, `localhost`, `::1`).
 - **Backward compatibility:** Existing v2.0 `.unchained/project-profile.yaml` files without a `memory:` block remain 100% valid.
 - **Guided capture hooks:** `/spec-explore` (read-only suggestion), `/spec-verify` (strictly post-`unchained unlock`), and `/spec-archive` suggest at most 1–2 explicit `unchained memory note` commands only for real gotchas, Tier `>= 3` decisions, or reusable findings.
+- **Federated Master Index (`unchained memory index|search|get`):** Federates six sub-indices (`specs-living`, `notes-adrs`, `steps-catalog`, `roadmap-queue`, `code-impact`, `archive-hist`) into a per-worktree cache at `.unchained/.cache/memory/` (`master-index.json` + `lexical.sqlite` in WAL mode using native `node:sqlite` FTS5). If `ENABLE_FTS5` is unavailable at runtime, it automatically degrades without exceptions to pure TypeScript BM25 (`lexical_backend: ts-bm25-fallback`, `lexical-fallback.json`).
+- **Fail-closed phase visibility & budgets:** `memory search` and `memory get` require `--phase <phase>` (`exit 2` when missing), exclude `archived`/`superseded` by default in `search` unless `--include-archived` is passed, and enforce both `--budget-tokens` (default `1800`) and a hard `16 KiB` UTF-8 output cap. `memory index --check` is strictly read-only.
+- **`unchained doctor` diagnostics (`memory-index`):** When `memory.enabled` is `true` and `master-index.json` exists, `unchained doctor` reports `memory-index` with the active `lexical_backend` (`node-sqlite-fts5` or `ts-bm25-fallback`), SQLite `journal_mode`, total chunks, and index freshness (`pass` when fresh, `warn` with remediation `unchained memory index` when stale or corrupt). On a brand-new unindexed workspace, the check is omitted so `--strict` does not fail.
 
 ```yaml
 memory:

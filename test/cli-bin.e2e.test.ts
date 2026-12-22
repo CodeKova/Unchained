@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +28,36 @@ function runBin(
     stdout: res.stdout ?? '',
     stderr: res.stderr ?? '',
   };
+}
+
+function runBinAsync(
+  args: string[],
+  options: { cwd?: string } = {},
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      [BIN_PATH, ...args],
+      {
+        cwd: options.cwd ?? process.cwd(),
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+      (error, stdout, stderr) => {
+        const status =
+          error === null
+            ? 0
+            : typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
+              ? ((error as { code: number }).code)
+              : 1;
+        resolve({
+          status,
+          stdout: stdout ?? '',
+          stderr: stderr ?? '',
+        });
+      },
+    );
+  });
 }
 
 function git(args: string[], cwd: string): void {
@@ -275,6 +305,150 @@ describe('bin/unchained.js subprocess E2E', () => {
       expect(json.corpus.nearDuplicateGroups.length).toBeGreaterThanOrEqual(1);
     } finally {
       removeDirWithRetry(tmpDir);
+    }
+  });
+
+  it('@sc-mem-worktree-01: isolates memory caches across parallel git worktrees and exposes FTS5 state in doctor', async () => {
+    const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unchained-bin-mem-wt-'));
+    const mainRepo = path.join(baseDir, 'main');
+    const worktreeA = path.join(baseDir, 'wt-a');
+    const worktreeB = path.join(baseDir, 'wt-b');
+
+    try {
+      fs.mkdirSync(mainRepo, { recursive: true });
+      git(['init'], mainRepo);
+      git(['config', 'user.email', 'test@example.com'], mainRepo);
+      git(['config', 'user.name', 'Test User'], mainRepo);
+
+      const initRes = runBin(['init', '--format', 'json'], { cwd: mainRepo });
+      expect(initRes.status).toBe(0);
+
+      const syncRes = runBin(['sync', '--update-lock'], { cwd: mainRepo });
+      expect(syncRes.status).toBe(0);
+
+      git(['add', '.'], mainRepo);
+      git(['commit', '-m', 'init workspace'], mainRepo);
+
+      git(['worktree', 'add', '-b', 'feat-mem-a', worktreeA], mainRepo);
+      git(['worktree', 'add', '-b', 'feat-mem-b', worktreeB], mainRepo);
+
+      writeFile(
+        worktreeA,
+        'specs-workspace/specs/alpha.feature',
+        [
+          'Feature: Alpha worktree capability',
+          '  @sc-wt-alpha',
+          '  Scenario: Alpha isolated indexing',
+          '    Given worktree alpha is active',
+          '    When memory indexing runs in alpha',
+          '    Then alpha token marker ALPHA_ONLY_TOKEN is indexed',
+        ].join('\n'),
+      );
+      writeFile(
+        worktreeB,
+        'specs-workspace/specs/beta.feature',
+        [
+          'Feature: Beta worktree capability',
+          '  @sc-wt-beta',
+          '  Scenario: Beta isolated indexing',
+          '    Given worktree beta is active',
+          '    When memory indexing runs in beta',
+          '    Then beta token marker BETA_ONLY_TOKEN is indexed',
+        ].join('\n'),
+      );
+
+      const [idxResA, idxResB] = await Promise.all([
+        runBinAsync(['memory', 'index', '--format', 'json'], { cwd: worktreeA }),
+        runBinAsync(['memory', 'index', '--format', 'json'], { cwd: worktreeB }),
+      ]);
+
+      expect(idxResA.status).toBe(0);
+      expect(idxResB.status).toBe(0);
+
+      interface IndexJson {
+        manifest: {
+          worktree_root_sha256: string;
+          lexical_backend: 'node-sqlite-fts5' | 'ts-bm25-fallback';
+          total_chunks: number;
+        };
+        fts5Available: boolean;
+      }
+
+      const idxA = JSON.parse(idxResA.stdout) as IndexJson;
+      const idxB = JSON.parse(idxResB.stdout) as IndexJson;
+
+      expect(idxA.manifest.worktree_root_sha256).not.toBe(idxB.manifest.worktree_root_sha256);
+      expect(idxA.manifest.lexical_backend).toBe(idxB.manifest.lexical_backend);
+      expect(idxA.manifest.total_chunks).toBeGreaterThan(0);
+      expect(idxB.manifest.total_chunks).toBeGreaterThan(0);
+
+      const manifestPathA = path.join(worktreeA, '.unchained', '.cache', 'memory', 'master-index.json');
+      const manifestPathB = path.join(worktreeB, '.unchained', '.cache', 'memory', 'master-index.json');
+      expect(fs.existsSync(manifestPathA)).toBe(true);
+      expect(fs.existsSync(manifestPathB)).toBe(true);
+
+      const diskManifestA = JSON.parse(fs.readFileSync(manifestPathA, 'utf8')) as {
+        worktree_root_sha256: string;
+      };
+      const diskManifestB = JSON.parse(fs.readFileSync(manifestPathB, 'utf8')) as {
+        worktree_root_sha256: string;
+      };
+      expect(diskManifestA.worktree_root_sha256).toBe(idxA.manifest.worktree_root_sha256);
+      expect(diskManifestB.worktree_root_sha256).toBe(idxB.manifest.worktree_root_sha256);
+
+      const backingFile =
+        idxA.manifest.lexical_backend === 'node-sqlite-fts5'
+          ? 'lexical.sqlite'
+          : 'lexical-fallback.json';
+      expect(
+        fs.existsSync(path.join(worktreeA, '.unchained', '.cache', 'memory', backingFile)),
+      ).toBe(true);
+      expect(
+        fs.existsSync(path.join(worktreeB, '.unchained', '.cache', 'memory', backingFile)),
+      ).toBe(true);
+
+      const searchA = runBin(['memory', 'search', 'ALPHA_ONLY_TOKEN', '--phase', 'explore', '--format', 'json'], {
+        cwd: worktreeA,
+      });
+      const searchB = runBin(['memory', 'search', 'BETA_ONLY_TOKEN', '--phase', 'explore', '--format', 'json'], {
+        cwd: worktreeB,
+      });
+      expect(searchA.status).toBe(0);
+      expect(searchB.status).toBe(0);
+
+      interface SearchJson {
+        results: Array<{ sourcePath: string; title: string }>;
+      }
+      const hitsA = JSON.parse(searchA.stdout) as SearchJson;
+      const hitsB = JSON.parse(searchB.stdout) as SearchJson;
+      expect(hitsA.results.some((r) => r.sourcePath.includes('alpha.feature'))).toBe(true);
+      expect(hitsA.results.some((r) => r.sourcePath.includes('beta.feature'))).toBe(false);
+      expect(hitsB.results.some((r) => r.sourcePath.includes('beta.feature'))).toBe(true);
+      expect(hitsB.results.some((r) => r.sourcePath.includes('alpha.feature'))).toBe(false);
+
+      const doctorRes = runBin(['doctor', '--format', 'json'], { cwd: worktreeA });
+      expect(doctorRes.status).toBe(0);
+      const doctorReport = JSON.parse(doctorRes.stdout) as {
+        ok: boolean;
+        checks: Array<{ id: string; status: string; message: string }>;
+      };
+      const memCheck = doctorReport.checks.find((c) => c.id === 'memory-index');
+      expect(memCheck).toBeDefined();
+      expect(memCheck?.status).toBe('pass');
+      expect(memCheck?.message).toContain(`backend=${idxA.manifest.lexical_backend}`);
+      expect(memCheck?.message).toContain('Master index fresh');
+      if (idxA.manifest.lexical_backend === 'node-sqlite-fts5') {
+        expect(memCheck?.message).toContain('journal=wal');
+      }
+    } finally {
+      for (const wt of [worktreeA, worktreeB]) {
+        try {
+          git(['worktree', 'remove', '--force', wt], mainRepo);
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      removeDirWithRetry(baseDir);
     }
   });
 });

@@ -14,7 +14,7 @@
       "source": "skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
-      "sha256": "46dfd4f1316e178a58db090a80d4f4741d964d51775527e72bda95d87f326490",
+      "sha256": "b3442ee5d8a4ba07db50fbe387f22d9d757717bfad889eca5db3e87283d0c3b5",
       "source": "skills/spec-archive/SKILL.md"
     },
     "spec-autopilot": {
@@ -58,7 +58,7 @@
       "source": "skills/spec-reconcile/SKILL.md"
     },
     "spec-roadmap": {
-      "sha256": "e390fa21d58438c0ce541713a7b76ddc779f3e8c12f568b9c94fd5f6be44d435",
+      "sha256": "23244fbd9c11d5ea4655cb891947c21da4745824c6e3fe3e6d3c29c69c13ed83",
       "source": "skills/spec-roadmap/SKILL.md"
     },
     "spec-verify": {

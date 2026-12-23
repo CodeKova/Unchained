@@ -29,6 +29,7 @@ Integrate verified deltas into living specifications (`specs-workspace/specs/`) 
 - Immediately after archiving, validate the full living specification corpus with:
   - `unchained lint --corpus` (for example, `unchained lint specs-workspace/specs --corpus`).
 - Verify that the project's BDD runner/harness (e.g., `tests/bdd.rs` in Rust with `cucumber-rs`, or equivalent in other stacks) points to `specs-workspace/specs/` so living specifications remain the single executable source of truth without a parallel desynchronized `features/` directory.
+- **Untrack memory cache before merging to `main`:** If `.gitignore` has `# .unchained/.cache/` commented out (or `.unchained/.cache/` is tracked in Git from a feature branch), **uncomment** `.unchained/.cache/` in `.gitignore` and run `git rm -rf --cached --ignore-unmatch .unchained/.cache/`, committing that cleanup on the feature branch **before** merging into `main` so the cache is never merged into `main`.
 - If all repository gates are green, automatically execute terminal actions (merge the change branch into `main`, run the repository's native build/verification command if applicable — e.g., `cargo test`, `pytest`, or the configured project build script — and run `node bin/unchained.js sync --update-lock`, **mandatory post-unlock whenever `skills/` changed**) and report the exact result.
 - **Atomic slug closure (`0` pending increments):** After updating `specs-workspace/roadmap.md`, check whether `0` pending increments remain for `<slug>` (do **not** edit `sot.md`; exclusive write ownership belongs to `/spec-roadmap`). When all increments of `<slug>` are archived and `0` remain pending, guide atomic closure on `main` with `unchained roadmap-complete --slug <slug>` (keeping historical artifacts intact and read-only).
 - **Optional high-signal memory capture (post-archive):** Only when the archived change established a real gotcha, a Tier `>= 3` architectural decision (`--type adr` or `--type decision`), or a reusable domain finding, suggest **at most 1–2** explicit `unchained memory note` commands (e.g., `unchained memory note --type adr --phase archive --title "<short title>" --summary "<1-2 sentences>" --anchor <rel-path>`). Skip routine changes to keep `.unchained/memory/` high-signal and low-frequency.
@@ -44,6 +45,7 @@ Integrate verified deltas into living specifications (`specs-workspace/specs/`) 
 ## Guardrails
 - Never archive while `.unchained/.apply-lock.json` is still active.
 - Never archive or merge a non-documentation change without an entry in `CHANGELOG.md` (`## [Unreleased]`).
+- Never merge `.unchained/.cache/` into `main`; always uncomment `.unchained/.cache/` in `.gitignore` and run `git rm -rf --cached --ignore-unmatch .unchained/.cache/` on the feature branch before merging.
 - Never edit `SOURCE_OF_TRUTH.md` or `sot.md` (`specs-workspace/artifacts/<slug>/sot.md`); exclusive write ownership belongs to human review / `/spec-roadmap`.
 - Always run `node bin/unchained.js sync --update-lock` post-unlock if the change modified `skills/`.
 - Never run `unchained archive <change-id>` without first running `unchained archive <change-id> --dry-run`.

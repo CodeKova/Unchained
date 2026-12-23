@@ -15,7 +15,7 @@
   <strong>Spec-Driven Development <em>brownfield-first</em> (<code>2.1.0</code>) con BDD ejecutable, gobernanza dual, memoria federada y defensa anti-<em>reward hacking</em> en 3 capas.</strong>
 </p>
 
-`@codekova/unchained` (`2.1.0`) es un CLI independiente en TypeScript / Node.js (`>=22`) con **27 subcomandos CLI** y **16 skills empaquetadas + 1 local** (`17` fijadas en `.agents/skills-lock.json`) que permite a equipos y agentes de código (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionar bases de código reales (*brownfield*) sin deterioro de especificaciones, *context rot* ni manipulación silenciosa de pruebas.
+`@codekova/unchained` (`2.1.0`) es un CLI independiente en TypeScript / Node.js (`>=22`) con **27 subcomandos CLI** y **17 skills empaquetadas + 1 local** (`18` fijadas en `.agents/skills-lock.json`) que permite a equipos y agentes de código (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionar bases de código reales (*brownfield*) sin deterioro de especificaciones, *context rot* ni manipulación silenciosa de pruebas.
 
 ---
 
@@ -178,7 +178,7 @@ En Windows PowerShell 5.1, clona con `git clone -c core.symlinks=true https://gi
 | **Sistema de Memoria Federada** | Notas Markdown canónicas y ADRs indexados por SQLite FTS5 (`unchained memory <note\|index\|search\|get\|check\|prune>`). Ver [`docs/guides/MEMORY_SYSTEM.md`](../guides/MEMORY_SYSTEM.md). |
 | **Swarm / Autopilot y Disyuntores** | Validación de lanes paralelos (`check-plan`), paquetes tipados de pizarra (`unchained swarm`) y presupuestos de revisión *Goldfish* (Tier 1/Carril 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`; códigos de corte `TRIPPED_GOLDFISH_ROUNDS\|TOKENS\|CHURN`). |
 | **Gobernanza SoT del Roadmap** | Indexación anclada 1:1 del roadmap y compuertas de intención *fail-closed* vía `roadmap-index`, `roadmap-resolve` y `roadmap-complete`. |
-| **Sync Multi-Agente Worktree-Aware** | Resolución `git rev-parse --show-toplevel` y compilación idempotente de skills fijadas por SHA-256 en `.agents/skills-lock.json` (`16` empaquetadas + `1` local). |
+| **Sync Multi-Agente Worktree-Aware** | Resolución `git rev-parse --show-toplevel` y compilación idempotente de skills fijadas por SHA-256 en `.agents/skills-lock.json` (`17` empaquetadas + `1` local). |
 
 <details>
 <summary>Comandos CLI comunes (ver <code>docs/reference/CLI_REFERENCE.md</code> para los 27 subcomandos CLI)</summary>
@@ -223,7 +223,7 @@ npx unchained laya <status|setup|start|stop|doctor|heads|calibrate> [--format js
 - **[`AGENTS.md`](../../AGENTS.md)** — Instrucciones compactas para agentes, comandos exactos e índice de reglas del repositorio.
 - **[`docs/spanish/USER_GUIDE.md`](USER_GUIDE.md)** — Hub operativo que cubre flujos, `/spec-interview`, `gate --fast`, `memory`, Swarm/Goldfish y resolución de problemas.
 - **[`docs/reference/CLI_REFERENCE.md`](../reference/CLI_REFERENCE.md)** — Referencia canónica de los **27 subcomandos CLI**, flags y códigos de salida.
-- **[`docs/reference/SKILLS_AND_CONTRACTS.md`](../reference/SKILLS_AND_CONTRACTS.md)** — Inventario de `16+1` skills, 8 archivos en `.agents/rules/` y contratos de máquina.
+- **[`docs/reference/SKILLS_AND_CONTRACTS.md`](../reference/SKILLS_AND_CONTRACTS.md)** — Inventario de `17+1` skills, 8 archivos en `.agents/rules/` y contratos de máquina.
 - **[`docs/guides/MEMORY_SYSTEM.md`](../guides/MEMORY_SYSTEM.md)** — Notas Markdown canónicas de memoria y guía federada SQLite FTS5.
 - **[`docs/guides/LAYA_SIDECAR.md`](../guides/LAYA_SIDECAR.md)** — Configuración, calibración y diagnóstico del sidecar opcional Laya.
 - **[`docs/archive/laya-adoption.md`](../archive/laya-adoption.md)** — Registro histórico archivado de adopción arquitectónica y legal de Laya.

@@ -25,6 +25,10 @@
       "sha256": "dca7b505a1f8ed89a4466657fb7d0a0a3d29f024a84c8aa2c050db9a9d54d885",
       "source": "skills/spec-autoroadmap/SKILL.md"
     },
+    "spec-docs": {
+      "sha256": "b1660f7c74581cba8b1f8e0591e311b4d75185d3d6c3a99035342fc7748141f7",
+      "source": "skills/spec-docs/SKILL.md"
+    },
     "spec-explore": {
       "sha256": "47e1fdbaca9c16672ff41891a874f44ba7069c6f4e2d3cd12c18466204001e27",
       "source": "skills/spec-explore/SKILL.md"

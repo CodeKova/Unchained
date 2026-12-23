@@ -309,7 +309,7 @@ describe('core/init initializeWorkspace', () => {
     expect(fs.existsSync(path.join(rootNoSpecInit, '.unchained'))).toBe(false);
   });
 
-  it('unpacks 15 operational skills into .unchained/skills/, generates skills-registry.yaml, and installs spec-init per agent', () => {
+  it('unpacks 16 operational skills into .unchained/skills/, generates skills-registry.yaml, and installs spec-init per agent', () => {
     const root = makeTempDir();
     const res = initializeWorkspace({
       workspaceRoot: root,
@@ -321,7 +321,7 @@ describe('core/init initializeWorkspace', () => {
       .readdirSync(path.join(root, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(15);
+    expect(unpackedDirs).toHaveLength(16);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).toContain('spec-autopilot');
@@ -346,7 +346,7 @@ describe('core/init initializeWorkspace', () => {
 
     const registry = loadSkillsRegistry(root);
     expect(registry.exists).toBe(true);
-    expect(registry.data.skills).toHaveLength(15);
+    expect(registry.data.skills).toHaveLength(16);
     expect(registry.data.skills.some((s) => s.name === 'spec-init')).toBe(false);
     expect(registry.data.skills.some((s) => s.name === 'spec-migrate')).toBe(true);
     expect(registry.data.skills.some((s) => s.name === 'spec-autoroadmap')).toBe(true);

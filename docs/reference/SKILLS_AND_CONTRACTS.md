@@ -6,29 +6,30 @@ Canonical inventory of bundled skills, locked skills, operational verification s
 
 | Category | Count | Source / Verification |
 | --- | --- | --- |
-| Bundled skills | `16` | `skills/*/SKILL.md` (shipped in npm tarball) |
+| Bundled skills | `17` | `skills/*/SKILL.md` (shipped in npm tarball) |
 | Local repo-only skill | `1` | `.agents/skills/codemode-graphify/SKILL.md` |
-| Locked skills | `17` | `.agents/skills-lock.json` (`lockfileVersion: 2`) = `16` bundled + `1` local |
-| Operational skills (pack smoke test) | `15` | Verified by `scripts/smoke-pack.mjs` (excludes `auto-prompt-engineering`) |
+| Locked skills | `18` | `.agents/skills-lock.json` (`lockfileVersion: 2`) = `17` bundled + `1` local |
+| Operational skills (pack smoke test) | `16` | Verified by `scripts/smoke-pack.mjs` (excludes `spec-init`) |
 
-### Bundled Skills (16)
+### Bundled Skills (17)
 
-1. `auto-prompt-engineering` (utility skill; excluded from the `15` operational skills count in `scripts/smoke-pack.mjs`)
+1. `auto-prompt-engineering`
 2. `spec-apply`
 3. `spec-archive`
 4. `spec-autopilot`
 5. `spec-autoroadmap`
-6. `spec-explore`
-7. `spec-hotfix`
-8. `spec-init`
-9. `spec-interview`
-10. `spec-laya`
-11. `spec-migrate`
-12. `spec-propose`
-13. `spec-reconcile`
-14. `spec-roadmap`
-15. `spec-verify`
-16. `spec-wire`
+6. `spec-docs`
+7. `spec-explore`
+8. `spec-hotfix`
+9. `spec-init` (bootstrap skill; excluded from the `16` operational skills count in `scripts/smoke-pack.mjs`)
+10. `spec-interview`
+11. `spec-laya`
+12. `spec-migrate`
+13. `spec-propose`
+14. `spec-reconcile`
+15. `spec-roadmap`
+16. `spec-verify`
+17. `spec-wire`
 
 ### Local Repository Skill (1)
 

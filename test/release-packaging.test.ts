@@ -349,7 +349,8 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       expect(doc).toContain('@codekova/unchained');
       expect(doc).toContain('Tier-1');
       expect(doc).toMatch(/best-effort/i);
-      expect(doc).toContain('15');
+      expect(doc).toContain('17');
+      expect(doc).toContain('18');
       expect(doc).not.toContain('"private": true');
     }
 
@@ -363,7 +364,9 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
       expect(doc).toContain('1.x');
       expect(doc).toContain('Tier-1');
       expect(doc).toContain('Best-effort');
-      expect(doc).toContain('15');
+      expect(doc).toContain('16');
+      expect(doc).toContain('17');
+      expect(doc).toContain('18');
       expect(doc).toContain('12');
     }
 
@@ -375,7 +378,6 @@ describe('release-readiness-1-0 packaging and CI matrix', () => {
     expect(sotEn).toContain('version.ts');
     expect(sotEn).toContain('dist-evals/');
     expect(sotEn).toContain('CLI-first');
-    expect(sotEn).toContain('15');
     expect(sotEs).toContain('SOURCE_OF_TRUTH.md');
     expect(sotEs.split(/\r?\n/).length).toBeLessThanOrEqual(30);
   });

@@ -26,7 +26,7 @@ TypeScript/Node.js (`>=22`) CLI for *brownfield* Spec-Driven Development + execu
   5. **Phase isolation:** `/clear` (or open a fresh session) between `/spec-propose`, `/spec-apply`, and `/spec-verify`.
   6. **Escape valve:** on contradictory/broken tests during `/spec-apply`, **stop and report** without running `unchained unlock`, weakening assertions, or adding `.skip`.
   7. **Archive & merge:** after `/spec-verify` (checking `.agents/rules/post-verify-docs-sync.md`), Tier `<= 2` auto-archives fail-closed and Tier `>= 3` uses `/spec-archive` the same day; then merge to `main` and run `pnpm build` + `node bin/unchained.js sync --update-lock`.
-  8. **Handoffs:** only `/spec-propose` and `/spec-apply` invoke `unchained next`; the other 14 skills emit a recommended LLM handoff block.
+  8. **Handoffs:** only `/spec-propose` and `/spec-apply` invoke `unchained next`; the other 15 skills emit a recommended LLM handoff block.
   9. **Docs sync protocol:** follow [`.agents/rules/post-verify-docs-sync.md`](.agents/rules/post-verify-docs-sync.md) (Diátaxis + Tier A/B/C matrix, no orphan H3 in `README.md`/`WHY_UNCHAINED.md`, exclusive Swarm ownership of `CHANGELOG.md` & `docs/.i18n-manifest.json`, `SOURCE_OF_TRUTH_NOTES` only).
 
 ## Optional Laya Sidecar
@@ -38,8 +38,8 @@ TypeScript/Node.js (`>=22`) CLI for *brownfield* Spec-Driven Development + execu
 ## Index & Pointers
 
 - Environment setup: [`.agents/environment.json`](.agents/environment.json)
-- Locked skills manifest: [`.agents/skills-lock.json`](.agents/skills-lock.json) (`17` locked = `16` bundled + `1` local)
-- Bundled skills (`16`): `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-migrate`, `/spec-wire`, `/spec-hotfix`, `/spec-laya`, `/spec-autopilot`, `/spec-autoroadmap`, `/auto-prompt-engineering`
+- Locked skills manifest: [`.agents/skills-lock.json`](.agents/skills-lock.json) (`18` locked = `17` bundled + `1` local)
+- Bundled skills (`17`): `/spec-init`, `/spec-interview`, `/spec-roadmap`, `/spec-explore`, `/spec-propose`, `/spec-reconcile`, `/spec-apply`, `/spec-verify`, `/spec-archive`, `/spec-docs`, `/spec-migrate`, `/spec-wire`, `/spec-hotfix`, `/spec-laya`, `/spec-autopilot`, `/spec-autoroadmap`, `/auto-prompt-engineering`
 - CLI reference (`27` subcommands): [`docs/reference/CLI_REFERENCE.md`](docs/reference/CLI_REFERENCE.md)
 - Skills, rules & contracts: [`docs/reference/SKILLS_AND_CONTRACTS.md`](docs/reference/SKILLS_AND_CONTRACTS.md)
 - Repository rules (`.agents/rules/` — 8 files):

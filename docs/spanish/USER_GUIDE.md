@@ -107,11 +107,11 @@ En Windows PowerShell 5.1 (sin `&&`), encadena comandos con `; if ($LASTEXITCODE
 ├── memory/                     # Notas Markdown y ADRs canónicos versionados en Git (LF)
 └── .apply-lock.json            # Lock efímero SHA-256 de oráculo v2 (en .gitignore)
 
-skills/                         # 16 skills de flujo integradas
+skills/                         # 17 skills de flujo integradas
 .agents/
 ├── rules/                      # 8 reglas de divulgación progresiva
 ├── skills/                     # Skills compiladas (generadas por unchained sync)
-└── skills-lock.json            # Lockfile SHA-256 (17 fijadas = 16 integradas + 1 local)
+└── skills-lock.json            # Lockfile SHA-256 (18 fijadas = 17 integradas + 1 local)
 
 specs-workspace/
 ├── roadmap.md                  # Índice de 3 horizontes (now / next / future)
@@ -145,7 +145,7 @@ npx unchained sync --dry-run --format json   # Chequeo CI / auditoría
 npx unchained sync --update-lock             # Compilar skills, regenerar hooks, refrescar lockfile
 ```
 
-Las `16` *skills* integradas (`17` fijadas en `lockfileVersion: 2` con la local `codemode-graphify`; `15` operativas en `scripts/smoke-pack.mjs` excluyendo `auto-prompt-engineering`) están catalogadas en [`../reference/SKILLS_AND_CONTRACTS.md`](../reference/SKILLS_AND_CONTRACTS.md). Las *skills* con efectos secundarios fijan `disable_model_invocation: true`. Usa `/spec-wire` para gestionar cables de *skills* acotados por fase en `.unchained/wires/<phase>.yaml`, consultados con `npx unchained resolve-skills --phase <phase>`.
+Las `17` *skills* integradas (`18` fijadas en `lockfileVersion: 2` con la local `codemode-graphify`; `16` operativas en `scripts/smoke-pack.mjs` excluyendo `spec-init`) están catalogadas en [`../reference/SKILLS_AND_CONTRACTS.md`](../reference/SKILLS_AND_CONTRACTS.md). Las *skills* con efectos secundarios fijan `disable_model_invocation: true`. Usa `/spec-wire` para gestionar cables de *skills* acotados por fase en `.unchained/wires/<phase>.yaml`, consultados con `npx unchained resolve-skills --phase <phase>`.
 
 ---
 

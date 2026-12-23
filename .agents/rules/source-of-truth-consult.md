@@ -11,7 +11,7 @@
 | `L10-L32` | §1 Vision, Principles, and Lean | 4 non-negotiable principles and Poppendieck mapping. |
 | `L34-L134` | §2 Architecture and Boundaries | Current repository map and code invariants. |
 | `L136-L151` | §3 Risk-Tiered Triage and Horizons | Lane 0, Tiers 1–4, and `now` / `next` / `future` horizons. |
-| `L155-L188` | §4.1 CLI Contract (`bin/unchained.js`) | 27 subcommands, flags, exit codes (`0`/`1`/`2`), SemVer `2.0.0`, and core modules. |
+| `L155-L188` | §4.1 CLI Contract (`bin/unchained.js`) | 27 subcommands, flags, exit codes (`0`/`1`/`2`), SemVer `2.1.0`, and core modules. |
 | `L190-L199` | §4.2 Gherkin Quality (3 Layers) | Deterministic rules Layer 1A, Layer 1B (`--corpus`), and semantic Layer 2. |
 | `L201-L301` | §4.3 Strict Zod Contracts | `.strict()` schemas for `.unchained/*.yaml`, `skills-lock.json`, `delta.yaml` v2, and swarm blackboard. |
 | `L303-L316` | §5 Dual Governance and 3 Layers | Hard vs soft plane and Anti-Reward-Hacking 3-layer defense. |

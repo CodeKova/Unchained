@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <strong>Spec-Driven Development <em>brownfield-first</em> (<code>2.0.0</code>) con BDD ejecutable, gobernanza dual, memoria federada y defensa anti-<em>reward hacking</em> en 3 capas.</strong>
+  <strong>Spec-Driven Development <em>brownfield-first</em> (<code>2.1.0</code>) con BDD ejecutable, gobernanza dual, memoria federada y defensa anti-<em>reward hacking</em> en 3 capas.</strong>
 </p>
 
-`@codekova/unchained` (`2.0.0`) es un CLI independiente en TypeScript / Node.js (`>=22`) con **27 subcomandos CLI** y **16 skills empaquetadas + 1 local** (`17` fijadas en `.agents/skills-lock.json`) que permite a equipos y agentes de código (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionar bases de código reales (*brownfield*) sin deterioro de especificaciones, *context rot* ni manipulación silenciosa de pruebas.
+`@codekova/unchained` (`2.1.0`) es un CLI independiente en TypeScript / Node.js (`>=22`) con **27 subcomandos CLI** y **16 skills empaquetadas + 1 local** (`17` fijadas en `.agents/skills-lock.json`) que permite a equipos y agentes de código (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolucionar bases de código reales (*brownfield*) sin deterioro de especificaciones, *context rot* ni manipulación silenciosa de pruebas.
 
 ---
 
@@ -114,7 +114,7 @@ Fuente: [`specs-workspace/specs/anti-tamper-defense.feature`](../../specs-worksp
 
 Estudios empíricos de ingeniería de software agéntica (2025–2026) destacan cuatro fallas recurrentes: **81.5% de *spec decay***, **80.2% de duplicación de pasos BDD**, **54% de trampas en tests** sin válvula de escape y **+91% de tiempo en revisión de código**.
 
-| Dimensión | vs. OpenSpec | vs. GitHub Spec Kit | vs. Vibe Coding | **Unchained (`2.0.0`)** |
+| Dimensión | vs. OpenSpec | vs. GitHub Spec Kit | vs. Vibe Coding | **Unchained (`2.1.0`)** |
 | :--- | :--- | :--- | :--- | :--- |
 | **BDD Ejecutable** | Solo deltas Markdown | Specs Markdown | Ninguno | AST nativo `@cucumber/gherkin` + linter de corpus (0 tokens) |
 | **Merges paralelos y deriva** | Resolución manual de conflictos | Parcial (`/speckit.converge`) | Ninguno | `span-merge` *fail-closed* (`delta.yaml` SHA-256) + Carril 0 `drift` |

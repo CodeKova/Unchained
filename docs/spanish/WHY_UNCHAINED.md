@@ -200,9 +200,9 @@ Para evitar el *Extra Processing* (Lean) [20] y la sobrecarga burocrática, **Un
 
 ---
 
-## 6. Estado Actual del Repositorio (`2.0.0` y Self-Hosting)
+## 6. Estado Actual del Repositorio (`2.1.0` y Self-Hosting)
 
-**Unchained** (`@codekova/unchained` `2.0.0`) opera bajo *self-hosting* completo con **27 subcomandos CLI** (ver [`docs/reference/CLI_REFERENCE.md`](../reference/CLI_REFERENCE.md)):
+**Unchained** (`@codekova/unchained` `2.1.0`) opera bajo *self-hosting* completo con **27 subcomandos CLI** (ver [`docs/reference/CLI_REFERENCE.md`](../reference/CLI_REFERENCE.md)):
 * **Núcleo determinista:** núcleo modular en TypeScript dentro de `src/core/` estrictamente aislado de `src/cli/` y `src/integrations/laya/` (`dependency-cruiser`, `INV-ARCH-01`).
 * **Especificaciones vivas propias:** archivos `.feature` canónicos en `specs-workspace/specs/` y gobernanza anclada de Source of Truth del roadmap (`roadmap-index`, `roadmap-resolve`, `roadmap-complete`).
 * **16 skills empaquetadas + 1 local** (`17` fijadas en `.agents/skills-lock.json`; ver [`docs/reference/SKILLS_AND_CONTRACTS.md`](../reference/SKILLS_AND_CONTRACTS.md)), suites deterministas completas (`test/`) y `unchained gate --fast` por impacto con caché SHA-256.

@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <strong>Brownfield-first Spec-Driven Development (`2.0.0`) with executable BDD, dual governance, federated memory, and 3-layer anti-reward-hacking defense.</strong>
+  <strong>Brownfield-first Spec-Driven Development (`2.1.0`) with executable BDD, dual governance, federated memory, and 3-layer anti-reward-hacking defense.</strong>
 </p>
 
-`@codekova/unchained` (`2.0.0`) is a standalone TypeScript / Node.js (`>=22`) CLI with **27 CLI subcommands** and **16 bundled + 1 local skills** (`17` locked in `.agents/skills-lock.json`) that lets teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real (*brownfield*) codebases without specification decay, context rot, or silent test tampering.
+`@codekova/unchained` (`2.1.0`) is a standalone TypeScript / Node.js (`>=22`) CLI with **27 CLI subcommands** and **16 bundled + 1 local skills** (`17` locked in `.agents/skills-lock.json`) that lets teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real (*brownfield*) codebases without specification decay, context rot, or silent test tampering.
 
 ---
 
@@ -114,7 +114,7 @@ Source: [`specs-workspace/specs/anti-tamper-defense.feature`](https://github.com
 
 Empirical studies of agentic software engineering (2025–2026) highlight four recurring failure modes: **81.5% spec decay**, **80.2% BDD step duplication**, **54% test cheating** without an escape valve, and **+91% code-review time**.
 
-| Dimension | vs. OpenSpec | vs. GitHub Spec Kit | vs. Vibe Coding | **Unchained (`2.0.0`)** |
+| Dimension | vs. OpenSpec | vs. GitHub Spec Kit | vs. Vibe Coding | **Unchained (`2.1.0`)** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Executable BDD** | Markdown deltas only | Markdown specs | None | Native `@cucumber/gherkin` AST + corpus linter (0 tokens) |
 | **Parallel merges & drift** | Manual conflict resolution | Partial (`/speckit.converge`) | None | Fail-closed `span-merge` (`delta.yaml` SHA-256) + Lane 0 `drift` |

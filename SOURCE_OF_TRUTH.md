@@ -152,10 +152,10 @@ Unchained/
 
 ## 4. Implemented Contracts (CLI, Linter, and Zod Schemas)
 
-### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `2.0.0` Policy (`CLI-first`)
+### 4.1 CLI Contract (`bin/unchained.js`) & SemVer `2.1.0` Policy (`CLI-first`)
 All 27 subcommands (registered in `src/cli/commands/registry.ts` as `CLI_SUBCOMMANDS` and documented canonically in [`docs/reference/CLI_REFERENCE.md`](docs/reference/CLI_REFERENCE.md)) resolve the root dynamically via `resolveWorkspaceRoot()` (`git rev-parse --show-toplevel`, compatible with `git worktree`). Exit code convention: **`0`** = success, **`1`** = violation / gate failure / conflict, **`2`** = configuration, schema, or invocation error.
 
-**SemVer `2.x` Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (currently **`2.0.0`**, following the `1.x` freeze from `1.0.0`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 27 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer. Releases are tracked in `CHANGELOG.md` and published via `v*` tags (`.github/workflows/publish.yml` with OIDC `--provenance` and deterministic validation via `scripts/verify-release.mjs`).
+**SemVer `2.x` Policy (`CLI-first`):** Published on npm as `@codekova/unchained` (currently **`2.1.0`**, following the `1.x` freeze from `1.0.0`), SemVer compatibility covers **exclusively** the CLI surface (`bin/unchained.js`, the 27 subcommands, flags, exit codes `0`/`1`/`2`, and `--format json` contracts) and on-disk formats (`.unchained/*.yaml`, `delta.yaml` v2, `.agents/skills-lock.json` v2). Internal TypeScript modules in `src/core/` do not expose `"main"` or `"exports"` programmatic JS entry points under SemVer. Releases are tracked in `CHANGELOG.md` and published via `v*` tags (`.github/workflows/publish.yml` with OIDC `--provenance` and deterministic validation via `scripts/verify-release.mjs`).
 
 | Command | Implemented Flags | Purpose and Core Module |
 | :--- | :--- | :--- |

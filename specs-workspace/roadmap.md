@@ -17,12 +17,11 @@ Active Roadmap Artifact: `specs-workspace/artifacts/portable-docs-skill-and-init
 ## Active Increment
 <!-- Horizon: now -->
 
-- `spec-docs-core-and-authoring-references` (Risk Tier 3, `OUT-2` parcial) — Crear `skills/spec-docs/SKILL.md` y 4 referencias planas (`architecture-diataxis.md`, `doc-contracts.md`, `brownfield-audit-protocol.md`, `source-of-truth-guide.md`), registrar en `.unchained/skills-registry.yaml`, compilar con `sync --update-lock`, actualizar conteos/tests/smoke-pack (`15->16` / `16->17` / `17->18`, endureciendo `release-packaging.test.ts`), living spec y docs internos (incl. `WHY_UNCHAINED.md` EN/ES, `USER_GUIDE.md:148` EN/ES y `SOURCE_OF_TRUTH_NOTES`). SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L154-L181](artifacts/portable-docs-skill-and-init-rules/sot.md#L154-L181) `L154-L181`
+- `spec-docs-drift-i18n-and-orchestration-refs` (Risk Tier 2, depende de `spec-docs-core-and-authoring-references`, `OUT-2`) — Completar las 3 referencias planas restantes (`drift-guard-and-sync.md`, `i18n-parity-policy.md`, `orchestration-and-swarm.md`), cerrar enlaces en `skills/spec-docs/SKILL.md`, `sync --update-lock`, paridad de las 7 referencias en `test/skills-contract.test.ts`, living spec, `SKILLS_AND_CONTRACTS.md`, `CHANGELOG.md` y `docs/.i18n-manifest.json`. SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L183-L212](artifacts/portable-docs-skill-and-init-rules/sot.md#L183-L212) `L183-L212`
 
 ## Next Increment
 <!-- Horizon: next -->
 
-- `spec-docs-drift-i18n-and-orchestration-refs` (Risk Tier 2, depende de `spec-docs-core-and-authoring-references`, `OUT-2`) — Completar las 3 referencias planas restantes (`drift-guard-and-sync.md`, `i18n-parity-policy.md`, `orchestration-and-swarm.md`), cerrar enlaces en `skills/spec-docs/SKILL.md`, `sync --update-lock`, paridad de las 7 referencias en `test/skills-contract.test.ts`, living spec, `SKILLS_AND_CONTRACTS.md`, `CHANGELOG.md` y `docs/.i18n-manifest.json`. SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L183-L212](artifacts/portable-docs-skill-and-init-rules/sot.md#L183-L212) `L183-L212`
 - `spec-init-docs-rules-and-brownfield-handoff` (Risk Tier 2, depende de `spec-docs-drift-i18n-and-orchestration-refs`, `OUT-1`) — Actualizar `skills/spec-init/SKILL.md` para instalar `docs-structure.md` y `post-verify-docs-sync.md` desde `spec-docs/references/`, detectar greenfield vs. brownfield (o docs previos) y recomendar `/spec-docs` de inmediato (brownfield) o tras ~1 semana / primer incremento con código real (greenfield); `sync --update-lock`, tests, living spec y docs internos. SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L214-L243](artifacts/portable-docs-skill-and-init-rules/sot.md#L214-L243) `L214-L243`
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/portable-docs-skill-and-init-rules/sot.md`](artifacts/portable-docs-skill-and-init-rules/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
@@ -135,3 +134,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/portable-docs-skill-and-init
 - [x] docs-drift-guard-and-canonical-reference (archived 2026-12-22)
 - [x] docs-diataxis-hub-and-tier-a-parity (archived 2026-12-22)
 - [x] agent-and-skill-docs-sync-protocol (archived 2026-12-22)
+- [x] spec-docs-core-and-authoring-references (archived 2026-12-23)

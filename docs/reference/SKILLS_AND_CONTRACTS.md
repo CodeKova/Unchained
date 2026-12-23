@@ -35,6 +35,18 @@ Canonical inventory of bundled skills, locked skills, operational verification s
 
 - `codemode-graphify` (`.agents/skills/codemode-graphify/SKILL.md`) — present in this repository's `.agents/skills-lock.json`, not bundled in `skills/`.
 
+### `spec-docs` On-Demand References (7)
+
+Flat Markdown references under `skills/spec-docs/references/` (loaded on demand by `spec-docs`; mirrored into `.agents/skills/spec-docs/references/` by `unchained sync --update-lock`):
+
+1. [`architecture-diataxis.md`](../../skills/spec-docs/references/architecture-diataxis.md) — Diataxis *Hub + Spokes* topology without an SSG, exclusive file roles, Tier A/B/C taxonomy, orphan-H3 prohibition, hardcoded-count prevention, `docs/archive/` banner policy, and canonical `.agents/rules/docs-structure.md` template.
+2. [`doc-contracts.md`](../../skills/spec-docs/references/doc-contracts.md) — Parameterized contracts and anti-patterns for `README.md`, `AGENTS.md`, `docs/USER_GUIDE.md`, `docs/reference/*`, `docs/guides/*`, and `CHANGELOG.md`.
+3. [`brownfield-audit-protocol.md`](../../skills/spec-docs/references/brownfield-audit-protocol.md) — Greenfield vs. brownfield heuristic, greenfield minimal `TBD` mode, 4-step brownfield flow, shallow-clone git degradation, and serialized post-`Wave 2` archiving.
+4. [`source-of-truth-guide.md`](../../skills/spec-docs/references/source-of-truth-guide.md) — Strictly neutral guide for evaluating `SOURCE_OF_TRUTH.md` adoption, including pre-existing constitutional-doc detection to prevent *split-brain*.
+5. [`drift-guard-and-sync.md`](../../skills/spec-docs/references/drift-guard-and-sync.md) — Canonical `.agents/rules/post-verify-docs-sync.md` template, agnostic 4-module drift guard (`--surface`, `--agents`, `--links`, `--i18n`/`--update-manifest` with `pending_translation_review`), strict `CHANGELOG.md` `--pr-check`, zero-dependency Node.js `>=22` template, native Rust/Python 3/Go guides, minimal POSIX shell / PowerShell 5.1 subset, and conditional invariants/CI wiring.
+6. [`i18n-parity-policy.md`](../../skills/spec-docs/references/i18n-parity-policy.md) — BCP-47 primary-subtag normalization, conditional i18n offer rules, adaptable `docs/.i18n-manifest.json` schema (`primary`/`secondary`, `mode`, `tier`, LF `sha256`, `pending_translation_review`), Tier A blocking vs. warning rules, Tier B/C and `<=30`-line stub contracts, and link-portability checklist.
+7. [`orchestration-and-swarm.md`](../../skills/spec-docs/references/orchestration-and-swarm.md) — Execution cascade (`--swarm` agnostic conventions → subagents default → `EXECUTION_MODE: SEQUENTIAL_FALLBACK`), brownfield 3-wave topology (`docs-auditor` → human gate → 5 disjoint writers → `docs-verifier` with `2`-round cap → serialized post-`Wave 2` archiving), lightweight greenfield path, and self-contained XML role prompts.
+
 ## Repository Rules (`.agents/rules/`) — 8 Files
 
 1. [`agile-testing-philosophy.md`](../../.agents/rules/agile-testing-philosophy.md) — Test suite design and deterministic Loop 1 philosophy.

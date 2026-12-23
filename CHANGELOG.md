@@ -7,13 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-> Do not emit a `v*` release tag before Increment #2 completes.
+> Increment #2 complete: `v*` release tags are technically unblocked under explicit human authorization.
 
 ### Added
 
 - **Docs Authoring Skill & Flat References (`spec-docs-core-and-authoring-references`):**
   - Added bundled skill `skills/spec-docs/SKILL.md` with 4 flat references in `skills/spec-docs/references/` (no changes in `src/**`).
   - Updated skill inventory counts to `17` bundled / `18` locked / `16` operational (`other 15 skills` handoff rule).
+- **Docs Drift, i18n Parity & Orchestration References (`spec-docs-drift-i18n-and-orchestration-refs`):**
+  - Added 3 flat references under `skills/spec-docs/references/`: `drift-guard-and-sync.md`, `i18n-parity-policy.md`, and `orchestration-and-swarm.md` (no changes in `src/**`).
+
+### Changed
+
+- **Spec Docs Closure & Contract Coverage (`spec-docs-drift-i18n-and-orchestration-refs`):**
+  - Closed `skills/spec-docs/SKILL.md` with all 7 flat references in `## On-Demand References` and removed obsolete `pending Increment #2` markers from `SKILL.md` and the 4 previous references.
+  - Extended `test/skills-contract.test.ts` to assert exact 7-reference inventory, SHA-256 lock parity, and referenced markdown path existence.
+  - Updated Tier C docs (`docs/reference/SKILLS_AND_CONTRACTS.md` and `docs/.i18n-manifest.json`) with no changes in `src/**`, technically unblocking `v*` release tags under explicit human authorization.
 
 ### Fixed
 

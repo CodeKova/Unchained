@@ -8,7 +8,7 @@ This reference defines:
 
 Use portable placeholders throughout (`<PROJECT>`, `<REPO_URL>`, `<PRIMARY_LANG>`, `<SECONDARY_LANG>`, `<SURFACE_SOURCE>`, `<TEST_CMD>`). Never leak framework-specific internals or emit shell commands that break on Windows PowerShell 5.1, Linux, or macOS.
 
-> **Deferred Increment #2 capabilities (plain-text references):** automated drift checking (`drift-guard-and-sync.md`), full i18n manifest parity (`i18n-parity-policy.md`), and multi-agent swarm execution details (`orchestration-and-swarm.md`) are *pending Increment #2*. Until they exist, apply the manual/sequential checklists in this protocol.
+> **Related references:** automated drift checking ([`drift-guard-and-sync.md`](./drift-guard-and-sync.md)), full i18n manifest parity ([`i18n-parity-policy.md`](./i18n-parity-policy.md)), and multi-agent swarm execution details ([`orchestration-and-swarm.md`](./orchestration-and-swarm.md)).
 
 ---
 
@@ -210,7 +210,7 @@ Physical archiving is strictly **serialized** and runs **only after** Wave 2 (`d
    - If a moved file exposes an **unapproved** broken incoming reference or an unfixable internal outbound link, **revert that specific file back to its original path** (`git mv` back or restore bytes).
    - Leave other clean, fully verified archive moves intact.
    - Report the reverted file, exact file:line of the blocking reference, and request human approval to either update the reference or keep the file at its original location.
-7. After all approved reference fixes land, re-run link validation (manual checklist now; automated `--links` via `drift-guard-and-sync.md`, *pending Increment #2*).
+7. After all approved reference fixes land, re-run link validation (manual checklist or automated `--links` via [`drift-guard-and-sync.md`](./drift-guard-and-sync.md)).
 
 ---
 
@@ -232,4 +232,4 @@ When the shared heuristic (§1) classifies the repository as **greenfield**, ski
 
 - **Zero fiction:** never invent CLI subcommands, API endpoints, performance numbers, benchmarks, user quotes, or compatibility matrices that do not exist yet.
 - **No silent overwrites:** if any target file already exists (even a short stub), confirm before overwriting.
-- **Path to full docs:** once the repository ships its first substantive code increment, re-run `/spec-docs` to replace `TBD` markers with verified behavior and optionally enable automated drift checks (`drift-guard-and-sync.md`, *pending Increment #2*).
+- **Path to full docs:** once the repository ships its first substantive code increment, re-run `/spec-docs` to replace `TBD` markers with verified behavior and optionally enable automated drift checks ([`drift-guard-and-sync.md`](./drift-guard-and-sync.md)).

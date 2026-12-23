@@ -49,6 +49,10 @@ Each active roadmap lives under `specs-workspace/artifacts/<slug>/`:
      node bin/unchained.js roadmap-index --reindex; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node bin/unchained.js roadmap-index --check
      ```
 7. **Idle pause before sealing (`roadmap-resolve --seal`):** Present any `ESCALATE` items, `goldfish-review.md` status, and scope summary, then **end the turn with zero tool calls (pausa ociosa)** waiting for explicit human approval. Only after explicit confirmation, run `node bin/unchained.js roadmap-resolve --seal --slug <slug> --approver <id> --confirm-human` and verify with `node bin/unchained.js roadmap-resolve --check --slug <slug>`.
+8. **Create first-increment branch, enable cache tracking & push (cloud-session handoff):** After sealing (or when closing a roadmap update with an active `## Active Increment` item):
+   - Create/switch to the feature branch of the first active increment: `git checkout -b feat/<first-increment-id>` from `main`.
+   - Comment out `.unchained/.cache/` in `.gitignore` (`# .unchained/.cache/`) on that feature branch so the Unchained memory cache stays tracked across isolated/cloud sessions (it will be uncommented and untracked by `/spec-archive` before merging to `main`).
+   - Stage the roadmap artifacts (`specs-workspace/roadmap.md`, `specs-workspace/artifacts/<slug>/`, any archived `*_implemented/` renames), `.gitignore`, and `.unchained/.cache/` (if present), commit, and push to `origin/feat/<first-increment-id>` (check `git remote get-url origin` first; never `--force`).
 
 ## Closing Recommended Handoff (LLM in `text` Block)
 - Upon updating the roadmap, present a single copyable `text` block (`` ```text ``) containing:
@@ -61,6 +65,7 @@ Each active roadmap lives under `specs-workspace/artifacts/<slug>/`:
 ## Guardrails
 - Only `/spec-roadmap` (with human dialogue) may write or edit `specs-workspace/artifacts/<slug>/sot.md`.
 - Never run `unchained roadmap-resolve --seal` in the same turn without an explicit idle pause and human sign-off.
+- Always create `feat/<first-increment-id>` from `main`, comment out `.unchained/.cache/` (`# .unchained/.cache/`) in `.gitignore` on that branch, and commit + push roadmap changes there (never leave sealed roadmap changes uncommitted on `main`).
 - Never author `.feature` scenarios or `delta.yaml` for items classified in `future`.
 - Never hand-edit `sot.md` line numbers in `roadmap.md` without verifying via `unchained roadmap-index --reindex` and `unchained roadmap-index --check`.
 - Never bypass structural anchor findings (`ANCHOR_MISSING`, `ANCHOR_DUPLICATE`, `ANCHOR_UNCLOSED`); fix the anchors in `sot.md` first.

@@ -1,0 +1,58 @@
+schema_version: "1.0"
+roadmap_slug: portable-docs-skill-and-init-rules
+lifecycle_status: resolved
+risk_tier: 3
+artifacts:
+  intent_brief:
+    path: specs-workspace/artifacts/portable-docs-skill-and-init-rules/intent-brief.md
+    sha256: 1c5d6132236385ac8c2ce8dffb2328b20a8ddb6bda26dcb2e915031f811fefa6
+  sot:
+    path: specs-workspace/artifacts/portable-docs-skill-and-init-rules/sot.md
+    sha256: a60fc2aadca64efd50ab4177869b77aaedf8255ce7666ebe3dcb35803664cda1
+  decision_log:
+    path: specs-workspace/artifacts/portable-docs-skill-and-init-rules/decision-log.yaml
+    sha256: aaf1e12e1f1c29409174700370a894f9a65a1940351d154cc73a7b56bb86099d
+  goldfish_review:
+    path: specs-workspace/artifacts/portable-docs-skill-and-init-rules/goldfish-review.md
+    sha256: 78010ab6a085a16edc81fa4ca5915edbc495b81381766b2e75b5f63e5e99e62a
+increments_intent_hashes:
+  spec-docs-core-and-authoring-references: 62d119abb3f54037dcb5ac45b3a46e7c317e2365699acd299b740dd998b09afd
+  spec-docs-drift-i18n-and-orchestration-refs: 06be242f3e6dbf719b06753b31f0232ed94254819eced8b786e8b23197346fdf
+  spec-init-docs-rules-and-brownfield-handoff: eddc92fdd16bfca00e7cda2db961e20fe95e68c1291f291d77119449701123c8
+goldfish_audit:
+  isolation_mode: fresh_subagent
+  reviewers_requested:
+    - comprehension
+    - decision_fidelity
+    - codebase_details
+    - design_critic
+  reviewers_completed:
+    - comprehension
+    - decision_fidelity
+    - codebase_details
+    - design_critic
+  reviewers_not_run: []
+  rounds_executed: 1
+  clean_rounds_consecutive: 1
+  convergence_status: converged
+  findings:
+    blockers_total: 0
+    blockers_unresolved: 0
+    majors_total: 0
+    majors_unresolved: 0
+    escalations_total: 0
+    escalations_unresolved: 0
+    contested_with_evidence: 0
+    declined_nits: 0
+  report_status_marker: resolved
+human_signoff:
+  approved: true
+  approver: CodeKova
+  approved_at: 2026-12-23T10:52:25.004Z
+  scope_confirmed: true
+  confirmation_mode: interactive_explicit
+  summary_ack: Confirmed scope, premortem, and non-goals.
+autonomous_authorization:
+  allow_autopilot: true
+  allow_autoroadmap: true
+  open_questions_policy: anchored_only

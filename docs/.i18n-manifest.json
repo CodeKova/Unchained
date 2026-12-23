@@ -14,8 +14,8 @@
         "h2": 10,
         "h3": 3
       },
-      "en_sha256": "3feaa66b804ab621bdc50a52e45e97a545e10eebe90fb2464bcdb86308291ce8",
-      "es_sha256": "f344681b5d9e65194dfa8693b28ca1de14d70cf2e44f20eba052f0a67f1a65b5"
+      "en_sha256": "2a48616bfa69cde57f2f1635c537ca3715364feb0ebca32677ee53580912c772",
+      "es_sha256": "ac100b14f808d45b0bc9ad34c3236e15be28ad19efc1a580659b8da871940504"
     },
     {
       "tier": "A",
@@ -30,8 +30,8 @@
         "h2": 10,
         "h3": 24
       },
-      "en_sha256": "3ba7005f8d57a33966b33c960036d961ed89153d052ae57a56422a7a9e387539",
-      "es_sha256": "91453d0e1a23b478adca00cdaa2cc02d4ba6a8cffb1fb193f12c2723ad0c638d"
+      "en_sha256": "efc815ffed220e6fac2ccb91f22ad2b6dd97b8cf52bef1eb118a35451e338103",
+      "es_sha256": "5b4f78ada8c5349208af2c75642b3ef969b360683b43c75ce3e4fa0430793150"
     },
     {
       "tier": "A",
@@ -46,8 +46,8 @@
         "h2": 8,
         "h3": 3
       },
-      "en_sha256": "1e1246c16223050a6300965f68807a5e944e7a805be7e06c5354c90a9c95874e",
-      "es_sha256": "817a250b5ed6c718b4f310e28bae93e4a544892ad01de01da327c7129f0d3282"
+      "en_sha256": "1d8e7b338be449ca1889a81cfbba84138151d23f8c9dfb48804ab1bafe456580",
+      "es_sha256": "c7a5d67ca8e14dc3211ba53e6fc08a0e20bc51ed20d023c60959b98910155c36"
     },
     {
       "tier": "B",
@@ -101,7 +101,7 @@
         "h3": 0
       },
       "es_headings": null,
-      "en_sha256": "e83b4392242c7df1193f2ecfe092f8bb160c696ce8b91e4345d8e97d6c9350c4",
+      "en_sha256": "c371f02d419f3924e8cd9ffeff4e3ff6d001b98e66056ec3c48c01cac1cfacb6",
       "es_sha256": null
     },
     {
@@ -111,10 +111,10 @@
       "es_mode": "none",
       "en_headings": {
         "h2": 9,
-        "h3": 14
+        "h3": 16
       },
       "es_headings": null,
-      "en_sha256": "a71feb2605739f09b5396ebb967c46070f23de29d42e230c5046a4112b4a69d0",
+      "en_sha256": "4dc14a85fc08f7db5c897d9adba8864cd33d8d51c705ab7d814165eea69d1f73",
       "es_sha256": null
     },
     {
@@ -153,7 +153,7 @@
         "h3": 5
       },
       "es_headings": null,
-      "en_sha256": "45a047f6aef6c4c0497e0500c8b4b1e8c3acdb809143dc0bda149d3734f5583b",
+      "en_sha256": "4f4bb7e25111339392212688f4d7bbeaa98b16b07a2c090da104aec59543a22b",
       "es_sha256": null
     },
     {

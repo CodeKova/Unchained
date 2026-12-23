@@ -85,3 +85,8 @@ skills:
     disable_model_invocation: false
     tags: ["prompt-engineering", "handoff", "delegation", "self-refine"]
     keywords: ["prompt", "handoff", "delegation", "xml", "self-refine", "ape"]
+  - name: spec-docs
+    source: skills/spec-docs/SKILL.md
+    disable_model_invocation: true
+    tags: ["docs", "diataxis", "documentation", "governance"]
+    keywords: ["docs", "documentation", "diataxis", "brownfield", "greenfield", "readme", "agents", "user-guide", "changelog", "audit"]

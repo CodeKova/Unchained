@@ -49,7 +49,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
     ]);
   });
 
-  it('bootstraps 15 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', async () => {
+  it('bootstraps 16 operational skills + spec-init in a clean temp directory and compiles them via sync --update-lock', async () => {
     const tmpDir = makeTempDir('unchained-init-sync-e2e-');
 
     const initRes = await runBin(
@@ -62,7 +62,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       .readdirSync(path.join(tmpDir, '.unchained', 'skills'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(unpackedDirs).toHaveLength(15);
+    expect(unpackedDirs).toHaveLength(16);
     expect(unpackedDirs).not.toContain('spec-init');
     expect(unpackedDirs).toContain('spec-migrate');
     expect(unpackedDirs).toContain('spec-autopilot');
@@ -85,7 +85,7 @@ describe('unchained init -> sync E2E bootstrap and packaging', () => {
       skills: Record<string, { sha256: string; source?: string }>;
     };
     expect(lockJson.lockfileVersion).toBe(2);
-    expect(Object.keys(lockJson.skills)).toHaveLength(15);
+    expect(Object.keys(lockJson.skills)).toHaveLength(16);
     expect(lockJson.skills['spec-apply']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-migrate']?.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(lockJson.skills['spec-autopilot']?.sha256).toMatch(/^[a-f0-9]{64}$/);

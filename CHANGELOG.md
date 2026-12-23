@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+> Do not emit a `v*` release tag before Increment #2 completes.
+
+### Added
+
+- **Docs Authoring Skill & Flat References (`spec-docs-core-and-authoring-references`):**
+  - Added bundled skill `skills/spec-docs/SKILL.md` with 4 flat references in `skills/spec-docs/references/` (no changes in `src/**`).
+  - Updated skill inventory counts to `17` bundled / `18` locked / `16` operational (`other 15 skills` handoff rule).
+
+### Fixed
+
+- **Documentation (`spec-docs-core-and-authoring-references`):**
+  - Corrected documentation references for `spec-init`.
+
 ## [2.1.0] - 2026-12-22
 
 ### Added

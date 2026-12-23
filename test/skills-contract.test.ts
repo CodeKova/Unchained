@@ -49,6 +49,7 @@ const REQUIRED_SOURCE_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<stri
   ['spec-wire', ['.unchained/wires/', '--to all', 'unwire', 'unchained sync --update-lock', 'unchained resolve-skills']],
   ['spec-hotfix', ['hotfix/<slug>', 'unchained check-invariants', 'needs-spec-reconcile', 'unchained drift --format json', '/spec-reconcile']],
   ['spec-laya', ['unchained laya status --format json', 'unchained laya setup', 'unchained laya start --daemon', 'unchained laya doctor --format json', '--review-dataset', 'unchained laya calibrate', 'unchained laya heads promote', '## Guardrails']],
+  ['spec-docs', ['architecture-diataxis.md', 'doc-contracts.md', 'brownfield-audit-protocol.md', 'source-of-truth-guide.md', 'pending Increment #2']],
 ];
 
 interface SkillSnap { name: string; source: string; compiled: string; fm: Record<string, unknown>; }
@@ -112,7 +113,7 @@ afterAll(() => { if (tmpRoot && fs.existsSync(tmpRoot)) fs.rmSync(tmpRoot, { rec
 describe('skills-contract (consolidated)', () => {
   // @sc-wf-14 @sc-egm-01 @sc-egm-06
   test('registers every base skill dynamically and keeps AGENTS.md <150 lines', () => {
-    expect(BASE_SKILL_NAMES).toHaveLength(16);
+    expect(BASE_SKILL_NAMES).toHaveLength(17);
     expect(BASE_SKILL_NAMES.length).toBeGreaterThanOrEqual(CORE_WORKFLOW_SKILLS.length);
     for (const name of BASE_SKILL_NAMES) {
       const entry = registry.skills.find((s) => s.name === name);
@@ -126,7 +127,7 @@ describe('skills-contract (consolidated)', () => {
     for (const name of BASE_SKILL_NAMES) {
       expect(agentsMd, `AGENTS.md missing /${name}`).toContain(`/${name}`);
     }
-    expect(agentsMd).toContain('other 14 skills');
+    expect(agentsMd).toContain('other 15 skills');
   });
   // @sc-ape-01 @sc-ape-04 @sc-wf-13
   test.each(BASE_SKILL_NAMES)('validates frontmatter, Language Check, and CLI commands for %s', (name) => {
@@ -172,7 +173,7 @@ describe('skills-contract (consolidated)', () => {
     const second = compileSkills({ workspaceRoot: tmpRoot, updateLock: false });
     expect(second.lockUpdated).toBe(false);
     for (const item of second.skills) { expect(item.written).toBe(false); expect(item.unchanged).toBe(true); }
-    for (const n of ['spec-roadmap', 'spec-autopilot', 'spec-autoroadmap']) {
+    for (const n of ['spec-roadmap', 'spec-autopilot', 'spec-autoroadmap', 'spec-docs']) {
       const sr = path.join(REPO_ROOT, 'skills', n, 'references');
       const cr = path.join(REPO_ROOT, '.agents', 'skills', n, 'references');
       const files = listMd(sr);

@@ -528,8 +528,8 @@ function main() {
       .readdirSync(path.join(sandboxDir, '.unchained', 'skills'), { withFileTypes: true })
       .filter((entry) => entry.isDirectory());
     assert(
-      unpackedSkills.length === 15,
-      `Expected 15 unpacked operational skills, found ${String(unpackedSkills.length)}`,
+      unpackedSkills.length === 16,
+      `Expected 16 unpacked operational skills, found ${String(unpackedSkills.length)}`,
     );
     assert(
       fs.existsSync(path.join(sandboxDir, '.agents', 'skills', 'spec-init', 'SKILL.md')),
@@ -547,8 +547,8 @@ function main() {
     assert(lockJson.lockfileVersion === 2, 'Expected skills-lock.json lockfileVersion === 2');
     const lockedEntries = Object.entries(lockJson.skills ?? {});
     assert(
-      lockedEntries.length === 15,
-      `Expected 15 locked skills, found ${String(lockedEntries.length)}`,
+      lockedEntries.length === 16,
+      `Expected 16 locked skills, found ${String(lockedEntries.length)}`,
     );
     for (const [skillName, entry] of lockedEntries) {
       assert(

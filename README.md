@@ -15,7 +15,7 @@
   <strong>Brownfield-first Spec-Driven Development (`2.1.0`) with executable BDD, dual governance, federated memory, and 3-layer anti-reward-hacking defense.</strong>
 </p>
 
-`@codekova/unchained` (`2.1.0`) is a standalone TypeScript / Node.js (`>=22`) CLI with **27 CLI subcommands** and **16 bundled + 1 local skills** (`17` locked in `.agents/skills-lock.json`) that lets teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real (*brownfield*) codebases without specification decay, context rot, or silent test tampering.
+`@codekova/unchained` (`2.1.0`) is a standalone TypeScript / Node.js (`>=22`) CLI with **27 CLI subcommands** and **17 bundled + 1 local skills** (`18` locked in `.agents/skills-lock.json`) that lets teams and coding agents (Antigravity, Claude Code, Cursor, Codex, GitHub Copilot) evolve real (*brownfield*) codebases without specification decay, context rot, or silent test tampering.
 
 ---
 
@@ -178,7 +178,7 @@ On Windows PowerShell 5.1, clone with `git clone -c core.symlinks=true https://g
 | **Federated Memory System** | Canonical Markdown notes and ADRs indexed by SQLite FTS5 (`unchained memory <note\|index\|search\|get\|check\|prune>`). See [`docs/guides/MEMORY_SYSTEM.md`](https://github.com/CodeKova/Unchained/blob/main/docs/guides/MEMORY_SYSTEM.md). |
 | **Swarm / Autopilot & Circuit Breakers** | Parallel lane validation (`check-plan`), typed blackboard packets (`unchained swarm`), and *Goldfish* review budgets (Tier 1/Lane 0 = `0`, Tier 2 = `1`, Tier 3 `<=2`, Tier 4 `<=3`; trip codes `TRIPPED_GOLDFISH_ROUNDS\|TOKENS\|CHURN`). |
 | **Roadmap SoT Governance** | Anchored 1:1 roadmap indexing and fail-closed intent gates via `roadmap-index`, `roadmap-resolve`, and `roadmap-complete`. |
-| **Worktree-Aware Multi-Agent Sync** | `git rev-parse --show-toplevel` resolution and idempotent skill compilation pinned by SHA-256 in `.agents/skills-lock.json` (`16` bundled + `1` local skills). |
+| **Worktree-Aware Multi-Agent Sync** | `git rev-parse --show-toplevel` resolution and idempotent skill compilation pinned by SHA-256 in `.agents/skills-lock.json` (`17` bundled + `1` local skills). |
 
 <details>
 <summary>Common CLI commands (see <code>docs/reference/CLI_REFERENCE.md</code> for all 27 CLI subcommands)</summary>
@@ -223,7 +223,7 @@ npx unchained laya <status|setup|start|stop|doctor|heads|calibrate> [--format js
 - **[`AGENTS.md`](https://github.com/CodeKova/Unchained/blob/main/AGENTS.md)** — Compact agent instructions, exact commands, and repository rules index.
 - **[`docs/USER_GUIDE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/USER_GUIDE.md)** — Operational hub covering workflows, `/spec-interview`, `gate --fast`, `memory`, Swarm/Goldfish, and troubleshooting.
 - **[`docs/reference/CLI_REFERENCE.md`](https://github.com/CodeKova/Unchained/blob/main/docs/reference/CLI_REFERENCE.md)** — Canonical reference for all **27 CLI subcommands**, flags, and exit codes.
-- **[`docs/reference/SKILLS_AND_CONTRACTS.md`](https://github.com/CodeKova/Unchained/blob/main/docs/reference/SKILLS_AND_CONTRACTS.md)** — Inventory of `16+1` skills, 8 `.agents/rules/` files, and machine contracts.
+- **[`docs/reference/SKILLS_AND_CONTRACTS.md`](https://github.com/CodeKova/Unchained/blob/main/docs/reference/SKILLS_AND_CONTRACTS.md)** — Inventory of `17+1` skills, 8 `.agents/rules/` files, and machine contracts.
 - **[`docs/guides/MEMORY_SYSTEM.md`](https://github.com/CodeKova/Unchained/blob/main/docs/guides/MEMORY_SYSTEM.md)** — Canonical Markdown memory notes and federated SQLite FTS5 guide.
 - **[`docs/guides/LAYA_SIDECAR.md`](https://github.com/CodeKova/Unchained/blob/main/docs/guides/LAYA_SIDECAR.md)** — Setup, calibration, and diagnostics for the optional Laya sidecar.
 - **[`docs/archive/laya-adoption.md`](https://github.com/CodeKova/Unchained/blob/main/docs/archive/laya-adoption.md)** — Archived original Laya architectural and legal adoption record.

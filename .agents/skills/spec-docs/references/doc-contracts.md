@@ -15,7 +15,7 @@ Substitute every placeholder with verified facts from the target repository befo
 | `<SURFACE_SOURCE>` | Authoritative source of public CLI/API/library surface | Command registry, CLI `--help` snapshot, OpenAPI/route table, or exported module index |
 | `<TEST_CMD>` | Verified test command(s) for the repository | Manifest scripts, `Makefile`, `Cargo.toml`, `pyproject.toml`, `go test ./...` |
 
-> **Deferred references (plain text, pending Increment #2):** automated checks for these contracts are specified in `drift-guard-and-sync.md` (*pending Increment #2*), and localization manifest/hash rules live in `i18n-parity-policy.md` (*pending Increment #2*).
+> **Related references:** automated checks for these contracts are specified in [`drift-guard-and-sync.md`](./drift-guard-and-sync.md), and localization manifest/hash rules live in [`i18n-parity-policy.md`](./i18n-parity-policy.md).
 
 ---
 

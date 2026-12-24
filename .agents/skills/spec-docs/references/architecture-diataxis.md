@@ -2,7 +2,7 @@
 
 This reference defines the portable, SSG-free documentation architecture for `<PROJECT>` (`<REPO_URL>`). It separates audience intent cleanly across root and `docs/` files, prevents cross-document duplication, enforces heading hierarchy integrity, and provides the canonical template for `.agents/rules/docs-structure.md`.
 
-> **Deferred references (plain text, pending Increment #2):** automated drift checking and sync rules live in `drift-guard-and-sync.md` (*pending Increment #2*), full BCP-47 localization manifest schemas live in `i18n-parity-policy.md` (*pending Increment #2*), and multi-wave execution choreography lives in `orchestration-and-swarm.md` (*pending Increment #2*). Until those references are bundled, apply the manual checklists in this document sequentially.
+> **Related references:** automated drift checking and sync rules live in [`drift-guard-and-sync.md`](./drift-guard-and-sync.md), full BCP-47 localization manifest schemas live in [`i18n-parity-policy.md`](./i18n-parity-policy.md), and multi-wave execution choreography lives in [`orchestration-and-swarm.md`](./orchestration-and-swarm.md).
 
 ---
 
@@ -45,7 +45,7 @@ Every file in the repository root and under `docs/` has one exclusive responsibi
 | `docs/guides/*` | Focused how-to guides and deep-dive playbooks for one workflow, stack, or optional subsystem per file | Root-level onboarding overview, duplicate glossary definitions |
 | `docs/reference/*` | Exact lookup tables generated or verified against `<SURFACE_SOURCE>` (CLI commands, flags, exit codes, API endpoints, config schemas, contracts) | Narrative storytelling, marketing positioning, step-by-step beginner tutorials |
 | `docs/archive/*` | Read-only historical snapshot of superseded documents, each prefixed with the mandatory Historical Banner | Active operational instructions treated as current truth |
-| `docs/<secondary-dir>/*` *(optional)* | Localized mirrors/stubs for `<SECONDARY_LANG>` when i18n is enabled (see `i18n-parity-policy.md`, *pending Increment #2*) | Unmirrored primary-only drafts or divergent heading structures for Tier A files |
+| `docs/<secondary-dir>/*` *(optional)* | Localized mirrors/stubs for `<SECONDARY_LANG>` when i18n is enabled (see [`i18n-parity-policy.md`](./i18n-parity-policy.md)) | Unmirrored primary-only drafts or divergent heading structures for Tier A files |
 
 ### Rule Against Duplicate "Sources of Truth"
 
@@ -63,7 +63,7 @@ Classify every documentation artifact into a tier using the generic localization
 | **Tier B** | Deep-dive guides, optional subsystem docs, evaluation guides (`docs/guides/*`, `evals/README.md`) | `optional` | `none` | Mirror encouraged when audience benefits; non-blocking if unmirrored |
 | **Tier C** | Fast-churning references, agent index, changelog, constitutional specs (`AGENTS.md`, `docs/reference/*`, `CHANGELOG.md`, optional `SOURCE_OF_TRUTH.md`) | `none` (or `stub` `<=30L` for constitutional docs) | `none` | Maintained in `<PRIMARY_LANG>` (or EN-only for `AGENTS.md` unless human confirms otherwise) |
 
-Details for BCP-47 normalization, the JSON manifest schema, and the `pending_translation_review` flag live in `i18n-parity-policy.md` (*pending Increment #2*).
+Details for BCP-47 normalization, the JSON manifest schema, and the `pending_translation_review` flag live in [`i18n-parity-policy.md`](./i18n-parity-policy.md).
 
 ---
 
@@ -93,7 +93,7 @@ Hardcoded metrics (number of CLI subcommands, API endpoints, skills, rules, test
 3. **One version home:** Package/release version lives in the project's canonical manifest (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, etc.) and release entries in `CHANGELOG.md`. Avoid pinning version strings inside guides, architecture overviews, or evaluation docs unless describing a historical baseline (with commit SHA or tag).
 4. **Verify before stating a number:** Whenever a count *is* structurally required (for example, in a contract test or release summary), verify it directly from the source registry/manifest at edit time.
 
-Automated verification of surface coverage, agent index pointers, relative links, and localization parity is specified in `drift-guard-and-sync.md` (*pending Increment #2*).
+Automated verification of surface coverage, agent index pointers, relative links, and localization parity is specified in [`drift-guard-and-sync.md`](./drift-guard-and-sync.md).
 
 ---
 
@@ -124,7 +124,7 @@ Adjust relative paths based on nesting depth (`../USER_GUIDE.md` when placed dir
 
 ## 7. Canonical Template: `.agents/rules/docs-structure.md`
 
-This embedded block is the **single authoritative template** for `.agents/rules/docs-structure.md` in adopting repositories (installed by `spec-init` in Increment #3). It covers **structural rules only** and intentionally does **not** duplicate the phase/role synchronization workflow defined in `post-verify-docs-sync.md` (*pending Increment #2*).
+This embedded block is the **single authoritative template** for `.agents/rules/docs-structure.md` in adopting repositories (installed by `spec-init` in Increment #3). It covers **structural rules only** and intentionally does **not** duplicate the phase/role synchronization workflow defined in `post-verify-docs-sync.md` (see [`drift-guard-and-sync.md`](./drift-guard-and-sync.md)).
 
 Replace `<PROJECT>` and `<SECONDARY_DIR>` (or remove the optional i18n row if single-language) when installing:
 

@@ -17,12 +17,10 @@ Active Roadmap Artifact: `specs-workspace/artifacts/portable-docs-skill-and-init
 ## Active Increment
 <!-- Horizon: now -->
 
-- `spec-docs-drift-i18n-and-orchestration-refs` (Risk Tier 2, depende de `spec-docs-core-and-authoring-references`, `OUT-2`) — Completar las 3 referencias planas restantes (`drift-guard-and-sync.md`, `i18n-parity-policy.md`, `orchestration-and-swarm.md`), cerrar enlaces en `skills/spec-docs/SKILL.md`, `sync --update-lock`, paridad de las 7 referencias en `test/skills-contract.test.ts`, living spec, `SKILLS_AND_CONTRACTS.md`, `CHANGELOG.md` y `docs/.i18n-manifest.json`. SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L183-L212](artifacts/portable-docs-skill-and-init-rules/sot.md#L183-L212) `L183-L212`
+- `spec-init-docs-rules-and-brownfield-handoff` (Risk Tier 2, depende de `spec-docs-drift-i18n-and-orchestration-refs`, `OUT-1`) — Actualizar `skills/spec-init/SKILL.md` para instalar `docs-structure.md` y `post-verify-docs-sync.md` desde `spec-docs/references/`, detectar greenfield vs. brownfield (o docs previos) y recomendar `/spec-docs` de inmediato (brownfield) o tras ~1 semana / primer incremento con código real (greenfield); `sync --update-lock`, tests, living spec y docs internos. SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L214-L243](artifacts/portable-docs-skill-and-init-rules/sot.md#L214-L243) `L214-L243`
 
 ## Next Increment
 <!-- Horizon: next -->
-
-- `spec-init-docs-rules-and-brownfield-handoff` (Risk Tier 2, depende de `spec-docs-drift-i18n-and-orchestration-refs`, `OUT-1`) — Actualizar `skills/spec-init/SKILL.md` para instalar `docs-structure.md` y `post-verify-docs-sync.md` desde `spec-docs/references/`, detectar greenfield vs. brownfield (o docs previos) y recomendar `/spec-docs` de inmediato (brownfield) o tras ~1 semana / primer incremento con código real (greenfield); `sync --update-lock`, tests, living spec y docs internos. SoT: [artifacts/portable-docs-skill-and-init-rules/sot.md#L214-L243](artifacts/portable-docs-skill-and-init-rules/sot.md#L214-L243) `L214-L243`
 
 > **Índice de contexto acotado:** Cada incremento enlaza al rango exacto de líneas en [`artifacts/portable-docs-skill-and-init-rules/sot.md`](artifacts/portable-docs-skill-and-init-rules/sot.md) para que `/spec-explore` y `/spec-propose` lean únicamente su sección y la arquitectura compartida, minimizando consumo de contexto.
 
@@ -135,3 +133,4 @@ Active Roadmap Artifact: `specs-workspace/artifacts/portable-docs-skill-and-init
 - [x] docs-diataxis-hub-and-tier-a-parity (archived 2026-12-22)
 - [x] agent-and-skill-docs-sync-protocol (archived 2026-12-22)
 - [x] spec-docs-core-and-authoring-references (archived 2026-12-23)
+- [x] spec-docs-drift-i18n-and-orchestration-refs (archived 2026-12-24)

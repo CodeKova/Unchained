@@ -111,10 +111,10 @@
       "es_mode": "none",
       "en_headings": {
         "h2": 9,
-        "h3": 16
+        "h3": 17
       },
       "es_headings": null,
-      "en_sha256": "4dc14a85fc08f7db5c897d9adba8864cd33d8d51c705ab7d814165eea69d1f73",
+      "en_sha256": "634fe2f52d44a90a93ee8fabf4903337f94e0d82d2560dc50b8f73d182235c9f",
       "es_sha256": null
     },
     {
@@ -150,10 +150,10 @@
       "es_mode": "none",
       "en_headings": {
         "h2": 3,
-        "h3": 5
+        "h3": 6
       },
       "es_headings": null,
-      "en_sha256": "4f4bb7e25111339392212688f4d7bbeaa98b16b07a2c090da104aec59543a22b",
+      "en_sha256": "fc46aa0ae6766103ace61fe181d00cb22f26170e1652c905a4c0393ac4f30086",
       "es_sha256": null
     },
     {

@@ -4,7 +4,7 @@ This guide describes how to evaluate, structure, and maintain an optional **cons
 
 > **Neutrality notice:** adopting `<SOT_FILE>` is strictly **optional**. This guide neither recommends nor discourages creating one. Some projects benefit from a single concise authority for principles, contracts, and invariants; others prefer relying directly on code, schemas, and `docs/reference/*` to avoid maintaining an extra document.
 >
-> **Separate from i18n:** evaluating `<SOT_FILE>` is independent of internationalization (`i18n-parity-policy.md`, *pending Increment #2*). Keep the decision to adopt a source-of-truth document separate from any decision about secondary-language documentation.
+> **Separate from i18n:** evaluating `<SOT_FILE>` is independent of internationalization ([`i18n-parity-policy.md`](./i18n-parity-policy.md)). Keep the decision to adopt a source-of-truth document separate from any decision about secondary-language documentation.
 
 Load and apply this guide **only** when a maintainer explicitly chooses to evaluate or adopt `<SOT_FILE>`.
 
@@ -111,7 +111,7 @@ Use exact line ranges when citing `<SOT_FILE>`:
 ### 4.3 Keeping the Index Accurate
 
 - Update the line ranges whenever sections are inserted, split, or removed.
-- Automated link/index verification belongs to the drift guard (`drift-guard-and-sync.md`, *pending Increment #2*); until configured, verify ranges during manual doc reviews.
+- Automated link/index verification belongs to the drift guard ([`drift-guard-and-sync.md`](./drift-guard-and-sync.md)); until configured, verify ranges during manual doc reviews.
 
 ---
 
@@ -141,7 +141,7 @@ An optional alternative is a **minimal stub (`<= 30` lines)** in `<SECONDARY_LAN
 - Contains: title, explicit notice that `<PRIMARY_LANG>` is authoritative, relative link to `<SOT_FILE>`, concise summary of scope (3–5 bullets), and conflict-resolution rule.
 - Never duplicates contract tables, invariants, or line indexes that could drift from the primary file.
 
-*(For general multi-language parity policy across regular docs, see `i18n-parity-policy.md`, *pending Increment #2*.)*
+*(For general multi-language parity policy across regular docs, see [`i18n-parity-policy.md`](./i18n-parity-policy.md).)*
 
 ### 6.1 Compact Stub Template (`<= 30` Lines)
 

@@ -49,7 +49,7 @@ const REQUIRED_SOURCE_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<stri
   ['spec-wire', ['.unchained/wires/', '--to all', 'unwire', 'unchained sync --update-lock', 'unchained resolve-skills']],
   ['spec-hotfix', ['hotfix/<slug>', 'unchained check-invariants', 'needs-spec-reconcile', 'unchained drift --format json', '/spec-reconcile']],
   ['spec-laya', ['unchained laya status --format json', 'unchained laya setup', 'unchained laya start --daemon', 'unchained laya doctor --format json', '--review-dataset', 'unchained laya calibrate', 'unchained laya heads promote', '## Guardrails']],
-  ['spec-docs', ['architecture-diataxis.md', 'doc-contracts.md', 'brownfield-audit-protocol.md', 'source-of-truth-guide.md', 'pending Increment #2']],
+  ['spec-docs', ['architecture-diataxis.md', 'doc-contracts.md', 'brownfield-audit-protocol.md', 'source-of-truth-guide.md', 'drift-guard-and-sync.md', 'i18n-parity-policy.md', 'orchestration-and-swarm.md']],
 ];
 
 interface SkillSnap { name: string; source: string; compiled: string; fm: Record<string, unknown>; }
@@ -259,6 +259,38 @@ describe('skills-contract (consolidated)', () => {
       expect(g).toContain('.unchained/memory/adrs/**');
       expect(g).toContain('memory:');
       expect(g).toContain('.unchained/.cache/');
+    }
+  });
+  // @sc-pdocs-01 @sc-pdocs-02 @sc-pdocs-09
+  test('validates spec-docs flat 7-reference layout, SHA-256 parity, and link integrity', () => {
+    const expectedRefs = [
+      'architecture-diataxis.md',
+      'brownfield-audit-protocol.md',
+      'doc-contracts.md',
+      'drift-guard-and-sync.md',
+      'i18n-parity-policy.md',
+      'orchestration-and-swarm.md',
+      'source-of-truth-guide.md',
+    ];
+    const srcDir = path.join(REPO_ROOT, 'skills', 'spec-docs');
+    const srcRefsDir = path.join(srcDir, 'references');
+    const compiledRefsDir = path.join(REPO_ROOT, '.agents', 'skills', 'spec-docs', 'references');
+    const srcEntries = fs.readdirSync(srcRefsDir, { withFileTypes: true });
+    expect(srcEntries.every((e) => e.isFile() && e.name.endsWith('.md'))).toBe(true);
+    expect(srcEntries.map((e) => e.name).sort()).toEqual(expectedRefs);
+    expect(listMd(compiledRefsDir)).toEqual(expectedRefs);
+    for (const f of expectedRefs) {
+      expect(computeSha256(fs.readFileSync(path.join(compiledRefsDir, f), 'utf8')), f).toBe(
+        computeSha256(fs.readFileSync(path.join(srcRefsDir, f), 'utf8')),
+      );
+    }
+    for (const f of collectFiles(srcDir).filter((p) => p.endsWith('.md'))) {
+      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/pending Increment #2/i);
+    }
+    const citedRefs = [...new Set([...getSnap('spec-docs').source.matchAll(/references\/([a-z0-9-]+\.md)/g)].map((m) => m[1] ?? ''))].sort();
+    expect(citedRefs).toEqual(expectedRefs);
+    for (const r of citedRefs) {
+      expect(fs.existsSync(path.join(srcRefsDir, r)), `missing cited reference ${r}`).toBe(true);
     }
   });
 });

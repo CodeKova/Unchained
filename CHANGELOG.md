@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-> Increment #2 complete: `v*` release tags are technically unblocked under explicit human authorization.
+## [2.2.0] - 2026-12-25
 
 ### Added
 

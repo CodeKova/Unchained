@@ -47,6 +47,14 @@ Flat Markdown references under `skills/spec-docs/references/` (loaded on demand 
 6. [`i18n-parity-policy.md`](../../skills/spec-docs/references/i18n-parity-policy.md) — BCP-47 primary-subtag normalization, conditional i18n offer rules, adaptable `docs/.i18n-manifest.json` schema (`primary`/`secondary`, `mode`, `tier`, LF `sha256`, `pending_translation_review`), Tier A blocking vs. warning rules, Tier B/C and `<=30`-line stub contracts, and link-portability checklist.
 7. [`orchestration-and-swarm.md`](../../skills/spec-docs/references/orchestration-and-swarm.md) — Execution cascade (`--swarm` agnostic conventions → subagents default → `EXECUTION_MODE: SEQUENTIAL_FALLBACK`), brownfield 3-wave topology (`docs-auditor` → human gate → 5 disjoint writers → `docs-verifier` with `2`-round cap → serialized post-`Wave 2` archiving), lightweight greenfield path, and self-contained XML role prompts.
 
+### `spec-init` Documentation Rules & Handoff Contract
+
+[`skills/spec-init/SKILL.md`](../../skills/spec-init/SKILL.md) reuses `spec-docs` references without adding `skills/spec-init/references/` or duplicating documentation rules inline (preserving `17` bundled / `18` locked / `16` operational counts):
+
+- **Greenfield vs. brownfield classification:** Uses the shared objective heuristic in `.unchained/skills/spec-docs/references/brownfield-audit-protocol.md` (substantive source code beyond init scaffolding, non-stub docs beyond a template `README.md`/`LICENSE`/`roadmap`/example, or `>1` non-init commit → **brownfield**; otherwise → **greenfield**). If the reference is not compiled yet, it performs a minimal read-only fallback inspection and warns the user to run `unchained sync --update-lock`.
+- **Documentation rules installation:** Reads canonical templates from `.unchained/skills/spec-docs/references/architecture-diataxis.md` and `.unchained/skills/spec-docs/references/drift-guard-and-sync.md` to install `.agents/rules/docs-structure.md` and `.agents/rules/post-verify-docs-sync.md` with their conditional applicability clauses intact. Never overwrites existing rule files without explicit confirmation (keep, overwrite, or merge per file). If either reference is missing (not compiled yet), emits only a warning instructing the user to run `unchained sync --update-lock`.
+- **Differentiated `/spec-docs` handoff:** In the closing `text` block, **brownfield** repositories (or repos with pre-existing non-stub docs) get an immediate `/spec-docs` recommendation without overwriting existing docs inline; **greenfield** repositories get a deferred recommendation (~1 week or after completing the first increment with real code).
+
 ## Repository Rules (`.agents/rules/`) — 8 Files
 
 1. [`agile-testing-philosophy.md`](../../.agents/rules/agile-testing-philosophy.md) — Test suite design and deterministic Loop 1 philosophy.

@@ -35,7 +35,7 @@ const CORE_WORKFLOW_SKILLS = [
 ] as const;
 
 const REQUIRED_SOURCE_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
-  ['spec-init', ['.unchained/', 'specs-workspace/', 'unchained init', 'unchained status --format json', 'unchained laya setup', 'use_calibrated_defaults: true', 'unchained doctor --format json', 'project.user_language', 'gherkin_keywords_language: "en"']],
+  ['spec-init', ['.unchained/', 'specs-workspace/', 'unchained init', 'unchained status --format json', 'unchained laya setup', 'use_calibrated_defaults: true', 'unchained doctor --format json', 'project.user_language', 'gherkin_keywords_language: "en"', 'brownfield-audit-protocol.md', 'architecture-diataxis.md', 'drift-guard-and-sync.md', 'docs-structure.md', 'post-verify-docs-sync.md', '/spec-docs']],
   ['spec-interview', ['now', 'next', 'future', 'Open Questions', 'Example Mapping', 'unchained steps --format json', 'A/B/C', 'ZPD', 'EVOI', 'Fase 0.5', 'Crítico de Premisas', 'Contingent Shift', '/clear', 'Opción 1', 'egm-intent-and-personas.md']],
   ['spec-roadmap', ['specs-workspace/roadmap.md', 'specs-workspace/artifacts/<slug>/sot.md', 'sot:increment', 'sot:section id="shared-architecture"', 'unchained roadmap-index --reindex', 'unchained roadmap-index --check', 'roadmap-resolve --seal', 'egm-intent-and-personas.md', 'ANCHOR_MISSING', 'ANCHOR_DUPLICATE', 'ANCHOR_UNCLOSED']],
   ['spec-explore', ['specs-workspace/specs/', 'specs-workspace/artifacts/<slug>/sot.md', '## Completed', 'shared-architecture', 'unchained roadmap-index --check', 'RANGE_STALE', 'unchained resolve-skills --phase spec-explore --format json', 'Lane 0', 'Tier 1', 'Above Tier 1', '/spec-hotfix', '/spec-reconcile', 'unchained memory note']],
@@ -145,10 +145,13 @@ describe('skills-contract (consolidated)', () => {
       if (m[1]) expect(VALID_CLI_COMMANDS.has(m[1]), `unknown '${m[1]}' in ${name}`).toBe(true);
     }
   });
-  // @sc-init-13 @sc-wf-11 @sc-ptlm-06 @sc-rsot-05 @sc-ap-03 @sc-ar-01 @sc-gate-04
+  // @sc-init-13 @sc-wf-11 @sc-ptlm-06 @sc-rsot-05 @sc-ap-03 @sc-ar-01 @sc-gate-04 @sc-pdocs-13 @sc-pdocs-14 @sc-pdocs-15 @sc-pdocs-16
   test.each(REQUIRED_SOURCE_TOKENS)('preserves contract tokens in skills/%s/SKILL.md', (name, tokens) => {
     const src = getSnap(name).source;
     for (const token of tokens) expect(src, `${name} missing '${token}'`).toContain(token);
+  });
+  test('keeps spec-init lightweight without a references directory', () => {
+    expect(fs.existsSync(path.join(REPO_ROOT, 'skills', 'spec-init', 'references'))).toBe(false);
   });
   // @sc-wf-12
   test('maintains multi-language neutrality and user-language directive', () => {

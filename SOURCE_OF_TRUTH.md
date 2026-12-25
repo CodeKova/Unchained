@@ -93,12 +93,12 @@ Unchained/
 │       ├── sandbox.ts                   # Isolated temp sandbox for eval runs
 │       └── schema.ts                    # Strict Zod schema for evals/agent-evals.yaml
 ├── test/                                # Deterministic unit and E2E suites in Vitest
-├── skills/                              # 16 bundled workflow skills for unchained
+├── skills/                              # 17 bundled workflow skills for unchained
 ├── .unchained/                          # Git-versioned adaptive layer (dual governance)
 ├── .agents/
 │   ├── rules/                           # 8 rules: agile-testing-philosophy.md, delta-yaml-contract.md, gherkin-semantics.md, git-branch-workflow.md, post-verify-docs-sync.md, source-of-truth-consult.md, tamper-triage-protocol.md, user-language.md
-│   ├── skills/                          # Compiled skills for unchained (16 bundled + 1 local: codemode-graphify)
-│   └── skills-lock.json                 # SHA-256 pinning (lockfileVersion: 2; 17 locked skills)
+│   ├── skills/                          # Compiled skills for unchained (17 bundled + 1 local: codemode-graphify)
+│   └── skills-lock.json                 # SHA-256 pinning (lockfileVersion: 2; 18 locked skills)
 ├── specs-workspace/                     # Self-hosting living specifications
 │   ├── roadmap.md                       # Horizon roadmap (now/next/future) and Open Questions
 │   ├── specs/                           # Canonical consolidated .feature files

@@ -18,6 +18,7 @@ Initialize or normalize a **greenfield** or **brownfield** repository to operate
 1. **Read-Only Repository Inspection:**
    - Run `unchained status --format json` (and `unchained init` if the workspace is not yet initialized) to collect `detectedMigrations`, selected `agents`, `scriptType`, and the `laya` summary (`enabled`, `model`, `endpoint`).
    - Inspect `.unchained/project-profile.yaml` (if present) and the repository in read-only mode before mutating any governance or rule file: stack manifests (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, etc.), real build/lint/test scripts, BDD runner/harness configuration (e.g., `tests/bdd.rs` in Rust with `cucumber-rs`, or equivalent), existing `AGENTS.md`, `.agents/rules/`, CI workflows, `CODEOWNERS`, and legacy directories (`.specify/`, `openspec/`).
+   - Classify the repository as **greenfield** vs. **brownfield** using the shared objective heuristic in `.unchained/skills/spec-docs/references/brownfield-audit-protocol.md` (substantive source code beyond init scaffolding, non-stub docs beyond a template `README.md`/`LICENSE`/`roadmap`/example, or `>1` non-init commit → **brownfield**; otherwise → **greenfield**). If `.unchained/skills/spec-docs/references/brownfield-audit-protocol.md` is not compiled yet, perform a minimal read-only fallback inspection and warn the user to run `unchained sync --update-lock`.
 2. **Bounded Onboarding Interview (1 Round, Max 5 A/B/C Questions):**
    - Present a single table of at most 5 A/B/C questions following the `spec-interview` format, pre-filled with real repository findings:
      1. Preferred `project.user_language` and `bdd.domain_language` (valid BCP-47 tag, e.g., `"en"`, `"es"`, `"es-AR"`).
@@ -41,10 +42,14 @@ Initialize or normalize a **greenfield** or **brownfield** repository to operate
      - `.unchained/project-guidelines.md`: `<100` lines organized into `Prefer`, `Avoid`, and `Context-Dependent`.
    - **Universal Minimal Rules Core (`.agents/rules/`):**
      - Create `user-language.md`, `git-branch-workflow.md`, and `gherkin-semantics.md` only if missing (never overwrite existing files without confirmation).
+   - **Documentation Rules (`.agents/rules/docs-structure.md` & `.agents/rules/post-verify-docs-sync.md`):**
+     - Read the canonical templates directly from `.unchained/skills/spec-docs/references/architecture-diataxis.md` and `.unchained/skills/spec-docs/references/drift-guard-and-sync.md` and install `.agents/rules/docs-structure.md` and `.agents/rules/post-verify-docs-sync.md` preserving their conditional applicability clauses so greenfield repositories do not fail in week 1.
+     - Never overwrite an existing rule file without explicit confirmation; on conflict, ask per file whether to keep, overwrite, or merge.
+     - If `spec-docs` is not compiled yet (either reference file is missing), emit **only a warning** instructing the user to run `unchained sync --update-lock` — do **not** embed summarized or diluted documentation rules inline.
    - **`AGENTS.md`:**
      - If `AGENTS.md` already exists, append an additive Unchained section without overwriting prior instructions; if missing, create a concise guide.
    - **Strict Opt-In Artifacts (Never Overwrite Without Confirmation):**
-     - Stack-specific or documentation-sync rules (`post-verify-docs-sync.md`, aligned with the Diátaxis + Tier A/B/C matrix and prohibiting orphan H3 subsections in public docs), `.unchained/wires/`, `.unchained/overrides/`, CI workflow templates, and `CODEOWNERS`.
+     - Stack-specific rules, `.unchained/wires/`, `.unchained/overrides/`, CI workflow templates, and `CODEOWNERS`.
    - Author `specs-workspace/roadmap.md` in `project.user_language`.
 4. **Conditional Migration (`spec-migrate`):**
    - If `.specify/` or `openspec/` exists and the user confirmed migration, execute the `spec-migrate` contract before compiling skills.
@@ -55,8 +60,11 @@ Initialize or normalize a **greenfield** or **brownfield** repository to operate
 
 ## Closing Recommended Handoff (LLM in `text` Block)
 - Upon completing initialization, present a single copyable `text` block (`` ```text ``) containing:
-  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-roadmap` or `/spec-explore <topic>`) or `## Next Recommended Steps`.
+  - **Line 1:** `/spec-...` command without quotes or backticks (for example `/spec-docs`, `/spec-roadmap`, or `/spec-explore <topic>`) or `## Next Recommended Steps`.
   - **Body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
+- Tailor the `/spec-docs` recommendation to the Step 1 classification:
+  - **Brownfield** (or repository with pre-existing non-stub docs): explicitly recommend running `/spec-docs` immediately without overwriting existing documentation inline.
+  - **Greenfield:** do **not** recommend `/spec-docs` immediately; recommend running `/spec-docs` after ~1 week or after completing the first increment with real code.
 
 ## Guardrails
 - Do not overwrite existing configurations, `AGENTS.md`, or `.agents/rules/` files without explicit user confirmation.

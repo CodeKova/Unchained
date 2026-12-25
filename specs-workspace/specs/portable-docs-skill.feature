@@ -115,3 +115,37 @@ Feature: Skill portable spec-docs con cuatro referencias de autoría
       And "CHANGELOG.md" registra el cambio bajo "## [Unreleased]"
       And las rutas prohibidas de la frontera "AP-002" junto a "SOURCE_OF_TRUTH.md" permanecen intactas
       And las líneas "L96", "L100" junto a "L101" de "SOURCE_OF_TRUTH.md" pasan a "SOURCE_OF_TRUTH_NOTES"
+
+  Rule: La skill spec-init instala reglas documentales desde spec-docs y clasifica el repositorio sin duplicar contenido
+
+    @sc-pdocs-13
+    Scenario: Heurística compartida e instalación de reglas canónicas desde spec-docs en spec-init
+      Given la skill "spec-init" empaquetada bajo "skills/spec-init/SKILL.md" sin carpeta "references/"
+      When se audita el flujo documental declarado en "skills/spec-init/SKILL.md"
+      Then referencia "spec-docs/references/brownfield-audit-protocol.md" como heurística compartida
+      And instala "docs-structure.md" desde "spec-docs/references/architecture-diataxis.md"
+      And instala "post-verify-docs-sync.md" desde "spec-docs/references/drift-guard-and-sync.md"
+      And prohíbe sobrescribir reglas existentes sin confirmación explícita del usuario
+
+    @sc-pdocs-14
+    Scenario: Degradación limpia cuando spec-docs aún no está compilado en el repositorio destino
+      Given un repositorio donde no existe ".unchained/skills/spec-docs/references/"
+      When se inspecciona la conducta de fallback declarada en "skills/spec-init/SKILL.md"
+      Then emite un aviso explícito instruyendo ejecutar "unchained sync --update-lock"
+      And evita copiar reglas documentales resumidas en línea dentro de "spec-init"
+
+    @sc-pdocs-15
+    Scenario: Handoff diferenciado hacia spec-docs según clasificación brownfield o greenfield
+      Given el bloque de cierre recomendado en "skills/spec-init/SKILL.md"
+      When se evalúa la recomendación posterior al onboarding según el tipo de repositorio
+      Then recomienda "/spec-docs" de inmediato en brownfield con documentación previa no-stub
+      And pospone "/spec-docs" en greenfield tras una semana al primer incremento real
+
+    @sc-pdocs-16
+    Scenario: Sincronización de contrato, tests y documentación interna preservando AP-002
+      Given "skills/spec-init/SKILL.md" sincronizado junto a "test/skills-contract.test.ts"
+      When se ejecutan las compuertas de contrato junto a la verificación documental
+      Then ".agents/skills-lock.json" conserva "lockfileVersion" en 2 con paridad SHA-256
+      And "docs/reference/SKILLS_AND_CONTRACTS.md" refleja el nuevo flujo de "spec-init"
+      And "docs/USER_GUIDE.md" mantiene paridad con "docs/spanish/USER_GUIDE.md"
+      And "CHANGELOG.md" registra el cambio bajo "## [Unreleased]" preservando "AP-002"

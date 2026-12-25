@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Closed `skills/spec-docs/SKILL.md` with all 7 flat references in `## On-Demand References` and removed obsolete `pending Increment #2` markers from `SKILL.md` and the 4 previous references.
   - Extended `test/skills-contract.test.ts` to assert exact 7-reference inventory, SHA-256 lock parity, and referenced markdown path existence.
   - Updated Tier C docs (`docs/reference/SKILLS_AND_CONTRACTS.md` and `docs/.i18n-manifest.json`) with no changes in `src/**`, technically unblocking `v*` release tags under explicit human authorization.
+- **Spec Init Docs Rules & Brownfield Handoff (`spec-init-docs-rules-and-brownfield-handoff`):**
+  - Updated `skills/spec-init/SKILL.md` (without `skills/spec-init/references/`) to apply the shared heuristic in `.unchained/skills/spec-docs/references/brownfield-audit-protocol.md`, install `.agents/rules/docs-structure.md` and `.agents/rules/post-verify-docs-sync.md` from `.unchained/skills/spec-docs/references/` without overwriting existing files unconfirmed (emitting a `sync` notice when missing), and emit a differentiated `/spec-docs` handoff (immediate for brownfield/non-stub docs, deferred for greenfield).
+  - Extended `test/skills-contract.test.ts` to assert the updated `spec-init` contract tokens and absence of `skills/spec-init/references/`.
+  - Updated Tier C (`docs/reference/SKILLS_AND_CONTRACTS.md`, `docs/.i18n-manifest.json`) and Tier A (`docs/USER_GUIDE.md`, `docs/spanish/USER_GUIDE.md`) documentation with no changes in `src/**` and no `v*` release tag.
 
 ### Fixed
 

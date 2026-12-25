@@ -87,6 +87,12 @@ On Windows PowerShell 5.1 (no `&&`), chain commands with `; if ($LASTEXITCODE -e
 
 `unchained init` is **worktree-aware** (`git rev-parse --show-toplevel`), supports `--non-interactive`, `--agent|--ai`, `--script <sh|ps>`, `--laya|--no-laya`, `--force`, and `--with-example`, and detects existing `.specify/` or `openspec/` directories without modifying them.
 
+During conversational onboarding, `/spec-init` classifies the repository as **brownfield** or **greenfield** using the shared objective heuristic in `.unchained/skills/spec-docs/references/brownfield-audit-protocol.md`, and installs `.agents/rules/docs-structure.md` and `.agents/rules/post-verify-docs-sync.md` directly from the canonical `spec-docs` templates (`.unchained/skills/spec-docs/references/architecture-diataxis.md` and `.unchained/skills/spec-docs/references/drift-guard-and-sync.md`). It never overwrites existing rule files without explicit confirmation or embeds duplicated inline documentation rules; if `spec-docs` is not compiled yet, it only warns you to run `unchained sync --update-lock`.
+
+Its closing handoff toward `/spec-docs` depends on that classification:
+- **Brownfield** (or repositories with pre-existing non-stub docs): recommends running `/spec-docs` immediately without overwriting existing documentation inline.
+- **Greenfield:** defers `/spec-docs` until roughly ~1 week in or after completing the first increment with real code.
+
 ### Upgrading (`2.x`)
 
 1. Update package: `npm install -D @codekova/unchained@latest`
